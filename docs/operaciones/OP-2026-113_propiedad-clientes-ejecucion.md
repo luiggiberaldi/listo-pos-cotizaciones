@@ -322,7 +322,7 @@ En staging hay **4 comisiones anotadas en una empresa distinta a la de su despac
 
 ## Fase 9 — Preparación del paso a producción (2026-11-29, NO ejecutada)
 
-**En resumen:** todo quedó listo para el día de producción, pero **no se tocó producción** (solo lecturas). Falta tu "sí" escrito. Guion completo: [Fase 9: guion del día de producción](OP-2026-113_fase9-runbook-produccion.md). Solicitud de cambio en borrador: PR_PENDIENTE.
+**En resumen:** todo quedó listo para el día de producción, pero **no se tocó producción** (solo lecturas). Falta tu "sí" escrito. Guion completo: [Fase 9: guion del día de producción](OP-2026-113_fase9-runbook-produccion.md). Solicitud de cambio en borrador: [#111](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/111).
 
 | Qué | Resultado |
 |---|---|

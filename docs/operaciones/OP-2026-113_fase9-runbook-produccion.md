@@ -16,7 +16,7 @@
 | Necesario | Dónde |
 |---|---|
 | "Sí" escrito del dueño para el día de producción | En el chat |
-| Solicitud de cambio (PR) en borrador de esta fase | Ver fila OP-2026-113 en [REGISTRO.md](REGISTRO.md) |
+| Solicitud de cambio (PR) en borrador de esta fase | [#111](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/111) (commit `2ca0669d`) |
 | Llave de acceso a producción en el archivo `.env` de la carpeta principal (`SUPABASE_ACCESS_TOKEN_PRODUCCION`) | La usa el script de respaldo; nunca se imprime |
 | Carpeta de respaldos fuera de GitHub | `C:/Users/luigg/Desktop/construacero-backups/` |
 | Horario | Fuera de horas de venta (después de las 6:00 p. m. o domingo). No cerca de la 1:00–2:00 a. m. (probador nocturno y auditor de saldos) |
