@@ -1,6 +1,6 @@
 # Plan OP-2026-114 — Simplificar Reportes → Crédito ("Por cobrar")
 
-**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0 y 1 terminadas en la rama `docs/op-114-auditoria-reporte-cxc` (sin publicar); Fases 2–4 pendientes
+**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 terminadas en la rama `docs/op-114-auditoria-reporte-cxc` (sin publicar); Fases 3 y 4 pendientes
 
 ## En resumen
 
@@ -126,6 +126,23 @@ H5 (probador en navegador) y H8 (página de ensayo) se usan desde la Fase 1, cua
 - **Aviso de deudores y vencidas (pedido del usuario el 29-nov, adelantado de la Fase 2):** el aviso naranja decía "37 notas en alerta (de 15 clientes) · 35 vencidas · $44.289" y **mezclaba** en el monto las notas vencidas con las que vencen pronto. Ahora dice, por ejemplo: *"19 clientes te deben $81.740,52 · 14 tienen notas vencidas (35 notas, $43.807,20) · 2 notas vencen en los próximos 3 días ($481,98)"* (cifras de producción del 28-nov). Es rojo si hay vencidas y gris si no. Usa `resumenPorCobrar` (se agregaron `porVencer`, `notasPorVencer` y `clientesPorVencer`, con pruebas). El probador en staging pasó a **30/30** con dos revisiones nuevas del aviso.
 - Para correrlo se usaron las puertas locales **5173** (pantalla) y **8798** (servidor), porque la 4173 la usa otro proyecto del usuario (Precios al Día).
 - **No verificado todavía:** vista en celular (375 px) de la tabla de clientes con el semáforo nuevo; queda para la revisión visual de la Fase 2.
+
+## Resultado de la Fase 2 (2026-11-29)
+
+Pedido del usuario: *"déjalo lo más simple, sin datos innecesarios"*.
+
+| Antes | Ahora |
+|---|---|
+| Aviso naranja + 6 tarjetas (Deuda al inicio, Notas a crédito, Pagos aplicados, Cobrado en dinero, Te deben, Saldo a favor actual) | **3 tarjetas:** *Te deben* (monto + clientes) · *Vencido* (monto + clientes + notas, y "N vencen en 3 días" si hay; al tocarla abre las vencidas) · *Cobrado* (últimos 30 días o las fechas elegidas). El aviso se quitó porque repetía lo mismo. |
+| "Antigüedad de deuda": 4 barras grandes | **Una sola barra** de colores con su leyenda (solo los tramos que tienen deuda). |
+| Cuadre siempre abierto | **"Cuadre contable" plegado**, con su estado en el título (✓ Cuadra / Revisar). **Se abre solo y en rojo** si hay diferencias de saldo, pagos sin forma de pago o diferencias por cliente. |
+| Tarjeta "Saldo a favor actual" | Una **línea pequeña** "Saldo a favor de clientes / Pagos de más sin deuda", solo si hay montos. |
+
+- Se borró la función `AgingBars` (ya no se usa).
+- H3: reglas P1, P5, P6 y P11 activas (exactamente 3 tarjetas; sin las etiquetas viejas; cuadre `<details open={cuadreConProblema}>`).
+- H5 (navegador contra staging): **30/30**. Comprueba las 3 tarjetas con sus montos, que las viejas ya no se ven, que el cuadre está plegado mostrando "✓ Cuadra" y que al abrirlo da 110 + 150 − 30 = 230.
+- Ningún cálculo cambió: todo sale de `resumenPorCobrar` y `cxcPeriodReport.js` (sus pruebas siguen en verde sin editarlas).
+- **Pendiente de verificar:** vista en celular (375 px). El probador abre en pantalla de escritorio.
 
 ## 4. Lista de comprobación de cada solicitud de cambio
 

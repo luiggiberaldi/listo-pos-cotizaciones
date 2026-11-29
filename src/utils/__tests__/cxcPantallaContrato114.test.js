@@ -80,19 +80,32 @@ describe('H3 · Fase 1 (activas)', () => {
   })
 })
 
-describe('H3 · aviso de deudores y vencidas (pedido del usuario, 29-nov)', () => {
-  it('el aviso usa resumenPorCobrar y separa vencidas de las que vencen pronto', () => {
+describe('H3 · Fase 2 (activas)', () => {
+  it('P1 · solo tres tarjetas: Te deben, Vencido y Cobrado (con resumenPorCobrar)', () => {
     expect(tab).toContain('const r = resumenPorCobrar(cxcData)')
-    expect(tab).toContain("'cliente te debe', 'clientes te deben'")
-    expect(tab).toContain('notas vencidas ({plural(r.notasVencidas')
-    expect(tab).toContain('en los próximos 3 días ({fmtUsd(r.porVencer)})')
+    expect(tab.match(/<KpiCard /g)?.length).toBe(3)
+    for (const etiqueta of ['Te deben', 'Vencido', 'Cobrado']) expect(tab).toContain(`label="${etiqueta}"`)
+    for (const vieja of ['Deuda al inicio', 'Notas a crédito', 'Pagos aplicados', 'Cobrado en dinero', 'Saldo a favor actual']) expect(tab).not.toContain(`label="${vieja}"`)
     expect(tab).not.toContain('notas en alerta')
+  })
+
+  it('P5 · la antigüedad es una sola barra (sin el bloque de 4 barras)', () => {
+    expect(vista).not.toContain('function AgingBars')
+    expect(tab).toContain('aria-label="Antigüedad de la deuda"')
+  })
+
+  it('P6 · el cuadre contable está plegado y se abre solo si algo no cuadra', () => {
+    expect(tab).toContain('<details open={cuadreConProblema}')
+    expect(tab).toContain('cxcData?.revisionesSaldoActual?.length > 0')
+    expect(tab).toContain('kpis.totalAbonosSinClasificar > 0')
+  })
+
+  it('P11 · saldo a favor y pagos de más solo como línea, si hay montos', () => {
+    expect(tab).toContain('(r.saldoAFavor > 0 || r.pagadoDeMas > 0)')
   })
 })
 
 describe('H3 · reglas por fase (se activan al implementar cada fase)', () => {
-  it.todo('Fase 2 · P1 · tres tarjetas: Te deben, Vencido, Cobrado (con resumenPorCobrar)')
-  it.todo('Fase 2 · P6 · el cuadre contable se abre solo si hay diferencias')
   it.todo('Fase 3 · P2/P4 · sin sub-pestañas Alertas ni Movimientos')
   it.todo('Fase 3 · P9 · Proveedores no aparece en esta pestaña')
 })

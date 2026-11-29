@@ -290,17 +290,21 @@ async function verificarUI() {
     assert(/qu[eé] quieres ver/i.test(texto), 'Selector "Qué quieres ver" visible')
     assert(texto.includes('Todas las deudas al'), 'Abre en "Todas las deudas" sin tocar fechas')
     assert(!texto.includes('Corte viernes') && !texto.includes('Sábado'), 'Sin botones "Sábado" ni "Corte viernes–jueves" en esta pestaña')
-    for (const etiqueta of ['Deuda al inicio', 'Notas a crédito', 'Pagos aplicados', 'Cobrado en dinero', 'Te deben']) {
-      assert(texto.includes(etiqueta), `Tarjeta "${etiqueta}" visible`)
+    // Fase 2: solo 3 números a la vista.
+    assert(/Te deben\s+\$230\.00\s+1 cliente/.test(texto), 'Tarjeta "Te deben" $230.00 · 1 cliente (incluye la deuda vieja)')
+    assert(/Vencido\s+\$80\.00\s+1 cliente · 1 nota/.test(texto), 'Tarjeta "Vencido" $80.00 · 1 cliente · 1 nota')
+    assert(/Cobrado\s+\$30\.00\s+Últimos 30 días/.test(texto), 'Tarjeta "Cobrado" $30.00 · últimos 30 días')
+    for (const vieja of ['Notas a crédito', 'Pagos aplicados', 'Saldo a favor actual', 'te deben $']) {
+      assert(!texto.includes(vieja), `Ya no se muestra "${vieja}"`)
     }
-    assert(texto.includes('Deuda al inicio $110.00'), 'Cuadre: deuda al inicio $110.00 (nota vieja $120 − pago $10)')
-    assert(texto.includes('notas $150.00'), 'Cuadre: notas $150.00 ($100 + $50 en los últimos 30 días)')
-    assert(texto.includes('pagos $30.00'), 'Cuadre: pagos $30.00')
-    assert(texto.includes('deuda al final $230.00'), 'Cuadre: deuda al final $230.00')
-    assert(/Te deben\s+\$230\.00/.test(texto), 'Tarjeta "Te deben" = $230.00, incluye la deuda vieja')
-    assert(texto.includes('Cuadra con el saldo de cada cliente'), 'Cuadre contrastado con el saldo de cada cliente')
-    assert(texto.includes('1 cliente te debe $230.00'), 'Aviso: cuántos clientes deben y cuánto')
-    assert(texto.includes('1 tiene notas vencidas (1 nota, $80.00)'), 'Aviso: clientes con notas vencidas, cuántas y por cuánto (sin mezclar las que vencen pronto)')
+    assert(texto.includes('✓ Cuadra con el saldo de cada cliente'), 'Cuadre plegado con su estado visible: cuadra')
+    assert(!texto.includes('deuda al final $230.00'), 'El detalle del cuadre está plegado (no estorba)')
+    await page.click('summary:has-text("Cuadre contable")')
+    const textoCuadre = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
+    assert(textoCuadre.includes('Deuda al inicio $110.00'), 'Cuadre: deuda al inicio $110.00 (nota vieja $120 − pago $10)')
+    assert(textoCuadre.includes('notas $150.00'), 'Cuadre: notas $150.00 ($100 + $50 en los últimos 30 días)')
+    assert(textoCuadre.includes('pagos $30.00'), 'Cuadre: pagos $30.00')
+    assert(textoCuadre.includes('deuda al final $230.00'), 'Cuadre: deuda al final $230.00')
     assert(texto.includes('Movimientos (3)'), 'Pestaña Movimientos cuenta los 3 movimientos de los últimos 30 días')
     assert(texto.includes('Clientes (1)'), 'Pestaña Clientes muestra 1 cliente')
     for (const jerga of ['ledger', 'CxC al cierre', 'Neto:', 'Saldo inicial (deuda)']) {

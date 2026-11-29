@@ -1836,54 +1836,6 @@ const PRESETS_POR_COBRAR = [{
 }]
 const PRESETS_OCULTOS_POR_COBRAR = ['today', 'yesterday', 'sabado', 'commissionCut']
 
-// Aging mejorado con barras visuales
-function AgingBars({ aging }) {
-  const maxUsd = Math.max(...aging.map(a => a.totalUsd), 1)
-  const COLORS = ['#10b981', '#f59e0b', '#ef4444', '#7c3aed']
-  const totalUsd = aging.reduce((s, a) => s + a.totalUsd, 0)
-
-  return (
-    <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Clock size={14} className="text-slate-500" />
-          <h3 className="text-xs sm:text-sm font-black text-slate-800">Antigüedad de deuda</h3>
-        </div>
-        <span className="text-[10px] text-slate-400 font-mono">Total: {fmtUsd(totalUsd)}</span>
-      </div>
-      <div className="p-4 space-y-4">
-        {aging.map((a, i) => {
-          const pct = maxUsd > 0 ? (a.totalUsd / maxUsd) * 100 : 0
-          const pctTotal = totalUsd > 0 ? (a.totalUsd / totalUsd) * 100 : 0
-          return (
-            <div key={a.rango} className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: COLORS[i] }} />
-                  <span className="text-xs font-semibold text-slate-700">{a.rango}</span>
-                  <span className="text-[10px] text-slate-400 font-medium">{a.count} nota{a.count !== 1 ? 's' : ''}</span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[10px] text-slate-400">{pctTotal.toFixed(0)}%</span>
-                  <span className="text-xs font-bold text-slate-800">
-                    {fmtUsd(a.totalUsd)}
-                  </span>
-                </div>
-              </div>
-              <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-700"
-                  style={{ width: `${pct}%`, background: COLORS[i] }}
-                />
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
 function paginarReporte(items, pagina, porPagina) {
   const totalPaginas = Math.max(1, Math.ceil(items.length / porPagina))
   const paginaSegura = Math.min(Math.max(1, pagina), totalPaginas)
@@ -2171,60 +2123,69 @@ function TabCredito() {
         </section>
       )}
 
-      {/* OP-2026-114 · Aviso: cuántos clientes deben, cuántos tienen notas vencidas y cuántas vencen pronto (ya no se mezclan) */}
-      {vistaCredito === 'resumen' && esAdmin && (() => {
+      {/* OP-2026-114 · Fase 2: el resumen se reduce a 3 números (Te deben · Vencido · Cobrado).
+          Lo contable queda en el "Cuadre contable", plegado salvo que algo no cuadre. */}
+      {vistaCredito === 'resumen' && (() => {
         const r = resumenPorCobrar(cxcData)
-        if (r.clientesConDeuda === 0) return null
         const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
-        const hayVencidas = r.notasVencidas > 0
-        const verAlertas = r.notasVencidas + r.notasPorVencer > 0
-        return (
-          <button type="button" disabled={!verAlertas} onClick={() => { setPaginaAlertas(1); setVistaCredito('alertas') }}
-            className={`flex w-full flex-col gap-1.5 rounded-xl border px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${hayVencidas ? 'border-red-200 bg-red-50 hover:bg-red-100' : 'border-slate-200 bg-slate-50'} disabled:cursor-default`}>
-            <span className="flex min-w-0 items-start gap-2">
-              <AlertTriangle size={17} className={`mt-0.5 shrink-0 ${hayVencidas ? 'text-red-600' : 'text-slate-400'}`} />
-              <span className="flex flex-col gap-0.5 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
-                <span className="font-black text-slate-900">{plural(r.clientesConDeuda, 'cliente te debe', 'clientes te deben')} {fmtUsd(r.teDeben)}</span>
-                <span className="hidden text-slate-300 sm:inline">·</span>
-                {hayVencidas
-                  ? <span className="font-bold text-red-700">{r.clientesVencidos === 1 ? '1 tiene' : `${r.clientesVencidos} tienen`} notas vencidas ({plural(r.notasVencidas, 'nota', 'notas')}, {fmtUsd(r.vencido)})</span>
-                  : <span className="font-bold text-emerald-700">Ninguno tiene notas vencidas</span>}
-                {r.notasPorVencer > 0 && <>
-                  <span className="hidden text-slate-300 sm:inline">·</span>
-                  <span className="font-bold text-amber-700">{plural(r.notasPorVencer, 'nota vence', 'notas vencen')} en los próximos 3 días ({fmtUsd(r.porVencer)})</span>
-                </>}
+        const hayDiferencia = kpis.saldoActualComparado && Math.abs(Number(kpis.diferenciaSaldoActual || 0)) >= 0.01
+        const cuadreConProblema = hayDiferencia || kpis.totalAbonosSinClasificar > 0 || cxcData?.revisionesSaldoActual?.length > 0
+        const puedeVerVencidas = esAdmin && r.notasVencidas + r.notasPorVencer > 0
+        const subVencido = r.notasVencidas > 0
+          ? `${plural(r.clientesVencidos, 'cliente', 'clientes')} · ${plural(r.notasVencidas, 'nota', 'notas')}`
+          : 'Nada vencido'
+        const COLORES_ANTIGUEDAD = ['#10b981', '#f59e0b', '#ef4444', '#7c3aed']
+        return <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <KpiCard icon={CreditCard} label="Te deben" value={fmtUsd(r.teDeben)} sub={plural(r.clientesConDeuda, 'cliente', 'clientes')} gradient="linear-gradient(135deg, #1e3a5f, #1B365D)" border="rgba(255,255,255,0.07)" />
+            <button type="button" aria-label="Ver notas vencidas" disabled={!puedeVerVencidas} onClick={() => { setPaginaAlertas(1); setVistaCredito('alertas') }}
+              className="rounded-xl text-left transition-transform enabled:hover:-translate-y-0.5 disabled:cursor-default sm:rounded-2xl">
+              <KpiCard icon={AlertTriangle} label="Vencido" value={fmtUsd(r.vencido)} sub={r.notasPorVencer > 0 ? `${subVencido} · ${plural(r.notasPorVencer, 'vence', 'vencen')} en 3 días` : subVencido} gradient={r.notasVencidas > 0 ? 'linear-gradient(135deg, #991b1b, #b91c1c)' : 'linear-gradient(135deg, #475569, #334155)'} border="rgba(255,255,255,0.10)" />
+            </button>
+            <KpiCard icon={CheckCircle} label="Cobrado" value={fmtUsd(r.cobrado)} sub={modoTodas ? 'Últimos 30 días' : rangoLabel} gradient="linear-gradient(135deg, #059669, #047857)" border="rgba(255,255,255,0.10)" />
+          </div>
+
+          {/* Antigüedad en una sola barra */}
+          {r.teDeben > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Antigüedad de la deuda">
+                {r.antiguedad.map((b, i) => b.totalUsd > 0 && <div key={b.rango} style={{ width: `${(b.totalUsd / r.teDeben) * 100}%`, background: COLORES_ANTIGUEDAD[i] }} />)}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                {r.antiguedad.map((b, i) => b.totalUsd > 0 && (
+                  <span key={b.rango} className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full" style={{ background: COLORES_ANTIGUEDAD[i] }} />
+                    {b.rango}: <strong className="text-slate-800">{fmtUsd(b.totalUsd)}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(r.saldoAFavor > 0 || r.pagadoDeMas > 0) && (
+            <p className="px-1 text-xs text-slate-500">
+              {r.saldoAFavor > 0 && <>Saldo a favor de clientes: <strong className="text-slate-700">{fmtUsd(r.saldoAFavor)}</strong></>}
+              {r.saldoAFavor > 0 && r.pagadoDeMas > 0 && ' · '}
+              {r.pagadoDeMas > 0 && <>Pagos de más sin deuda: <strong className="text-slate-700">{fmtUsd(r.pagadoDeMas)}</strong></>}
+            </p>
+          )}
+
+          {/* Cuadre contable: cerrado si todo cuadra; abierto y en rojo si no */}
+          <details open={cuadreConProblema} className={`rounded-xl border px-4 py-3 text-xs ${cuadreConProblema ? 'border-red-200 bg-red-50 text-red-950' : 'border-slate-200 bg-white text-slate-700'}`}>
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 font-bold">
+              <ChevronDown size={14} className="shrink-0 text-slate-400" />
+              <span>Cuadre contable · {modoTodas ? `últimos 30 días al ${fechaCorta(rango.to)}` : rangoLabel}</span>
+              <span className={`ml-auto font-black ${cuadreConProblema ? 'text-red-700' : kpis.saldoActualComparado ? 'text-emerald-700' : 'text-amber-800'}`}>
+                {cuadreConProblema ? 'Revisar' : kpis.saldoActualComparado ? '✓ Cuadra con el saldo de cada cliente' : 'Solo la fórmula (fechas pasadas)'}
               </span>
-            </span>
-            {verAlertas && <span className={`shrink-0 text-xs font-bold ${hayVencidas ? 'text-red-800' : 'text-slate-600'}`}>Ver alertas →</span>}
-          </button>
-        )
-      })()}
-
-      {/* Resumen CxC para las fechas seleccionadas */}
-      {vistaCredito === 'resumen' && <>
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <KpiCard icon={DollarSign} label="Deuda al inicio" value={fmtUsd(kpis.saldoInicial || 0)} sub={kpis.saldoInicialCredito > 0 ? `Menos ${fmtUsd(kpis.saldoInicialCredito)} a favor: ${fmtUsd(kpis.saldoInicialNeto || 0)}` : `Al ${fechaCorta(rango.from)}`} gradient="linear-gradient(135deg, #1e3a5f, #1B365D)" border="rgba(255,255,255,0.07)" />
-        <KpiCard icon={ArrowUpCircle} label="Notas a crédito" value={fmtUsd(kpis.totalCargos || 0)} sub={modoTodas ? 'Nuevas en los últimos 30 días' : 'Nuevas en estas fechas'} gradient="linear-gradient(135deg, #b45309, #92400e)" border="rgba(255,255,255,0.10)" />
-        <KpiCard icon={ArrowDownCircle} label="Pagos aplicados" value={fmtUsd(kpis.totalAbonos || 0)} sub={`Con saldo a favor: ${fmtUsd(kpis.totalAbonosSaldoFavor || 0)}${kpis.totalAbonosAjuste > 0 ? ` · Devoluciones: ${fmtUsd(kpis.totalAbonosAjuste)}` : ''}`} gradient="linear-gradient(135deg, #047857, #065f46)" border="rgba(255,255,255,0.10)" />
-        <KpiCard icon={CheckCircle} label="Cobrado en dinero" value={fmtUsd(kpis.totalCobrado || 0)} sub={modoTodas ? 'Últimos 30 días, sin saldo a favor ni devoluciones' : 'Sin saldo a favor ni devoluciones'} gradient="linear-gradient(135deg, #059669, #047857)" border="rgba(255,255,255,0.10)" />
-        <KpiCard icon={CreditCard} label="Te deben" value={fmtUsd(totalCxC)} sub={`${kpis.numClientesConDeuda || 0} ${(kpis.numClientesConDeuda || 0) === 1 ? 'cliente' : 'clientes'} con deuda`} gradient="linear-gradient(135deg, #991b1b, #b91c1c)" border="rgba(255,255,255,0.10)" />
-          <KpiCard icon={DollarSign} label="Saldo a favor actual" value={fmtUsd(kpis.totalSaldoFavorClientes || 0)} sub="Saldo disponible hoy, no al corte" light />
-        </div>
-
-        <AgingBars aging={aging} />
-
-        <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-xs text-indigo-950">
-        <div className="font-black uppercase tracking-wide text-[10px] text-indigo-700">Cuadre contable · {modoTodas ? `últimos 30 días al ${fechaCorta(rango.to)}` : rangoLabel}</div>
+            </summary>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
           <span>Deuda al inicio {fmtUsd(kpis.saldoInicialNeto || 0)}</span><span>+</span>
           <span>notas {fmtUsd(kpis.totalCargos || 0)}</span><span>−</span>
           <span>pagos {fmtUsd(kpis.totalAbonos || 0)}</span><span>=</span>
           <span>deuda al final {fmtUsd(kpis.saldoFinalNeto || 0)}</span>
-            {kpis.saldoActualComparado ? (
-            <span className={`ml-auto font-black ${Math.abs(Number(kpis.diferenciaSaldoActual || 0)) < 0.01 ? 'text-emerald-700' : 'text-red-700'}`}>
-              {Math.abs(Number(kpis.diferenciaSaldoActual || 0)) < 0.01 ? 'Cuadra con el saldo de cada cliente' : `Revisar saldo: ${fmtUsd(kpis.diferenciaSaldoActual)} · ${kpis.clientesConDiferenciaSaldoActual || 0} clientes`}
-            </span>
-          ) : <span className="ml-auto font-black text-amber-800">Cuadre solo de la fórmula (fechas pasadas: no se compara con el saldo de hoy)</span>}
+          {/* El estado (cuadra / solo fórmula) ya se ve en el título; aquí solo el detalle si no cuadra */}
+          {hayDiferencia && <span className="ml-auto font-black text-red-700">Revisar saldo: {fmtUsd(kpis.diferenciaSaldoActual)} · {kpis.clientesConDiferenciaSaldoActual || 0} clientes</span>}
         </div>
         {kpis.totalAbonosAjuste > 0 && <div className="mt-1 text-[10px] text-indigo-700">Incluye {fmtUsd(kpis.totalAbonosAjuste)} de pagos por devolución o ajuste, separados de lo cobrado en dinero.</div>}
         {kpis.totalAbonosSinClasificar > 0 && <div className="mt-1 text-[10px] font-bold text-red-700">Revisar {fmtUsd(kpis.totalAbonosSinClasificar)} en pagos sin forma de pago o con el detalle incompleto; no se cuentan como dinero cobrado.</div>}
@@ -2237,8 +2198,9 @@ function TabCredito() {
           </details>
         )}
         <div className="mt-1 text-[10px] text-indigo-700">El saldo a favor y lo que se debe a proveedores son los de hoy: no se recortan a las fechas elegidas.</div>
-        </div>
-      </>}
+          </details>
+        </>
+      })()}
 
       {vistaCredito === 'clientes' && (
         <>
