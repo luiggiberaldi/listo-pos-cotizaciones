@@ -186,6 +186,8 @@ Pedido del usuario: seguir con la Fase 3 ("una sola lista").
 
 **Incidente evitado al preparar la prueba:** la primera vez, el servidor local de prueba arrancó leyendo la dirección de la base de datos de **producción**, porque el archivo de llaves de staging (`construacero-staging/.dev.vars`) no trae `SUPABASE_URL` y entonces se usa la de `wrangler.toml`, que es la de producción. El servidor se cayó a los 5 segundos por otro motivo (faltaba la carpeta `dist`) y **no llegó a conectarse**; el probador, además, crea sus datos directamente en staging. Se corrigió agregando `SUPABASE_URL` de staging al archivo local `tmp/staging-local.dev.vars` (no se sube) y se comprobó en el registro del servidor antes de seguir. Regla para la próxima vez: **antes de correr `wrangler dev` con llaves de staging, confirmar que `SUPABASE_URL` apunta a `spupqgkdsgohxxfoxydl`**.
 
+**Solicitud de cambio:** [#108](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/108) (commit `508f33ae`).
+
 **Pendiente de la Fase 3:**
 - Publicar (solicitud de cambio y aprobación del usuario) y repetir la revisión de producción de solo lectura (H7).
 - La línea "Total por pagar" de la pantalla Proveedores se comprobó con la prueba H3 y la construcción del sitio, **no se vio en pantalla** con sesión iniciada.
