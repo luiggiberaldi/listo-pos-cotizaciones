@@ -99,6 +99,7 @@
 | **N47** | Importante | El servidor deja crear un cliente a nombre de otro vendedor a cualquier usuario no externo (usa el `vendedor_id` que llega en la petición) | `handleCrearCliente` | [OP-113](OP-2026-113_propiedad-clientes-ejecucion.md) | 🟡 staging (Fase 2: solo administración, jefe y desarrollador) |
 | **N48** | Menor | No se guarda quién creó cada cliente ni su primer dueño, y crear cliente no dejaba anotación en la bitácora | tabla `clientes`, `handleCrearCliente` | [OP-113](OP-2026-113_propiedad-clientes-ejecucion.md) | 🟡 staging (Fase 1: migración 333) |
 | **N49** | Menor | El bloqueo de RIF repetido compara el texto exacto (`J-12345678-9` ≠ `j123456789`) y el tipo Jurídico/Natural no se ata al prefijo del documento | `handleCrearCliente`, `handleCheckRif`, `ClienteForm.jsx` | [OP-113](OP-2026-113_propiedad-clientes-ejecucion.md) | 🔴 sin arreglar (Fases 4 y 6) |
+| **N50** | Importante | La migración 333 (OP-113) quitaba el permiso de ejecutar `op113_es_restauracion`, que usan los disparadores de `clientes`: crear clientes fallaba con 403 "permission denied" (las pruebas como administrador no lo detectaban) | Staging, migración 333 (≈30 min, solo afectó a la prueba) | [OP-113](OP-2026-113_propiedad-clientes-ejecucion.md) | 🟡 staging (permiso devuelto, migración corregida y pruebas con papeles reales `service_role`/`authenticated`; producción nunca lo tuvo) |
 
 ## Limitaciones conocidas (no son fallas, pero confunden)
 

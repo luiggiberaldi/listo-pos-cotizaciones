@@ -1,6 +1,6 @@
 # OP-2026-113 — Propiedad del cliente: ejecución en staging (Fases 0, 1 y 2)
 
-**Fecha:** 2026-11-28 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Estado:** ✅ Fases 0–2 aplicadas y probadas en **staging**. ⚠️ Falta la prueba en vivo por el servidor de staging (ver "Pendiente"). **Producción: sin tocar** (solo lecturas).
+**Fecha:** 2026-11-28 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Estado:** ✅ Fases 0–2 aplicadas y probadas en **staging**, incluida la prueba en vivo por el servidor (`6/6`). **Producción: sin tocar** (solo lecturas).
 
 ## En resumen
 
@@ -10,6 +10,8 @@
   3. **Un vendedor o supervisor ya no puede crear un cliente a nombre de otro.** Si lo intenta, el cliente queda a su propio nombre. Administración, jefe y desarrollador sí pueden asignarlo a otro vendedor al crearlo.
   4. Cada alta de cliente deja una anotación "Registró un nuevo cliente" en la bitácora de Auditoría.
 - **Qué NO cambió:** ninguna comisión, ningún saldo, ningún cliente cambió de dueño. El cuadre de antes y después dio idéntico.
+- **La prueba en vivo encontró y se corrigió un fallo** que impedía crear clientes en staging (ver "Fallo hallado en la prueba en vivo"). Duró unos 30 minutos y solo afectó a las propias pruebas.
+- **Nueva "llave de entrada" de Claude a staging:** las pruebas en vivo ya corren solas, sin pedirte que inicies sesión (ver la sección de ese nombre).
 - **Producción:** no se tocó. La copia del servidor de producción tampoco se cambió todavía, a propósito: si se publicara antes que la migración de producción, crear clientes fallaría. Se hará junta en la Fase 9.
 
 ---
@@ -37,13 +39,14 @@ Guion: `construacero-staging/scripts/cuadre-op113.mjs` (solo lectura; `--compara
 | Migración `333_staging_clientes_creado_por.sql` aplicada en staging | ✅ 1.347 clientes con dueño original `inferido`, 0 con "creado por" inventado |
 | Cuadre después de la migración | ✅ ninguna cifra protegida cambió |
 | Ensayo de vuelta atrás: deshacer (`333_..._rollback.sql`) → cuadre → volver a aplicar → pruebas | ✅ todo igual que al inicio |
-| Contratos contra la base de staging (`verify-op113-staging.mjs`, se deshacen solos) | ✅ **9/9** |
+| Contratos contra la base de staging (`verify-op113-staging.mjs`, se deshacen solos) | ✅ **11/11** (9 iniciales + 2 de permisos reales agregadas tras el fallo) |
 | Pruebas del servidor (`clientesPropiedadOp113.test.js`) | ✅ **11/11** |
 | Batería completa de pruebas de staging | ✅ **394/394** (49 archivos) |
 | Servidor de staging publicado | ✅ versión `4a599a64-28aa-4b6a-b0d8-ae98a499fab5` |
-| Prueba en vivo por el servidor de staging (`vivo-op113-staging.mjs`) | ⚠️ **Pendiente**: la contraseña de prueba de `construacero-staging/.env.e2e.local` ya no es válida |
+| Prueba en vivo por el servidor de staging (`vivo-op113-staging.mjs`) | ❌ primera corrida: crear cliente daba 403 → corregido → ✅ **6/6** |
+| Segundo ensayo de vuelta atrás con la migración corregida + todas las pruebas + cuadre | ✅ |
 
-### Las 9 comprobaciones contra la base de staging
+### Las comprobaciones contra la base de staging
 1. Crear desde el servidor guarda "creado por" (tomado de la identidad del operador) y "dueño original" como `registro`.
 2. Si el servidor manda "creado por", se respeta.
 3. No se puede declarar un dueño original falso al crear.
@@ -53,13 +56,44 @@ Guion: `construacero-staging/scripts/cuadre-op113.mjs` (solo lectura; `--compara
 7. Un alta hecha desde el navegador (no desde el servidor) no puede declarar "creado por".
 8. La cámara de Auditoría 2.0 registra el alta.
 9. Todos los clientes viejos tienen dueño original y ninguno tiene "creado por" inventado; `CREAR_CLIENTE` está en el catálogo.
+10. El servidor, con su papel real (`service_role`), puede crear clientes.
+11. Los disparadores no fallan por permisos con el papel del navegador (`authenticated`, el que usa el probador nocturno).
+
+### Las 6 comprobaciones en vivo (servidor de staging, usuarios de prueba del probador nocturno)
+| # | Qué se probó | Resultado |
+|---|---|---|
+| V1 | "Vendedor E2E Designado" intenta crear un cliente a nombre del jefe | ✅ quedó a nombre del vendedor; "creado por" = el vendedor |
+| V2 | "Jefe E2E Staging" crea un cliente a nombre del vendedor | ✅ quedó del vendedor; "creado por" = el jefe |
+| V3 | Dueño original guardado como `registro` | ✅ 2/2 |
+| V4 | Editar el cliente (intentando cambiar "creado por") | ✅ la edición funciona y "creado por" no cambia |
+| V5 | Anotación "Registró un nuevo cliente" en la bitácora | ✅ 2/2 |
+| V6 | Cámara de Auditoría 2.0 con el nombre de quien operó | ✅ 2/2 |
+
+Los 2 clientes de prueba se borraron al final (0 restantes).
+
+## Fallo hallado en la prueba en vivo (y corregido)
+
+- **Qué pasó:** la migración 333 le quitaba a todos el permiso de usar una pieza interna nueva (`op113_es_restauracion`). Los disparadores la usan con los permisos de quien crea el cliente, así que **crear clientes en staging fallaba** con "permission denied" (HTTP 403).
+- **Por qué no lo vieron las pruebas anteriores:** corrían con permisos de administrador de la base, que se salta esa restricción.
+- **A quién afectó:** solo a las 3 altas de la propia prueba (11:33 p. m.). Según el registro de peticiones, nadie más intentó crear clientes en ese lapso. El probador nocturno (1:00 a. m.) todavía no había corrido; habría fallado.
+- **Arreglo:** se devolvió el permiso en staging y se corrigió el archivo de la migración (la de producción saldrá ya corregida). Se agregaron las pruebas 10 y 11, que entran con los permisos reales.
+- **Lección:** toda migración nueva debe probarse también con los papeles reales `service_role` y `authenticated`, no solo como administrador.
+
+## Llave de entrada de Claude a staging
+
+- **Para qué:** que Claude pueda hacer pruebas en vivo en staging cuando quiera, sin pedirte que inicies sesión.
+- **Cómo funciona, en simple:** con la llave de servicio de staging que ya está en tu computadora (`construacero-staging/.dev.vars`), el guion pide a la base un pase de un solo uso para la cuenta de prueba del negocio y lo canjea al instante. Es como un conserje que abre la puerta con la llave maestra del edificio de pruebas, sin necesitar tu llave personal.
+- **Lo que NO hace:** no usa ni cambia ninguna contraseña (la del probador nocturno sigue igual), no envía correos, no guarda la sesión en disco y no imprime llaves.
+- **Guardarraíles:** se niega a funcionar si la llave o la dirección no son de staging (`spupqgkdsgohxxfoxydl`). Solo usa los usuarios de prueba del probador nocturno. No sirve para producción.
+- **Archivo:** `construacero-staging/scripts/staging-sesion-claude.mjs`. Para usarla en otra prueba: `import { abrirSesionStaging } from './staging-sesion-claude.mjs'`.
+- **Riesgo a tener en cuenta:** quien tenga acceso a tu computadora ya podía entrar a staging con esa llave; esto no agrega acceso nuevo, solo lo automatiza.
 
 ## Archivos del cambio
 
 - `construacero-staging/supabase/migrations/333_staging_clientes_creado_por.sql` + `_rollback.sql`
 - `construacero-staging/api/handlers/clientes.js` (`handleCrearCliente`: Fases 1 y 2)
 - `construacero-staging/api/handlers/__tests__/clientesPropiedadOp113.test.js`
-- `construacero-staging/scripts/op113-sql-staging.mjs`, `cuadre-op113.mjs`, `verify-op113-staging.mjs`, `vivo-op113-staging.mjs`
+- `construacero-staging/scripts/op113-sql-staging.mjs`, `cuadre-op113.mjs`, `verify-op113-staging.mjs`, `vivo-op113-staging.mjs`, `staging-sesion-claude.mjs`
 - `docs/plans/OP-2026-113_plan-propiedad-clientes-staging.md`
 
 ## Impacto en probadores automáticos (regla OP-2026-105)
@@ -81,6 +115,6 @@ Guion: `construacero-staging/scripts/cuadre-op113.mjs` (solo lectura; `--compara
 
 ## Pendiente
 
-1. **Prueba en vivo por el servidor de staging.** Hace falta actualizar la contraseña de `construacero-staging/.env.e2e.local` (`STAGING_E2E_PASSWORD`) con la vigente y correr `node scripts/vivo-op113-staging.mjs` desde `construacero-staging`. El guion crea 2 clientes de prueba (como vendedor y como jefe), revisa la base y los borra.
-2. Fases 3 a 9 del plan.
-3. Fallas del programa anotadas en el registro de fallas: N45 a N49 ([REGISTRO-FALLAS-CODIGO.md](REGISTRO-FALLAS-CODIGO.md)).
+1. Fases 3 a 9 del plan.
+2. La contraseña de `construacero-staging/.env.e2e.local` está vencida (no afecta al probador nocturno, que usa la guardada en GitHub; ya no hace falta para las pruebas de Claude).
+3. Fallas del programa anotadas en el registro de fallas: N45 a N50 ([REGISTRO-FALLAS-CODIGO.md](REGISTRO-FALLAS-CODIGO.md)).

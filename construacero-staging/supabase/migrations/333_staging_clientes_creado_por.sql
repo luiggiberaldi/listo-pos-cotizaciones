@@ -151,7 +151,11 @@ CREATE TRIGGER trg_clientes_propiedad_inmutable
   BEFORE UPDATE ON public.clientes
   FOR EACH ROW EXECUTE FUNCTION public.trg_clientes_propiedad_inmutable();
 
-REVOKE ALL ON FUNCTION public.op113_es_restauracion() FROM PUBLIC, anon, authenticated;
+-- OJO (hallado en la prueba en vivo 2026-11-28): esta función la llaman los disparadores con los permisos
+-- de quien inserta (servidor = service_role; probador nocturno = authenticated). Si se le quita el permiso
+-- de ejecución, crear clientes falla con "permission denied for function op113_es_restauracion".
+-- Solo lee ajustes de la petición, no expone datos: queda abierta.
+GRANT EXECUTE ON FUNCTION public.op113_es_restauracion() TO PUBLIC;
 
 -- Catálogo de acciones de auditoría (regla OP-2026-110)
 INSERT INTO public.auditoria_catalogo (accion, categoria, titulo_es, importancia, oculta_supervisor) VALUES

@@ -106,6 +106,22 @@ await prueba('F1-9', 'todos los clientes existentes tienen fuente de dueño orig
   IF EXISTS (SELECT 1 FROM public.clientes WHERE dueno_original_fuente = 'inferido' AND creado_por IS NOT NULL) THEN RAISE EXCEPTION 'creado_por inventado'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.auditoria_catalogo WHERE accion = 'CREAR_CLIENTE') THEN RAISE EXCEPTION 'falta CREAR_CLIENTE en catálogo'; END IF;`)
 
+// Hallado en la prueba en vivo: las pruebas de arriba corren como administrador de la base y no ven
+// problemas de permisos. Estas entran con el papel REAL del servidor y del navegador.
+await prueba('F1-10', 'el servidor (papel service_role real) puede crear un cliente', `
+  ${simularServidor()}
+  SET LOCAL ROLE service_role;
+  INSERT INTO public.clientes (nombre, vendedor_id, cuenta_id, activo) VALUES ('OP113 prueba F1-10', v_vend, v_cuenta, true) RETURNING id INTO v_cli;
+  SELECT * INTO r FROM public.clientes WHERE id = v_cli;
+  RESET ROLE;
+  IF r.creado_por IS DISTINCT FROM v_op OR r.dueno_original_fuente <> 'registro' THEN RAISE EXCEPTION 'datos mal con service_role: % %', r.creado_por, r.dueno_original_fuente; END IF;`)
+
+await prueba('F1-11', 'los disparadores no fallan por permisos con el papel del navegador (authenticated)', `
+  SET LOCAL ROLE authenticated;
+  v_ok := public.op113_es_restauracion() IS NOT NULL;
+  RESET ROLE;
+  IF NOT v_ok THEN RAISE EXCEPTION 'authenticated no puede ejecutar op113_es_restauracion'; END IF;`)
+
 const fallas = resultados.filter(r => !r.ok).length
 console.log(`\n${resultados.length - fallas}/${resultados.length} pruebas OK`)
 if (fallas) process.exit(1)
