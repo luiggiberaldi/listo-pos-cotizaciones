@@ -134,10 +134,133 @@ export async function handleClientesLookup(request, env) {
   });
 }
 
+// ─── OP-2026-113 Fase 3: reasignación atómica ───────────────────────────────
+// Interruptor REASIGNAR_MUEVE_COMISIONES: 'true' = usa las funciones atómicas de la base
+// (migración 334); cualquier otro valor = comportamiento anterior (vuelta atrás en segundos).
+export function reasignacionAtomicaActiva(env) {
+  return String(env?.REASIGNAR_MUEVE_COMISIONES || '').trim().toLowerCase() === 'true';
+}
+const ROLES_REASIGNAN = ['administracion', 'jefe', 'desarrollador'];
+const motivoValido = (m) => typeof m === 'string' && m.replace(/\s/g, '').length >= 10;
+
+/** Traduce los errores OP113_* de la base a respuestas claras para la pantalla. */
+async function errorRpcReasignacion(res, request) {
+  const txt = await res.text();
+  let msg = txt;
+  try { msg = JSON.parse(txt).message || txt; } catch { /* texto plano */ }
+  if (msg.includes('OP113_CLIENTE_NO_ENCONTRADO')) return jsonError('Cliente no encontrado o inactivo', 404, request);
+  if (msg.includes('OP113_MISMO_VENDEDOR')) return jsonError('El cliente ya pertenece a ese vendedor', 400, request);
+  if (msg.includes('OP113_MOTIVO_CORTO')) return jsonError('El motivo debe tener al menos 10 letras', 400, request);
+  if (msg.includes('OP113_DESTINO_INVALIDO')) return jsonError('Vendedor destino no encontrado, inactivo o de otra empresa', 400, request);
+  if (msg.includes('OP113_COMISIONES_CAMBIARON')) return jsonError('Las comisiones cambiaron mientras se reasignaba. Intenta de nuevo.', 409, request);
+  return jsonError(`Error al reasignar: ${msg}`, 500, request);
+}
+
+async function rpc(env, headers, nombre, args) {
+  return fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${nombre}`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(args),
+  });
+}
+
+/** GET /api/clientes/reasignar/preview?clienteId=…&nuevoVendedorId=… — cuántas comisiones sin pagar pasarían. */
+export async function handlePreviewReasignacion(request, env) {
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador, headers } = v;
+  if (!ROLES_REASIGNAN.includes(operador.rol)) {
+    return jsonError('Solo administración, jefe o desarrollador pueden reasignar clientes', 403, request);
+  }
+  const url = new URL(request.url);
+  const clienteId = url.searchParams.get('clienteId');
+  const nuevoVendedorId = url.searchParams.get('nuevoVendedorId');
+  if (!isValidUuid(clienteId) || (nuevoVendedorId && !isValidUuid(nuevoVendedorId))) return jsonError('IDs inválidos', 400, request);
+  if (!reasignacionAtomicaActiva(env)) return json({ disponible: false }, 200, request);
+  const res = await rpc(env, headers, 'preview_reasignacion_cliente', {
+    p_cuenta_id: user.id, p_cliente_id: clienteId, p_nuevo_vendedor: nuevoVendedorId || null,
+  });
+  if (!res.ok) return errorRpcReasignacion(res, request);
+  return json({ disponible: true, ...(await res.json()) }, 200, request);
+}
+
+async function reasignarClienteAtomico(request, env, v, body) {
+  const { user, operador, headers, ip } = v;
+  if (!ROLES_REASIGNAN.includes(operador.rol)) {
+    return jsonError('Solo administración, jefe o desarrollador pueden reasignar clientes', 403, request);
+  }
+  const { clienteId, nuevoVendedorId, motivo } = body;
+  if (!clienteId || !nuevoVendedorId) return jsonError('Faltan campos', 400, request);
+  if (!isValidUuid(clienteId) || !isValidUuid(nuevoVendedorId)) return jsonError('IDs inválidos', 400, request);
+  if (!motivoValido(motivo)) return jsonError('El motivo es obligatorio (al menos 10 letras)', 400, request);
+  const moverComisiones = body.moverComisiones !== false; // por defecto se pasan (D1: la pantalla siempre pregunta)
+
+  const res = await rpc(env, headers, 'reasignar_cliente_atomico', {
+    p_cuenta_id: user.id, p_cliente_id: clienteId, p_nuevo_vendedor: nuevoVendedorId,
+    p_motivo: motivo.trim(), p_mover_comisiones: moverComisiones, p_operador_id: user.operator_id || null,
+  });
+  if (!res.ok) return errorRpcReasignacion(res, request);
+  const r = await res.json();
+
+  await registrarAuditoria(env, headers, {
+    usuarioId: user.operator_id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+    categoria: 'REASIGNACION', accion: 'REASIGNAR_CLIENTE',
+    descripcion: `Cliente "${r.nombre}" reasignado. Motivo: ${motivo.trim()}. ` +
+      (moverComisiones
+        ? `${r.comisiones_movidas.length} comisión(es) sin pagar pasaron al nuevo dueño ($${r.monto_movido})`
+        : 'Las comisiones se quedaron con el vendedor anterior'),
+    entidadTipo: 'cliente', entidadId: clienteId,
+    meta: {
+      vendedor_origen: r.vendedor_origen, vendedor_destino: r.vendedor_destino, motivo: motivo.trim(),
+      mover_comisiones: moverComisiones, comisiones_movidas: r.comisiones_movidas, monto_movido: r.monto_movido,
+      comisiones_no_movidas: r.comisiones_no_movidas, liberaciones_movidas: r.liberaciones_movidas,
+    }, ip,
+  });
+  return json({ ok: true, ...r }, 200, request);
+}
+
+async function reasignarBulkAtomico(request, env, v, body) {
+  const { user, operador, headers, ip } = v;
+  if (!ROLES_REASIGNAN.includes(operador.rol)) {
+    return jsonError('Solo administración, jefe o desarrollador pueden reasignar clientes', 403, request);
+  }
+  const { vendedorOrigenId, vendedorDestinoId, motivo } = body;
+  if (!vendedorOrigenId || !vendedorDestinoId) return jsonError('Faltan campos: vendedorOrigenId, vendedorDestinoId', 400, request);
+  if (!isValidUuid(vendedorOrigenId) || !isValidUuid(vendedorDestinoId)) return jsonError('IDs inválidos', 400, request);
+  if (vendedorOrigenId === vendedorDestinoId) return jsonError('El origen y destino no pueden ser el mismo usuario', 400, request);
+  if (!motivoValido(motivo)) return jsonError('El motivo es obligatorio (al menos 10 letras)', 400, request);
+  const moverComisiones = body.moverComisiones !== false;
+
+  const res = await rpc(env, headers, 'reasignar_clientes_bulk_atomico', {
+    p_cuenta_id: user.id, p_vendedor_origen: vendedorOrigenId, p_vendedor_destino: vendedorDestinoId,
+    p_motivo: motivo.trim(), p_mover_comisiones: moverComisiones, p_operador_id: user.operator_id || null,
+  });
+  if (!res.ok) return errorRpcReasignacion(res, request);
+  const r = await res.json();
+
+  await registrarAuditoria(env, headers, {
+    usuarioId: user.operator_id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+    categoria: 'REASIGNACION', accion: 'REASIGNAR_CLIENTES_BULK',
+    descripcion: `${r.reasignados} clientes reasignados de vendedor ${vendedorOrigenId} a ${vendedorDestinoId}. Motivo: ${motivo.trim()}. ` +
+      (moverComisiones ? `${r.comisiones_movidas} comisión(es) sin pagar movidas ($${r.monto_movido})` : 'Comisiones sin mover'),
+    entidadTipo: 'usuario', entidadId: vendedorOrigenId,
+    meta: {
+      vendedor_origen: vendedorOrigenId, vendedor_destino: vendedorDestinoId, total: r.reasignados, motivo: motivo.trim(),
+      mover_comisiones: moverComisiones, comisiones_movidas: r.comisiones_movidas, monto_movido: r.monto_movido,
+      comisiones_no_movidas: r.comisiones_no_movidas, detalle: r.detalle,
+    }, ip,
+  });
+  return json({ ok: true, ...r }, 200, request);
+}
+
 export async function handleReasignarCliente(request, env) {
   const v = await validateOperator(request, env);
   if (v.error) return v.error;
   const { user, operador, headers, ip } = v;
+
+  if (reasignacionAtomicaActiva(env)) {
+    let bodyAtomico;
+    try { bodyAtomico = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
+    return reasignarClienteAtomico(request, env, v, bodyAtomico);
+  }
 
   // ── Solo supervisores y administración pueden reasignar clientes ────────────
   const rolesPermitidos = ['supervisor', 'administracion', 'jefe', 'desarrollador'];
@@ -513,6 +636,12 @@ export async function handleReasignarClientesBulk(request, env) {
   const v = await validateOperator(request, env);
   if (v.error) return v.error;
   const { user, operador, headers, ip } = v;
+
+  if (reasignacionAtomicaActiva(env)) {
+    let bodyAtomico;
+    try { bodyAtomico = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
+    return reasignarBulkAtomico(request, env, v, bodyAtomico);
+  }
 
   // ── Solo supervisores y administración pueden reasignar masivamente ─────────
   const rolesPermitidos = ['supervisor', 'administracion', 'jefe', 'desarrollador'];

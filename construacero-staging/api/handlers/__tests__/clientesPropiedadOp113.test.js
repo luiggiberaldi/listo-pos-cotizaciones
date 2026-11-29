@@ -113,3 +113,112 @@ describe('OP-2026-113 Fase 2 — nadie crea clientes a nombre de otro', () => {
     expect(cuerpoInsert()).toMatchObject({ vendedor_id: EMPRESA, tipo_cliente: 'personal', creado_por: VEND })
   })
 })
+
+// ─── Fase 3 — reasignación atómica ────────────────────────────────────────────
+import { handleReasignarCliente, handleReasignarClientesBulk, handlePreviewReasignacion } from '../clientes.js'
+
+const CLI = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb'
+const ENV_ON = { ...ENV, REASIGNAR_MUEVE_COMISIONES: 'true' }
+const reqReasig = (body, path = '/api/clientes/reasignar') => new Request(`https://worker.test.invalid${path}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+})
+const rpcLlamada = (nombre) => fetchMock.mock.calls.find(([url]) => String(url).endsWith(`/rpc/${nombre}`))
+const resultadoRpc = {
+  cliente_id: CLI, nombre: 'Suplaca', vendedor_origen: VEND, vendedor_destino: OTRO, mover_comisiones: true,
+  comisiones_movidas: [{ comision_id: 'k1', despacho_numero: 4956, estado: 'generada', monto: 13.43 }],
+  monto_movido: 13.43, comisiones_no_movidas: [], liberaciones_movidas: 1,
+}
+
+describe('OP-2026-113 Fase 3 — reasignación atómica (interruptor encendido)', () => {
+  it('llama a reasignar_cliente_atomico con empresa, motivo y elección, y deja auditoría con las comisiones movidas', async () => {
+    setAuth(op('administracion'))
+    fetchMock.mockResolvedValueOnce(jsonResponse(resultadoRpc))
+    const res = await handleReasignarCliente(reqReasig({ clienteId: CLI, nuevoVendedorId: OTRO, motivo: '  Cliente mal asignado  ', moverComisiones: true }), ENV_ON)
+    expect(res.status).toBe(200)
+    const [, init] = rpcLlamada('reasignar_cliente_atomico')
+    expect(JSON.parse(init.body)).toEqual({
+      p_cuenta_id: ACCOUNT, p_cliente_id: CLI, p_nuevo_vendedor: OTRO, p_motivo: 'Cliente mal asignado',
+      p_mover_comisiones: true, p_operador_id: VEND,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1) // una sola operación en la base
+    expect(registrarAuditoria.mock.calls[0][2]).toMatchObject({
+      accion: 'REASIGNAR_CLIENTE', meta: { monto_movido: 13.43, mover_comisiones: true },
+    })
+  })
+
+  it('moverComisiones=false se respeta', async () => {
+    setAuth(op('jefe'))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...resultadoRpc, comisiones_movidas: [], monto_movido: 0 }))
+    await handleReasignarCliente(reqReasig({ clienteId: CLI, nuevoVendedorId: OTRO, motivo: 'Vendedor se retira', moverComisiones: false }), ENV_ON)
+    expect(JSON.parse(rpcLlamada('reasignar_cliente_atomico')[1].body).p_mover_comisiones).toBe(false)
+  })
+
+  it('motivo vacío o corto: 400 sin tocar la base', async () => {
+    setAuth(op('administracion'))
+    for (const motivo of [undefined, '', 'corto', '  a b c  ']) {
+      const res = await handleReasignarCliente(reqReasig({ clienteId: CLI, nuevoVendedorId: OTRO, motivo }), ENV_ON)
+      expect(res.status).toBe(400)
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  for (const rol of ['supervisor', 'vendedor']) {
+    it(`${rol}: 403 sin tocar la base`, async () => {
+      setAuth(op(rol))
+      const res = await handleReasignarCliente(reqReasig({ clienteId: CLI, nuevoVendedorId: OTRO, motivo: 'Motivo suficiente' }), ENV_ON)
+      expect(res.status).toBe(403)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+  }
+
+  it('traduce los errores de la base a mensajes claros', async () => {
+    setAuth(op('administracion'))
+    const casos = [
+      ['OP113_CLIENTE_NO_ENCONTRADO', 404], ['OP113_MISMO_VENDEDOR', 400],
+      ['OP113_DESTINO_INVALIDO: x', 400], ['OP113_COMISIONES_CAMBIARON: x', 409], ['otro error', 500],
+    ]
+    for (const [mensaje, status] of casos) {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ message: mensaje }, 400))
+      const res = await handleReasignarCliente(reqReasig({ clienteId: CLI, nuevoVendedorId: OTRO, motivo: 'Motivo suficiente' }), ENV_ON)
+      expect(res.status).toBe(status)
+    }
+    expect(registrarAuditoria).not.toHaveBeenCalled()
+  })
+
+  it('masiva: llama a reasignar_clientes_bulk_atomico y exige motivo', async () => {
+    setAuth(op('administracion'))
+    const corto = await handleReasignarClientesBulk(reqReasig({ vendedorOrigenId: VEND, vendedorDestinoId: OTRO }, '/api/clientes/reasignar-bulk'), ENV_ON)
+    expect(corto.status).toBe(400)
+    fetchMock.mockResolvedValueOnce(jsonResponse({ reasignados: 3, comisiones_movidas: 2, comisiones_no_movidas: 1, monto_movido: 20, detalle: [] }))
+    const res = await handleReasignarClientesBulk(reqReasig({ vendedorOrigenId: VEND, vendedorDestinoId: OTRO, motivo: 'Vendedor se retira', moverComisiones: true }, '/api/clientes/reasignar-bulk'), ENV_ON)
+    expect(res.status).toBe(200)
+    expect(JSON.parse(rpcLlamada('reasignar_clientes_bulk_atomico')[1].body)).toMatchObject({ p_vendedor_origen: VEND, p_vendedor_destino: OTRO, p_mover_comisiones: true })
+    expect(registrarAuditoria.mock.calls[0][2].accion).toBe('REASIGNAR_CLIENTES_BULK')
+  })
+
+  it('vista previa: devuelve el resumen de la base', async () => {
+    setAuth(op('jefe'))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ movibles: 2, monto_movible: 16, no_movibles: 1, detalle: [] }))
+    const res = await handlePreviewReasignacion(new Request(`https://w.test/api/clientes/reasignar/preview?clienteId=${CLI}&nuevoVendedorId=${OTRO}`), ENV_ON)
+    expect(await res.json()).toMatchObject({ disponible: true, movibles: 2, monto_movible: 16 })
+    expect(JSON.parse(rpcLlamada('preview_reasignacion_cliente')[1].body)).toEqual({ p_cuenta_id: ACCOUNT, p_cliente_id: CLI, p_nuevo_vendedor: OTRO })
+  })
+})
+
+describe('OP-2026-113 Fase 3 — interruptor apagado (vuelta atrás)', () => {
+  it('sin REASIGNAR_MUEVE_COMISIONES usa la reasignación anterior y no llama a las funciones nuevas', async () => {
+    setAuth(op('administracion'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: CLI, nombre: 'Cliente', vendedor_id: VEND }]))
+    fetchMock.mockResolvedValue(jsonResponse([]))
+    await handleReasignarCliente(reqReasig({ clienteId: CLI, nuevoVendedorId: OTRO }), ENV)
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/rest/v1/clientes?id=eq.')
+    expect(rpcLlamada('reasignar_cliente_atomico')).toBeUndefined()
+  })
+
+  it('vista previa con el interruptor apagado: disponible=false', async () => {
+    setAuth(op('administracion'))
+    const res = await handlePreviewReasignacion(new Request(`https://w.test/api/clientes/reasignar/preview?clienteId=${CLI}`), ENV)
+    expect(await res.json()).toEqual({ disponible: false })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

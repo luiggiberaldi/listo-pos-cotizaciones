@@ -59,7 +59,9 @@ export default function PromocionPersonalModal({ cliente, isOpen, onClose }) {
         await reasignarCliente.mutateAsync({
           clienteId: cliente.id,
           nuevoVendedorId: empresaVendedorId,
-          motivo: 'Promoción a personal de la empresa'
+          motivo: 'Promoción a personal de la empresa',
+          // OP-2026-113: las comisiones ganadas por el vendedor no pasan a EMPRESA.
+          moverComisiones: false,
         })
       }
 

@@ -1,6 +1,6 @@
-# OP-2026-113 — Propiedad del cliente: ejecución en staging (Fases 0, 1 y 2)
+# OP-2026-113 — Propiedad del cliente: ejecución en staging (Fases 0 a 3)
 
-**Fecha:** 2026-11-28 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Estado:** ✅ Fases 0–2 aplicadas y probadas en **staging**, incluida la prueba en vivo por el servidor (`6/6`). **Producción: sin tocar** (solo lecturas).
+**Fecha:** 2026-11-28 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Estado:** ✅ Fases 0–3 aplicadas y probadas en **staging**, con pruebas en vivo por el servidor (Fases 1–2: `6/6`; Fase 3: `9/9`). **Producción: sin tocar** (solo lecturas).
 
 ## En resumen
 
@@ -9,7 +9,8 @@
   2. Los 1.347 clientes que ya existían tienen ahora un "dueño original" **deducido** (del primer cambio de vendedor registrado o, si no lo hay, del dueño actual). Queda marcado como *inferido*. Su "creado por" queda vacío porque ese dato no existe y **no se inventa**.
   3. **Un vendedor o supervisor ya no puede crear un cliente a nombre de otro.** Si lo intenta, el cliente queda a su propio nombre. Administración, jefe y desarrollador sí pueden asignarlo a otro vendedor al crearlo.
   4. Cada alta de cliente deja una anotación "Registró un nuevo cliente" en la bitácora de Auditoría.
-- **Qué NO cambió:** ninguna comisión, ningún saldo, ningún cliente cambió de dueño. El cuadre de antes y después dio idéntico.
+  5. **Fase 3 — Reasignar ahora lleva las comisiones correctas, en una sola operación.** Al pasar un cliente a otro vendedor, la ventana pide un **motivo obligatorio** y, si hay comisiones sin pagar del vendedor anterior, pregunta: *"Este cliente tiene N comisiones sin pagar ($X). ¿Pasarlas al nuevo dueño?"* con **Sí / No**. Nunca se mueven las comisiones con pago registrado ni la del vendedor de guardia de los sábados. Si algo falla a mitad, no cambia nada (antes podía quedar el cliente movido y las comisiones no). Esto arregla el caso Suplaca (N45) y el riesgo de quedar a medias (N46).
+- **Qué NO cambió:** ningún dato real de staging (comisiones, saldos, dueños). Las pruebas armaron sus propios datos y los borraron; el cuadre de antes y después dio idéntico.
 - **La prueba en vivo encontró y se corrigió un fallo** que impedía crear clientes en staging (ver "Fallo hallado en la prueba en vivo"). Duró unos 30 minutos y solo afectó a las propias pruebas.
 - **Nueva "llave de entrada" de Claude a staging:** las pruebas en vivo ya corren solas, sin pedirte que inicies sesión (ver la sección de ese nombre).
 - **Producción:** no se tocó. La copia del servidor de producción tampoco se cambió todavía, a propósito: si se publicara antes que la migración de producción, crear clientes fallaría. Se hará junta en la Fase 9.
@@ -88,33 +89,76 @@ Los 2 clientes de prueba se borraron al final (0 restantes).
 - **Archivo:** `construacero-staging/scripts/staging-sesion-claude.mjs`. Para usarla en otra prueba: `import { abrirSesionStaging } from './staging-sesion-claude.mjs'`.
 - **Riesgo a tener en cuenta:** quien tenga acceso a tu computadora ya podía entrar a staging con esa llave; esto no agrega acceso nuevo, solo lo automatiza.
 
+## Fase 3 — Reasignación atómica con comisiones (2026-11-28)
+
+### Qué se construyó
+- **Migración `334_staging_reasignar_cliente_atomico.sql`** (+ vuelta atrás): funciones de la base que hacen la reasignación entera en una sola transacción. Una "transacción" es como una operación bancaria: o se completa toda, o no se hace nada.
+  - `reasignar_cliente_atomico` (un cliente) y `reasignar_clientes_bulk_atomico` (todos los de un vendedor, activos e inactivos, como antes).
+  - `preview_reasignacion_cliente`: cuenta, antes de confirmar, cuántas comisiones pasarían y por cuánto.
+  - Solo las puede usar el servidor.
+- **Qué comisión se mueve:** solo las del **dueño anterior**, en `generada`, `pendiente` o `cta_cobrar`, **sin nada pagado**, que **no** sean del vendedor de guardia del sábado, y siempre que el nuevo dueño no tenga ya una comisión en ese despacho (la base no admite dos del mismo vendedor por despacho). Las demás se quedan y se informan.
+- **Servidor** (`construacero-staging/api/handlers/clientes.js`): la reasignación individual y la masiva usan esas funciones cuando el interruptor `REASIGNAR_MUEVE_COMISIONES = "true"` (encendido en staging, `wrangler.toml`). Motivo obligatorio (10+ letras). Solo administración, jefe y desarrollador (igual que producción; en staging todavía figuraba supervisor). Nueva ruta `GET /api/clientes/reasignar/preview`. La bitácora guarda la lista de comisiones movidas y el monto.
+- **Pantallas:**
+  - *Reasignar cliente*: campo de motivo obligatorio (antes **no existía**: por eso solo 2 de 54 reasignaciones de producción tienen motivo) y la pregunta Sí/No con el número de comisiones y el monto. Al terminar muestra qué se movió.
+  - *Reasignar todos los clientes de un vendedor* (Usuarios): motivo obligatorio y pregunta Sí/No.
+  - *Promover a personal de la empresa*: reasigna a EMPRESA **sin** llevarse las comisiones del vendedor.
+- **Vuelta atrás en segundos:** poner `REASIGNAR_MUEVE_COMISIONES` en otro valor y publicar el servidor; vuelve la reasignación anterior. Después se puede aplicar `334_..._rollback.sql`.
+
+### Pruebas
+| Prueba | Resultado |
+|---|---|
+| Contratos contra la base con escenarios armados (`verify-op113-fase3-staging.mjs`, se deshacen solos) | ✅ **13/13** |
+| Pruebas del servidor (Fase 3 agregadas a `clientesPropiedadOp113.test.js`) | ✅ **21/21** en el archivo |
+| Batería completa de staging | ✅ **404/404** |
+| Construcción de la página | ✅ |
+| Servidor y página de staging publicados | ✅ versión `c2d58312-2504-46c4-9b2f-654d115ecadd` |
+| Prueba en vivo por el servidor (`vivo-op113-fase3-staging.mjs`) | ✅ **9/9** (la primera corrida dio 8/9 por un error en la propia comprobación de la suma; corregido y repetido) |
+| Cuadre después de todo y restos de prueba | ✅ sin cambios · 0 restos |
+
+**Los 13 escenarios contra la base:** despacho normal (se mueve, con su liberación) · sábado con guardia (solo la del dueño) · comisión con pago (no se mueve) · el nuevo dueño ya tiene comisión en el despacho (no se mueve, no falla) · la suma total no cambia · elegir "No" (el cliente cambia, las comisiones no) · **fallo provocado a mitad (nada cambia)** · motivo corto (rechazado) · empresa ajena (rechazado) · vista previa correcta · masiva con un cliente inactivo · historial y cámara de auditoría · permisos reales (servidor sí, navegador no).
+
+**Las 9 comprobaciones en vivo** (empresa de prueba, usuarios del probador nocturno, 2 despachos sin comisiones prestados y devueltos): vista previa 2 comisiones por $16 · un vendedor no puede reasignar (403) · motivo corto rechazado (400) · el jefe reasigna y pasan 2 comisiones por $16 · las del dueño anterior quedan del nuevo · **la del vendedor de guardia no se mueve** · el dueño original no cambia · historial y bitácora con el monto · la suma de las comisiones reales no cambia. Limpieza: 0 restos, despachos devueltos, suma $14.454,67 igual.
+
+### Hallazgos de la Fase 3
+- La reasignación anterior **también** movía la comisión del vendedor de guardia si estaba en `pendiente` o `cta_cobrar` (no miraba de quién era). La nueva no lo hace.
+- La reasignación individual anterior no filtraba el cliente por empresa. La nueva sí.
+- En producción no hay comisiones con pago registrado (0): hoy la regla de "no mover pagadas" es una protección para el futuro.
+
+### Pendiente de la Fase 3
+- **Revisión visual de las dos ventanas en el navegador.** Se construyeron y publicaron, pero no se vieron en pantalla: el navegador de la app pide iniciar sesión del negocio.
+
 ## Archivos del cambio
 
 - `construacero-staging/supabase/migrations/333_staging_clientes_creado_por.sql` + `_rollback.sql`
 - `construacero-staging/api/handlers/clientes.js` (`handleCrearCliente`: Fases 1 y 2)
 - `construacero-staging/api/handlers/__tests__/clientesPropiedadOp113.test.js`
-- `construacero-staging/scripts/op113-sql-staging.mjs`, `cuadre-op113.mjs`, `verify-op113-staging.mjs`, `vivo-op113-staging.mjs`, `staging-sesion-claude.mjs`
+- `construacero-staging/supabase/migrations/334_staging_reasignar_cliente_atomico.sql` + `_rollback.sql`
+- `construacero-staging/worker.js` (ruta de vista previa), `construacero-staging/wrangler.toml` (interruptor)
+- `construacero-staging/src/components/clientes/ReasignacionModal.jsx`, `PromocionPersonalModal.jsx`, `src/hooks/useClientes.js`, `src/views/UsuariosView.jsx`
+- `construacero-staging/scripts/op113-sql-staging.mjs`, `cuadre-op113.mjs`, `verify-op113-staging.mjs`, `verify-op113-fase3-staging.mjs`, `vivo-op113-staging.mjs`, `vivo-op113-fase3-staging.mjs`, `staging-sesion-claude.mjs`
 - `docs/plans/OP-2026-113_plan-propiedad-clientes-staging.md`
 
 ## Impacto en probadores automáticos (regla OP-2026-105)
 
 | Probador | ¿Afectado? | Detalle |
 |---|---|---|
-| Probador nocturno en staging (1:00 a. m.) | **No, por ahora** | Crea sus clientes directo en la base, no por el servidor: quedan con dueño original y sin "creado por". No edita esas columnas. **Sí le afectará la Fase 3**: su paso `reasignar_cliente` tendrá que mandar motivo de 10+ letras y decidir si mueve comisiones. |
+| Probador nocturno en staging (1:00 a. m.) | **Sí, pero sigue pasando** | Fases 1–2: crea sus clientes directo en la base; quedan con dueño original y sin "creado por". Fase 3: su paso 60 `reasignar_cliente` ya manda un motivo de 49 letras y opera como desarrollador (rol permitido); como no indica la elección, **se pasan** las comisiones sin pagar de su cliente de prueba al vendedor alterno. Su comprobación (paso 61) solo revisa dueño y motivo, y los pasos del reparto de sábado usan sus propios clientes: no se rompe. Vigilar la corrida de esta noche. |
 | Verificador diario de ventas en staging (12:00 a. m.) | No | No crea clientes. |
-| Auditor de saldos y comisiones en producción (2:00 a. m.) | No | Producción no cambió. |
-| Pruebas automáticas (`vitest`) | Sí, ampliadas | +11 pruebas en staging. Las de producción no cambian. |
+| Auditor de saldos y comisiones en producción (2:00 a. m.) | No (todavía) | Producción no cambió. Al pasar la Fase 3 a producción, las comisiones movidas cambiarán de vendedor; revisar entonces si el auditor compara vendedores. |
+| Pruebas automáticas (`vitest`) | Sí, ampliadas | +21 pruebas en staging. Las de producción no cambian. |
 | Avisos programados del servidor | No | — |
 
 ## Notas para la Fase 9 (producción)
 
 - La migración de producción será `323_clientes_creado_por.sql` (misma lógica; se revisará que existan los disparadores `trg_clientes_updated` y la cámara con los mismos nombres).
 - El cambio de `handleCrearCliente` se copia a `api/handlers/clientes.js` **en el mismo paso** que la migración 323.
+- Fase 3: migración `324_reasignar_cliente_atomico.sql`; copiar handlers, ruta de vista previa y pantallas; agregar `REASIGNAR_MUEVE_COMISIONES` al `wrangler.toml` de producción **apagado** y encenderlo el día 1 del encendido por etapas. Producción ya tiene `isSameOriginRequest` en la reasignación: mantenerlo.
 - La prueba de cobertura `auditoriaCoberturaOp110.test.js` solo lee la migración 321: al pasar `CREAR_CLIENTE` a producción habrá que hacer que lea también la 323.
 - Detalle menor: cuando opera el "desarrollador virtual", "creado por" guarda su identificador especial (todo ceros), igual que ya ocurre hoy con el dueño.
 
 ## Pendiente
 
-1. Fases 3 a 9 del plan.
+1. Fases 4 a 9 del plan.
 2. La contraseña de `construacero-staging/.env.e2e.local` está vencida (no afecta al probador nocturno, que usa la guardada en GitHub; ya no hace falta para las pruebas de Claude).
-3. Fallas del programa anotadas en el registro de fallas: N45 a N50 ([REGISTRO-FALLAS-CODIGO.md](REGISTRO-FALLAS-CODIGO.md)).
+3. Revisión visual en el navegador de las ventanas de reasignar (Fase 3).
+4. Fallas del programa anotadas en el registro de fallas: N45 a N50 ([REGISTRO-FALLAS-CODIGO.md](REGISTRO-FALLAS-CODIGO.md)).
