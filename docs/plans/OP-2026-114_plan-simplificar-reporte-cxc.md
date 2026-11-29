@@ -1,6 +1,6 @@
 # Plan OP-2026-114 — Simplificar Reportes → Crédito ("Por cobrar")
 
-**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 **publicadas en producción el 2026-11-29** (solicitud #104, unión `1200196f`); Fases 3 y 4 pendientes. La Fase 4 (quitar `diasSinPago` y cerrar) puede hacerse desde el **2026-12-13**.
+**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 **publicadas en producción el 2026-11-29** (solicitud #104, unión `1200196f`). **Fase 3 lista y probada** (una sola lista de clientes; Proveedores a su pantalla), pendiente de publicar. Fase 4 pendiente. La Fase 4 (quitar `diasSinPago` y cerrar) puede hacerse desde el **2026-12-13**.
 
 ## En resumen
 
@@ -158,6 +158,41 @@ Pedido del usuario: *"déjalo lo más simple, sin datos innecesarios"*.
 
 **Nota sobre la regla G6:** se pidió una solicitud de cambio por fase; se publicaron juntas en #104, pero cada fase es un paso propio (`bebf8fdc` Fases 0–1, `1eb23b84` Fase 2) y se puede revertir por separado.
 
+## Resultado de la Fase 3 (2026-11-29)
+
+Pedido del usuario: seguir con la Fase 3 ("una sola lista").
+
+| Antes | Ahora |
+|---|---|
+| 5 sub-pestañas: Resumen · Alertas · Clientes · Movimientos · Proveedores | **2:** *Resumen* y *Clientes (N)* |
+| Alertas (una tarjeta por nota) repetía a los clientes de la lista | **Una sola lista "Clientes que deben"**, ordenada de fábrica por **Más urgente** (`ordenarPorUrgencia`: vencidos primero, luego por vencer, al día y sin fecha). Botón **"Solo vencidos (N)"** para ver solo a quienes tienen algo vencido. También se puede ordenar por *Mayor saldo* o *Nota más vieja*. |
+| Tabla de clientes con 8 columnas | **4 columnas:** Cliente · Vendedor · Debe · Estado. En celular, tarjetas con lo mismo. |
+| Sub-pestaña Movimientos (todos los clientes mezclados) | **Al tocar un cliente** se abre su detalle: *Debía al inicio · Notas · Pagos · Debe*, sus **notas por cobrar** (fecha, vencimiento, semáforo si está vencida o por vencer, saldo) y sus **movimientos** de las fechas elegidas (o de los últimos 30 días en "Todas las deudas"). |
+| La tarjeta "Vencido" abría Alertas | Abre la lista de clientes con **"Solo vencidos" activo**. Se desactiva si no hay nada vencido. |
+| Sub-pestaña Proveedores | **Sale de esta pestaña.** La pantalla **Proveedores** ahora dice arriba **"Total por pagar: $X (N con saldo)"**, calculado igual que antes en el reporte (proveedores activos con saldo, sin importar la búsqueda). Antes esa pantalla no mostraba el total. Los dos lugares los ven los mismos roles (administración, jefe, desarrollador). |
+
+- Ningún cálculo de dinero cambió: todo sigue saliendo de `cxcPeriodReport.js` (G1) y `cxcVistaSimple.js`.
+- El reporte ya no pide la lista de proveedores al abrirse (una consulta menos).
+- El texto del cuadre ya no menciona proveedores.
+
+**Arneses:**
+
+| Arnés | Resultado |
+|---|---|
+| H3 · `cxcPantallaContrato114.test.js` | Las 2 reglas en espera de la Fase 3 pasan a **4 reglas activas**: solo Resumen y Clientes; orden por urgencia + "Solo vencidos" + tarjeta Vencido que lo activa; 4 columnas exactas y el detalle en celular y escritorio; sin proveedores en la pestaña y con el total en `ProveedoresView`. |
+| H5 · `scripts/test-cxc-reporte-ui.mjs` (navegador contra staging) | **41/41** (antes 30). Nuevo: comprueba que ya no existen Alertas, Movimientos ni Proveedores; que la tarjeta Vencido abre la lista con "Solo vencidos (1)"; las 4 columnas; el detalle del cliente (debía al inicio $110 · notas $150 · pagos $30 · debe $230; 3 notas por cobrar: $80 vencida + $100 + $50; 3 movimientos +$100 / +$50 / −$30, sin la nota vieja de $120); que el filtro se quita; y **en celular (375 px)**: tarjetas en vez de tabla, detalle al tocar y nada se sale a lo ancho. Capturas en `tmp/cxc-reporte-ui/` (no se suben). |
+| Todas las pruebas `vitest` | **143 archivos, 1.360 pruebas en verde** (4 nuevas). |
+| `vite build` | Sin errores. |
+
+**Incidente evitado al preparar la prueba:** la primera vez, el servidor local de prueba arrancó leyendo la dirección de la base de datos de **producción**, porque el archivo de llaves de staging (`construacero-staging/.dev.vars`) no trae `SUPABASE_URL` y entonces se usa la de `wrangler.toml`, que es la de producción. El servidor se cayó a los 5 segundos por otro motivo (faltaba la carpeta `dist`) y **no llegó a conectarse**; el probador, además, crea sus datos directamente en staging. Se corrigió agregando `SUPABASE_URL` de staging al archivo local `tmp/staging-local.dev.vars` (no se sube) y se comprobó en el registro del servidor antes de seguir. Regla para la próxima vez: **antes de correr `wrangler dev` con llaves de staging, confirmar que `SUPABASE_URL` apunta a `spupqgkdsgohxxfoxydl`**.
+
+**Solicitud de cambio:** [#108](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/108) (commit `508f33ae`).
+
+**Pendiente de la Fase 3:**
+- Publicar (solicitud de cambio y aprobación del usuario) y repetir la revisión de producción de solo lectura (H7).
+- La línea "Total por pagar" de la pantalla Proveedores se comprobó con la prueba H3 y la construcción del sitio, **no se vio en pantalla** con sesión iniciada.
+- G7 ("Ver vista anterior" durante 2 semanas) **no se implementó** en ninguna fase; la vuelta atrás es revertir la solicitud de cambio de cada fase.
+
 ## 4. Lista de comprobación de cada solicitud de cambio
 
 - [ ] `npm test` en verde (incluye `cxcPeriodReport.test.js` sin editar, `op101Fase3Financieros.test.js` y `mobileResponsiveContract077.test.js`).
@@ -193,7 +228,7 @@ Pedido del usuario: *"déjalo lo más simple, sin datos innecesarios"*.
 | El PDF en modo "Todas" sale como "Cobranza del Día" | H6 |
 | "Todas las deudas" tarda en cargar | `rango = null` evita la consulta extra; H7 mide ≤ 3 s |
 | Un error de saldo queda escondido en el plegable | Guardarraíl de la fase 2 + H3 |
-| Se pierde la vista de proveedores | P9: confirmar `ProveedoresView` antes de quitarla |
+| Se pierde la vista de proveedores | P9: hecho en la Fase 3. `ProveedoresView` ya mostraba el saldo de cada proveedor; se le agregó el **Total por pagar** antes de quitar la sub-pestaña |
 | Al usuario no le gusta el cambio | G7: vista anterior durante 2 semanas; G6: cada fase se revierte sola |
 
 ## 7. Pendiente antes de empezar

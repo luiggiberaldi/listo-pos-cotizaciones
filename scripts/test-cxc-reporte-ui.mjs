@@ -305,8 +305,11 @@ async function verificarUI() {
     assert(textoCuadre.includes('notas $150.00'), 'Cuadre: notas $150.00 ($100 + $50 en los últimos 30 días)')
     assert(textoCuadre.includes('pagos $30.00'), 'Cuadre: pagos $30.00')
     assert(textoCuadre.includes('deuda al final $230.00'), 'Cuadre: deuda al final $230.00')
-    assert(texto.includes('Movimientos (3)'), 'Pestaña Movimientos cuenta los 3 movimientos de los últimos 30 días')
-    assert(texto.includes('Clientes (1)'), 'Pestaña Clientes muestra 1 cliente')
+    // Fase 3: solo dos vistas (Resumen y Clientes).
+    assert(texto.includes('Clientes (1)'), 'Vista Clientes muestra 1 cliente')
+    for (const vieja of ['Alertas (', 'Movimientos (', 'Proveedores (']) {
+      assert(!texto.includes(vieja), `Ya no existe la sub-pestaña "${vieja.replace(' (', '')}"`)
+    }
     for (const jerga of ['ledger', 'CxC al cierre', 'Neto:', 'Saldo inicial (deuda)']) {
       assert(!texto.includes(jerga), `Ya no aparece "${jerga}"`)
     }
@@ -320,25 +323,55 @@ async function verificarUI() {
 
     await page.screenshot({ path: path.join(SHOT_DIR, '01-reporte-cxc-resumen.png'), fullPage: true })
 
-    // 5) Pestaña Movimientos: las 3 filas de los últimos 30 días con montos reales.
-    await page.click('button:has-text("Movimientos (3)")')
-    await page.waitForSelector('text=Movimientos de los últimos 30 días', { timeout: 10000 })
-    const textoMov = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
-    assert(textoMov.includes('TEST CXC UI'), 'Movimientos: aparece el cliente de prueba')
-    assert(textoMov.includes('+$100.00') && textoMov.includes('+$50.00') && textoMov.includes('−$30.00'), 'Movimientos: montos +$100.00 / +$50.00 / −$30.00')
-    assert(!textoMov.includes('+$120.00'), 'Movimientos: la nota vieja (fuera de los 30 días) no se lista')
-    await page.screenshot({ path: path.join(SHOT_DIR, '02-reporte-cxc-movimientos.png'), fullPage: true })
-
-    // 6) Pestaña Clientes: semáforo único y columnas nuevas (30 + 150 − 30 = 150).
-    await page.click('button:has-text("Clientes (1)")')
-    await page.waitForSelector('text=Clientes con saldo pendiente', { timeout: 10000 })
+    // 5) La tarjeta "Vencido" abre la lista con "Solo vencidos" activo.
+    await page.click('button[aria-label="Ver notas vencidas"]')
+    await page.waitForSelector('text=Clientes que deben', { timeout: 10000 })
+    const filtro = page.locator('button[aria-pressed]', { hasText: 'Solo vencidos' })
+    assert((await filtro.getAttribute('aria-pressed')) === 'true', 'La tarjeta Vencido abre la lista con "Solo vencidos" activo')
+    assert((await filtro.innerText()).includes('(1)'), 'Filtro "Solo vencidos (1)"')
     const textoCli = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
-    assert(textoCli.includes('Vencido hace 55 días'), 'Clientes: la deuda vieja sale VENCIDA (semáforo único)')
-    assert(!/\bRiesgo\b/.test(textoCli), 'Clientes: ya no existe la columna "Riesgo"')
-    assert(/Debía al inicio/i.test(textoCli) && /Pagos/i.test(textoCli), 'Clientes: columnas "Debía al inicio" y "Pagos" presentes')
-    assert(textoCli.includes('$110.00') && textoCli.includes('$150.00') && textoCli.includes('$30.00') && textoCli.includes('$230.00'),
-      'Clientes: debía al inicio $110.00 · notas $150.00 · pagos $30.00 · debe $230.00')
-    await page.screenshot({ path: path.join(SHOT_DIR, '03-reporte-cxc-clientes.png'), fullPage: true })
+    assert(textoCli.includes('TEST CXC UI'), 'Lista: aparece el cliente de prueba (vencido)')
+    assert(textoCli.includes('Vencido hace 55 días'), 'Lista: la deuda vieja sale VENCIDA (semáforo único)')
+    assert(!/\bRiesgo\b/.test(textoCli), 'Lista: no existe la columna "Riesgo"')
+    const columnas = (await page.locator('table thead th:not(:has(.sr-only))').allInnerTexts()).map(t => t.trim()).filter(Boolean) // sin la columna de la flecha
+    assert(JSON.stringify(columnas.map(c => c.toUpperCase())) === JSON.stringify(['CLIENTE', 'VENDEDOR', 'DEBE', 'ESTADO']), `Lista: 4 columnas Cliente · Vendedor · Debe · Estado (vio: ${columnas.join(' · ')})`)
+    assert(textoCli.includes('$230.00'), 'Lista: debe $230.00')
+    await page.screenshot({ path: path.join(SHOT_DIR, '02-reporte-cxc-lista.png'), fullPage: true })
+
+    // 6) Al tocar el cliente se ven sus notas por cobrar y sus movimientos (reemplaza la pestaña Movimientos).
+    await page.locator('table button[aria-expanded]', { hasText: 'TEST CXC UI' }).click()
+    await page.locator('table').getByText('Notas por cobrar').waitFor({ timeout: 10000 }) // la copia del celular está oculta en pantalla grande
+    const textoDet = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
+    assert(/Debía al inicio \$110\.00/.test(textoDet) && /Notas \$150\.00/.test(textoDet) && /Pagos \$30\.00/.test(textoDet) && /Debe \$230\.00/.test(textoDet),
+      'Detalle: debía al inicio $110.00 · notas $150.00 · pagos $30.00 · debe $230.00')
+    assert(/Notas por cobrar \(3\)/i.test(textoDet), 'Detalle: 3 notas por cobrar (vieja $80 + $100 + $50 tras repartir los pagos)')
+    assert(/Movimientos de los últimos 30 días \(3\)/i.test(textoDet), 'Detalle: 3 movimientos de los últimos 30 días')
+    assert(textoDet.includes('+$100.00') && textoDet.includes('+$50.00') && textoDet.includes('−$30.00'), 'Detalle: movimientos +$100.00 / +$50.00 / −$30.00')
+    assert(!textoDet.includes('+$120.00'), 'Detalle: la nota vieja (fuera de los 30 días) no sale como movimiento')
+    await page.screenshot({ path: path.join(SHOT_DIR, '03-reporte-cxc-detalle-cliente.png'), fullPage: true })
+
+    // 7) Quitar el filtro devuelve la lista completa.
+    await filtro.click()
+    assert((await filtro.getAttribute('aria-pressed')) === 'false', 'El filtro "Solo vencidos" se puede quitar')
+
+    // 8) Celular (375 px): tarjetas en vez de tabla; al tocar el cliente se abre su detalle.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.reload({ waitUntil: 'networkidle' }) // como un teléfono de verdad (sin menú lateral abierto)
+    if (!(await page.getByRole('button', { name: /^Clientes \(1\)$/ }).isVisible().catch(() => false))) {
+      await page.getByRole('button', { name: /Cobrar/ }).first().click()
+    }
+    await page.getByRole('button', { name: /^Clientes \(1\)$/ }).click()
+    const tarjeta = page.locator('article button[aria-expanded]', { hasText: 'TEST CXC UI' })
+    await tarjeta.waitFor({ timeout: 10000 })
+    assert(!(await page.locator('table').isVisible()), 'Celular: la tabla se oculta y se ven tarjetas')
+    if ((await tarjeta.getAttribute('aria-expanded')) !== 'true') await tarjeta.click()
+    await page.locator('article').getByText('Notas por cobrar').waitFor({ timeout: 10000 })
+    assert((await tarjeta.getAttribute('aria-expanded')) === 'true', 'Celular: la tarjeta del cliente abre su detalle')
+    const anchoPagina = await page.evaluate(() => document.documentElement.scrollWidth)
+    assert(anchoPagina <= 375 + 1, `Celular: nada se sale de la pantalla a lo ancho (ancho ${anchoPagina} px)`)
+    await tarjeta.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: path.join(SHOT_DIR, '04-reporte-cxc-celular.png') })
+    await page.setViewportSize({ width: 1366, height: 900 })
 
     if (errores.length) throw new Error(`Errores de consola en la página: ${errores.join(' | ')}`)
     console.log(`\nOK — verificación de UI del reporte Por cobrar superada. Evidencia en ${path.relative(repoRoot, SHOT_DIR)}/`)
