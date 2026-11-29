@@ -82,17 +82,24 @@ export async function generarReporteCxCPDF({ data, config = {}, action = 'downlo
   // Filtrar abonos según rango de fechas si se proporciona, sino mostrar hoy (hora Caracas)
   let abonosFiltrados = abonos
   const hoyCaracas = fechaArchivoCaracas()
-  const isTodayOnly = !rango || (rango.from === rango.to && rango.from === hoyCaracas)
-  const abonosTitle = isTodayOnly
-    ? 'Cobranza del Día (Abonos Recibidos Hoy)'
-    : `Cobranza del Período (${fmtFecha(rango.from)} al ${fmtFecha(rango.to)})`
+  // OP-2026-114: modo "Todas las deudas" (rango de 30 días que termina hoy, con modo 'todas').
+  // La deuda es al corte de hoy; los 30 días solo definen la cobranza que se lista.
+  const modoTodas = rango?.modo === 'todas' && !!rango.from && !!rango.to
+  const isTodayOnly = !modoTodas && (!rango || (rango.from === rango.to && rango.from === hoyCaracas))
+  const abonosTitle = modoTodas
+    ? `Cobrado en los últimos 30 días (${fmtFecha(rango.from)} al ${fmtFecha(rango.to)})`
+    : isTodayOnly
+      ? 'Cobranza del Día (Abonos Recibidos Hoy)'
+      : `Cobranza del Período (${fmtFecha(rango.from)} al ${fmtFecha(rango.to)})`
 
   if (isTodayOnly && !rango) {
     abonosFiltrados = abonos.filter(a => a.creado_en && fechaArchivoCaracas(a.creado_en) === hoyCaracas)
   }
   const abonosDelDia = abonosFiltrados
   const fechaCorteIso = rango?.to || hoyCaracas
-  const subtitleRango = rango?.from && rango?.to
+  const subtitleRango = modoTodas
+    ? `Todas las deudas al ${fmtFecha(rango.to)} · Cobrado: ${fmtFecha(rango.from)} al ${fmtFecha(rango.to)} · Emitido: ${fmtFecha(new Date())}`
+    : rango?.from && rango?.to
     ? `Período: ${fmtFecha(rango.from)} al ${fmtFecha(rango.to)} · Emitido: ${fmtFecha(new Date())}`
     : `Fecha de Emisión: ${fmtFecha(new Date())}`
   const doc = new jsPDF({ unit: 'mm', format: 'letter', orientation: 'portrait', compress: true })
@@ -670,7 +677,9 @@ export async function generarReporteCxCPDF({ data, config = {}, action = 'downlo
   drawPremiumFooter(doc, config, [255, 255, 255], [0, 0, 0], [0, 0, 0], `Generado: ${new Date().toLocaleString('es-VE', { timeZone: 'America/Caracas' })} — CONFIDENCIAL`)
 
   // Guardar o imprimir según acción
-  const rangoNombre = rango?.from && rango?.to ? `${rango.from}_${rango.to}` : fechaArchivoCaracas()
+  const rangoNombre = modoTodas
+    ? `TODAS_AL_${rango.to}`
+    : rango?.from && rango?.to ? `${rango.from}_${rango.to}` : fechaArchivoCaracas()
   const safeName = `Reporte_CxC_${tipo.toUpperCase()}_${rangoNombre}.pdf`
   
   if (action === 'print') {

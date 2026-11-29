@@ -13,13 +13,19 @@
  * No escribe nada en la base. La verificación visual en la app (interfaz + PDFs)
  * se hace aparte, con sesión del negocio abierta.
  *
+ * OP-2026-114 (arnés H7): además comprueba el modo "Todas las deudas" de la
+ * pantalla "Por cobrar": que "Te deben" sea igual a la suma real de saldos, que
+ * coincida con el cálculo sin rango, y que la carga tarde ≤ 3 s. Pide TODAS las
+ * páginas (la base entrega máximo 1.000 filas por pedido).
+ *
  * Uso:  node scripts/smoke-cxc-reporte-produccion.mjs [desde] [hasta]
- *       (por defecto: mes en curso 2026-10-01 → hoy)
+ *       (por defecto: mes en curso → hoy)
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { construirReportePeriodoCxC } from '../src/utils/cxcPeriodReport.js'
+import { estadoCliente, rangoTodasLasDeudas, resumenPorCobrar } from '../src/utils/cxcVistaSimple.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PROD_REF = 'oyfyuszgjwcepjpngclv'
@@ -49,7 +55,7 @@ if (!serviceKey) { console.error('Falta SUPABASE_SERVICE_KEY en .env / .env.secr
 
 // Fecha de hoy en Caracas (la pantalla usa el huso de Caracas para los rangos).
 const hoyCaracas = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' }).format(new Date())
-const DESDE = process.argv[2] || '2026-10-01'
+const DESDE = process.argv[2] || `${hoyCaracas.slice(0, 8)}01`
 const HASTA = process.argv[3] || hoyCaracas
 
 const headers = {
@@ -58,10 +64,19 @@ const headers = {
   'Content-Type': 'application/json',
 }
 
+// Pide todas las páginas (de 1.000 en 1.000) para no cortar resultados sin avisar.
 async function rest(pathname) {
-  const res = await fetch(`${supabaseUrl}${pathname}`, { headers, signal: AbortSignal.timeout(30000) })
-  if (!res.ok) throw new Error(`${pathname}: HTTP ${res.status} — ${(await res.text()).slice(0, 300)}`)
-  return res.json()
+  const filas = []
+  for (let desde = 0; ; desde += 1000) {
+    const res = await fetch(`${supabaseUrl}${pathname}`, {
+      headers: { ...headers, Range: `${desde}-${desde + 999}`, 'Range-Unit': 'items' },
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!res.ok) throw new Error(`${pathname}: HTTP ${res.status} — ${(await res.text()).slice(0, 300)}`)
+    const pagina = await res.json()
+    filas.push(...pagina)
+    if (pagina.length < 1000) return filas
+  }
 }
 
 const SELECT_CLIENTE = 'id, nombre, rif_cedula, telefono, saldo_pendiente, vendedor:usuarios!clientes_vendedor_id_fkey(id, nombre, color)'
@@ -70,10 +85,11 @@ const SELECT_MOVIMIENTO = 'id, cliente_id, despacho_id, tipo, monto_usd, saldo_u
 const usd = n => `$${Number(n || 0).toFixed(2)}`
 
 console.log(`SMOKE reporte Crédito/CxC — PRODUCCIÓN (${PROD_REF}) — solo lectura`)
-console.log(`Rango: ${DESDE} → ${HASTA} (mes en curso)\n`)
+console.log(`Rango: ${DESDE} → ${HASTA}\n`)
 
 // 1) Mismo origen de datos que useReportePeriodoCxC: clientes con deuda +
 //    clientes con movimiento en el rango, con TODO su historial de movimientos.
+async function cargarDatos(DESDE, HASTA) {
 const clientesConDeuda = await rest(
   `/rest/v1/clientes?cuenta_id=eq.${TENANT}&saldo_pendiente=gt.0&activo=eq.true&select=${encodeURIComponent(SELECT_CLIENTE)}&order=saldo_pendiente.desc`
 )
@@ -97,6 +113,9 @@ for (let i = 0; i < todosIds.length; i += 50) {
     `/rest/v1/cuentas_por_cobrar?cuenta_id=eq.${TENANT}&tipo=in.(cargo,abono)&cliente_id=in.(${batch.join(',')})&select=${encodeURIComponent(SELECT_MOVIMIENTO)}&order=creado_en.asc`
   ))
 }
+return { clientesConDeuda, clientesExtra, transacciones, todosIds }
+}
+const { clientesConDeuda, clientesExtra, transacciones, todosIds } = await cargarDatos(DESDE, HASTA)
 console.log(`· Datos cargados: ${todosIds.length} clientes con actividad, ${transacciones.length} movimientos en su historial\n`)
 
 // 2) El mismo cálculo que usa la pantalla.
@@ -146,6 +165,32 @@ for (const m of reporte.movimientosDelPeriodo.slice(0, 25)) {
   const signo = m.tipo === 'cargo' ? '+' : '−'
   console.log(`  ${String(m.creado_en).slice(0, 10)}  ${m.tipo.padEnd(6)} ${signo}${usd(m.monto_usd)}  ${m.cliente?.nombre || m.cliente_id}`)
 }
+
+// ── OP-2026-114 · Arnés H7: modo "Todas las deudas" de la pantalla "Por cobrar" ──
+console.log('\n— Modo "Todas las deudas" (OP-2026-114) —')
+const rangoTodas = rangoTodasLasDeudas(hoyCaracas)
+const t0 = performance.now()
+const datosTodas = await cargarDatos(rangoTodas.from, rangoTodas.to)
+const reporteTodas = construirReportePeriodoCxC({ clientes: [...datosTodas.clientesConDeuda, ...datosTodas.clientesExtra], transacciones: datosTodas.transacciones, rango: rangoTodas })
+const segundos = (performance.now() - t0) / 1000
+const r = resumenPorCobrar(reporteTodas)
+const sumaSaldosBase = Math.round(datosTodas.clientesConDeuda.reduce((a, c) => a + Number(c.saldo_pendiente || 0), 0) * 100) / 100
+console.log(`  Te deben: ${usd(r.teDeben)} (${r.clientesConDeuda} clientes) · Vencido: ${usd(r.vencido)} (${r.clientesVencidos} clientes) · Cobrado 30 días: ${usd(r.cobrado)}`)
+check(Math.abs(r.teDeben - sumaSaldosBase) <= 0.01,
+  `"Te deben" = suma de saldos de clientes en la base (${usd(sumaSaldosBase)}; diferencia ${usd(r.teDeben - sumaSaldosBase)})`)
+const sinRango = resumenPorCobrar(construirReportePeriodoCxC({ clientes: [...datosTodas.clientesConDeuda, ...datosTodas.clientesExtra], transacciones: datosTodas.transacciones, rango: null }))
+check(sinRango.teDeben === r.teDeben, `Modo Todas = cálculo sin rango (${usd(sinRango.teDeben)})`)
+check(r.vencido <= r.teDeben, '"Vencido" no supera "Te deben"')
+const enRojo = reporteTodas.clientesConDeuda.filter(c => estadoCliente(c.diasRestantes) === 'vencido').length
+check(enRojo === r.clientesVencidos, `Clientes vencidos = clientes en rojo del semáforo (${enRojo})`)
+const sumaAntiguedad = Math.round(r.antiguedad.reduce((a, b) => a + b.totalUsd, 0) * 100) / 100
+check(Math.abs(sumaAntiguedad - r.teDeben) <= 0.01, `La antigüedad suma lo mismo que "Te deben" (${usd(sumaAntiguedad)})`)
+check(segundos <= 3, `Carga del modo Todas en ${segundos.toFixed(2)} s (límite 3 s)`)
+
+// Hallazgo 2 de la auditoría: por qué las tarjetas brutas no suman a simple vista.
+const brutoCalculado = Math.round((k.saldoInicial + k.totalCargos - k.totalAbonos) * 100) / 100
+console.log(`\n· Tarjetas brutas del rango ${DESDE} → ${HASTA}: ${usd(k.saldoInicial)} + ${usd(k.totalCargos)} − ${usd(k.totalAbonos)} = ${usd(brutoCalculado)} · Deuda al cierre: ${usd(k.totalDeuda)} · diferencia ${usd(brutoCalculado - k.totalDeuda)}`)
+console.log(`  Saldo a favor al inicio (resta del neto): ${usd(k.saldoInicialCredito)} · Pagado de más al cierre: ${usd(k.totalPagadoDeMas)} · Neto al cierre: ${usd(k.saldoFinalNeto)}`)
 
 if (fallos) {
   console.error(`\nFALLO: ${fallos} comprobación(es) en rojo`)

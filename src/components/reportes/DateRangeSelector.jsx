@@ -18,9 +18,14 @@ function mismoRango(a, b) {
   return a?.from === b?.from && a?.to === b?.to
 }
 
-export default function DateRangeSelector({ value, onChange, ocultarPresets, envolverPresets = false, actualizando = false }) {
+// presetsExtra (OP-2026-114): botones propios de una pantalla que van ANTES de los comunes,
+// p. ej. "Todas las deudas" en Reportes → Por cobrar. Pásalo como constante (fuera del componente).
+export default function DateRangeSelector({ value, onChange, ocultarPresets, presetsExtra, envolverPresets = false, actualizando = false }) {
   const [showCustom, setShowCustom] = useState(false)
-  const presetsVisibles = useMemo(() => PRESETS.filter(p => !ocultarPresets?.includes(p.id)), [ocultarPresets])
+  const presetsVisibles = useMemo(
+    () => [...(presetsExtra || []), ...PRESETS.filter(p => !ocultarPresets?.includes(p.id))],
+    [ocultarPresets, presetsExtra]
+  )
   const [activePresetId, setActivePresetId] = useState(() => {
     return presetsVisibles.find(p => mismoRango(value, p.getRango()))?.id || ''
   })
@@ -42,7 +47,7 @@ export default function DateRangeSelector({ value, onChange, ocultarPresets, env
     setLocalFrom(rango.from)
     setLocalTo(rango.to)
     const prev = preset.getPrev()
-    onChange({ from: rango.from, to: rango.to, prevFrom: prev.from, prevTo: prev.to })
+    onChange({ from: rango.from, to: rango.to, ...(rango.modo ? { modo: rango.modo } : {}), prevFrom: prev.from, prevTo: prev.to })
   }
 
   function applyCustom() {
