@@ -105,5 +105,5 @@ El detalle y qué se hace con cada uno está en el [plan](../plans/OP-2026-114_p
 
 ## Pendiente
 
-- ~~Decisión del usuario sobre qué fases implementar~~: Fases 0–2 publicadas (#104); Fase 3 lista y pendiente de publicar; Fase 4 desde el 13-dic. Detalle en el [plan](../plans/OP-2026-114_plan-simplificar-reporte-cxc.md#resultado-de-la-fase-3-2026-11-29).
+- ~~Decisión del usuario sobre qué fases implementar~~: Fases 0–2 publicadas (#104); Fase 3 publicada (#108); Fase 4 desde el 13-dic. Detalle en el [plan](../plans/OP-2026-114_plan-simplificar-reporte-cxc.md#resultado-de-la-fase-3-2026-11-29).
 - ~~Verificar la diferencia de $0,34~~ hecho (ver hallazgo 2).
