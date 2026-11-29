@@ -1,6 +1,6 @@
 # Plan OP-2026-114 — Simplificar Reportes → Crédito ("Por cobrar")
 
-**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 terminadas en la rama `docs/op-114-auditoria-reporte-cxc` (sin publicar); Fases 3 y 4 pendientes
+**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 terminadas en la rama `feat/op-114-por-cobrar` (sin publicar); Fases 3 y 4 pendientes
 
 ## En resumen
 
