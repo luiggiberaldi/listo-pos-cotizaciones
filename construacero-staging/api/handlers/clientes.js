@@ -5,6 +5,34 @@ import { verifyAuth, validateOperator } from '../lib/auth.js'
 import { registrarAuditoria } from '../lib/audit.js'
 import { recalcularSaldoPendienteCliente } from '../lib/cxcUtils.js'
 
+// ─── OP-2026-113 Fase 4: RIF/cédula normalizado ──────────────────────────────
+// Misma regla que la función de la base op113_normalizar_rif: mayúsculas, solo letras y números.
+export function normalizarRif(rif) {
+  const n = String(rif ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return n || null;
+}
+
+/** Busca un cliente de la empresa con el mismo RIF normalizado (activo o inactivo). */
+async function buscarRifExistente(env, headers, cuentaId, rif, excluirId = null) {
+  const norm = normalizarRif(rif);
+  if (!norm) return null;
+  let url = `${env.SUPABASE_URL}/rest/v1/clientes?rif_normalizado=eq.${encodeURIComponent(norm)}&cuenta_id=eq.${cuentaId}` +
+    `&select=id,nombre,activo,vendedor:usuarios!clientes_vendedor_id_fkey(nombre)&limit=1`;
+  if (excluirId) url += `&id=neq.${encodeURIComponent(excluirId)}`;
+  const res = await fetch(url, { headers });
+  if (!res.ok) return null;
+  const [c] = await res.json();
+  return c || null;
+}
+
+/** Mensaje del 409: solo nombre del cliente y de su dueño (nada más). */
+function mensajeRifDuplicado(c) {
+  const dueno = c?.vendedor?.nombre || 'sin vendedor';
+  return `Ya existe un cliente con ese RIF/cédula: "${c?.nombre || '—'}" — asignado a ${dueno}` +
+    (c && c.activo === false ? ' (está inactivo: reactívalo en lugar de crear uno nuevo)' : '');
+}
+const esRifDuplicadoDeBase = (txt) => /23505|clientes_cuenta_rif_normalizado_uniq/.test(String(txt || ''));
+
 export async function handleCheckRif(request, env) {
   const user = await verifyAuth(request, env);
   if (!user?.id) return jsonError('No autenticado', 401, request);
@@ -12,27 +40,20 @@ export async function handleCheckRif(request, env) {
   const url = new URL(request.url);
   const rif = url.searchParams.get('rif');
   const exclude = url.searchParams.get('exclude');
-  if (!rif) return json({ existe: false }, 200, request);
+  if (!rif || !normalizarRif(rif)) return json({ existe: false }, 200, request);
+  if (exclude && !isValidUuid(exclude)) return jsonError('ID inválido', 400, request);
 
-  let queryUrl = `${env.SUPABASE_URL}/rest/v1/clientes?rif_cedula=eq.${encodeURIComponent(rif)}&activo=eq.true&cuenta_id=eq.${user.id}&select=id,nombre,vendedor:usuarios!clientes_vendedor_id_fkey(nombre)&limit=1`;
-  if (exclude) queryUrl += `&id=neq.${encodeURIComponent(exclude)}`;
+  const c = await buscarRifExistente(env, {
+    apikey: env.SUPABASE_SERVICE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+  }, user.id, rif, exclude);
+  if (!c) return json({ existe: false }, 200, request);
 
-  const res = await fetch(queryUrl, {
-    headers: {
-      apikey: env.SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
-    },
-  });
-  if (!res.ok) return json({ existe: false }, 200, request);
-
-  const data = await res.json();
-  if (data.length === 0) return json({ existe: false }, 200, request);
-
-  const c = data[0];
   return json({
     existe: true,
     nombre: c.nombre,
     vendedor: c.vendedor?.nombre || 'Sin vendedor',
+    activo: c.activo !== false,
   }, 200, request);
 }
 
@@ -447,14 +468,10 @@ export async function handleCrearCliente(request, env) {
 
   const esExterno = !!operador.es_externo;
 
-  // Verificar duplicado de RIF si se proporciona
+  // OP-2026-113 Fase 4: duplicado por RIF normalizado (activo o inactivo). La base también lo bloquea.
   if (rif_cedula?.trim()) {
-    const checkUrl = `${env.SUPABASE_URL}/rest/v1/clientes?rif_cedula=eq.${encodeURIComponent(rif_cedula.trim())}&activo=eq.true&cuenta_id=eq.${user.id}&select=id&limit=1`;
-    const checkRes = await fetch(checkUrl, { headers });
-    if (checkRes.ok) {
-      const existing = await checkRes.json();
-      if (existing.length > 0) return jsonError('Ya existe un cliente con ese RIF/cédula', 409, request);
-    }
+    const existente = await buscarRifExistente(env, headers, user.id, rif_cedula);
+    if (existente) return jsonError(mensajeRifDuplicado(existente), 409, request);
   }
 
   // OP-2026-113 Fase 2: el cliente es de quien lo crea. Solo administración, jefe y
@@ -503,6 +520,10 @@ export async function handleCrearCliente(request, env) {
 
   if (!res.ok) {
     const err = await res.text();
+    if (esRifDuplicadoDeBase(err)) {
+      // Dos altas casi simultáneas: la base frenó la segunda.
+      return jsonError(mensajeRifDuplicado(await buscarRifExistente(env, headers, user.id, rif_cedula)), 409, request);
+    }
     return jsonError(`Error al crear cliente: ${err}`, res.status, request);
   }
 
@@ -535,17 +556,11 @@ export async function handleActualizarCliente(request, env) {
 
   const esExterno = !!operador.es_externo;
 
-  // Verificar duplicado de RIF excluyendo este cliente
+  // OP-2026-113 Fase 4: duplicado por RIF normalizado, excluyendo este cliente (la unicidad es de toda la
+  // empresa, también para vendedores externos; el mensaje solo dice nombre del cliente y de su dueño).
   if (rif_cedula?.trim()) {
-    let checkUrl = `${env.SUPABASE_URL}/rest/v1/clientes?rif_cedula=eq.${encodeURIComponent(rif_cedula.trim())}&activo=eq.true&cuenta_id=eq.${user.id}&id=neq.${id}&select=id&limit=1`;
-    if (esExterno) {
-      checkUrl += `&vendedor_id=eq.${operador.id}`;
-    }
-    const checkRes = await fetch(checkUrl, { headers });
-    if (checkRes.ok) {
-      const existing = await checkRes.json();
-      if (existing.length > 0) return jsonError('Ya existe un cliente con ese RIF/cédula', 409, request);
-    }
+    const existente = await buscarRifExistente(env, headers, user.id, rif_cedula, id);
+    if (existente) return jsonError(mensajeRifDuplicado(existente), 409, request);
   }
 
   const payload = {
@@ -585,6 +600,9 @@ export async function handleActualizarCliente(request, env) {
 
   if (!res.ok) {
     const err = await res.text();
+    if (esRifDuplicadoDeBase(err)) {
+      return jsonError(mensajeRifDuplicado(await buscarRifExistente(env, headers, user.id, rif_cedula, id)), 409, request);
+    }
     return jsonError(`Error al actualizar cliente: ${err}`, res.status, request);
   }
 

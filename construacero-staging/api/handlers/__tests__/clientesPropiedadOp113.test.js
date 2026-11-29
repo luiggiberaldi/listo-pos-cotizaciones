@@ -222,3 +222,73 @@ describe('OP-2026-113 Fase 3 — interruptor apagado (vuelta atrás)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+// ─── Fase 4 — RIF normalizado ─────────────────────────────────────────────────
+import { normalizarRif, handleCheckRif, handleActualizarCliente } from '../clientes.js'
+import { verifyAuth } from '../../lib/auth.js'
+
+describe('OP-2026-113 Fase 4 — RIF/cédula normalizado', () => {
+  it('normalizarRif: mayúsculas, solo letras y números; vacío → null', () => {
+    expect(normalizarRif('J-12345678-9')).toBe('J123456789')
+    expect(normalizarRif('j123456789')).toBe('J123456789')
+    expect(normalizarRif('J.12345678.9')).toBe('J123456789')
+    expect(normalizarRif(' v 12.345.678 ')).toBe('V12345678')
+    expect(normalizarRif('')).toBeNull()
+    expect(normalizarRif(' - ')).toBeNull()
+    expect(normalizarRif(null)).toBeNull()
+  })
+
+  it('crear con un RIF ya usado (escrito distinto): 409 con nombre del cliente y del dueño, sin insertar', async () => {
+    setAuth(op('vendedor'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: 'x', nombre: 'Suplaca', activo: true, vendedor: { nombre: 'Wendy Lozano TP' } }]))
+    const res = await handleCrearCliente(request({ nombre: 'Suplaca 2', rif_cedula: 'j.12345678.9' }), ENV)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('Ya existe un cliente con ese RIF/cédula: "Suplaca" — asignado a Wendy Lozano TP')
+    expect(String(fetchMock.mock.calls[0][0])).toContain('rif_normalizado=eq.J123456789')
+    expect(String(fetchMock.mock.calls[0][0])).not.toContain('activo=eq.true') // incluye inactivos
+    expect(cuerpoInsert()).toBeNull()
+  })
+
+  it('si el existente está inactivo, el mensaje pide reactivarlo', async () => {
+    setAuth(op('vendedor'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: 'x', nombre: 'Viejo', activo: false, vendedor: { nombre: 'Edgar' } }]))
+    const res = await handleCrearCliente(request({ nombre: 'Nuevo', rif_cedula: 'V-1' }), ENV)
+    expect((await res.json()).error).toMatch(/inactivo: reactívalo/)
+  })
+
+  it('si la base frena el alta por RIF repetido (dos altas a la vez): 409 claro', async () => {
+    setAuth(op('vendedor'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([]))                                                // revisión previa: libre
+    fetchMock.mockResolvedValueOnce(new Response('{"code":"23505","message":"duplicate key value violates unique constraint \\"clientes_cuenta_rif_normalizado_uniq\\""}', { status: 409 }))
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: 'x', nombre: 'Gemelo', activo: true, vendedor: { nombre: 'Ana' } }]))
+    const res = await handleCrearCliente(request({ nombre: 'Gemelo 2', rif_cedula: 'J-9' }), ENV)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toContain('"Gemelo" — asignado a Ana')
+    expect(registrarAuditoria).not.toHaveBeenCalled()
+  })
+
+  it('editar: busca el RIF normalizado excluyendo al propio cliente', async () => {
+    setAuth(op('administracion'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: CLI }]))   // existe el cliente a editar (si aplica)
+    fetchMock.mockResolvedValue(jsonResponse([]))
+    await handleActualizarCliente(request({ id: CLI, nombre: 'Cliente', rif_cedula: 'J-12345678-9' }), ENV)
+    const llamada = fetchMock.mock.calls.find(([u]) => String(u).includes('rif_normalizado=eq.'))
+    expect(String(llamada[0])).toContain('rif_normalizado=eq.J123456789')
+    expect(String(llamada[0])).toContain(`id=neq.${CLI}`)
+  })
+
+  it('check-rif (aviso del formulario): usa el RIF normalizado y avisa si está inactivo', async () => {
+    verifyAuth.mockResolvedValue({ id: ACCOUNT })
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: 'x', nombre: 'Suplaca', activo: false, vendedor: { nombre: 'Wendy' } }]))
+    const res = await handleCheckRif(new Request('https://w.test/api/clientes/check-rif?rif=j-12345678-9'), ENV)
+    expect(await res.json()).toEqual({ existe: true, nombre: 'Suplaca', vendedor: 'Wendy', activo: false })
+    expect(String(fetchMock.mock.calls[0][0])).toContain('rif_normalizado=eq.J123456789')
+  })
+
+  it('check-rif con RIF vacío o solo símbolos: no consulta la base', async () => {
+    verifyAuth.mockResolvedValue({ id: ACCOUNT })
+    const res = await handleCheckRif(new Request('https://w.test/api/clientes/check-rif?rif=%20-%20'), ENV)
+    expect(await res.json()).toEqual({ existe: false })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

@@ -236,7 +236,9 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
         if (res.ok) {
           const result = await res.json()
           if (result.existe) {
-            const msg = `Ya existe un cliente con ese RIF/Cédula: "${result.nombre}" — asignado a ${result.vendedor}`
+            // OP-2026-113: el servidor compara el RIF normalizado (sin guiones/puntos/espacios) e incluye inactivos.
+            const msg = `Ya existe un cliente con ese RIF/Cédula: "${result.nombre}" — asignado a ${result.vendedor}` +
+              (result.activo === false ? " (está inactivo: reactívalo en lugar de crear uno nuevo)" : "")
             setErrorGeneral(msg)
             showToast.error(msg)
             return
