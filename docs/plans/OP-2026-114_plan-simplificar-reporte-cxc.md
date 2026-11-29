@@ -1,6 +1,6 @@
 # Plan OP-2026-114 — Simplificar Reportes → Crédito ("Por cobrar")
 
-**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 terminadas en la rama `feat/op-114-por-cobrar` (sin publicar); Fases 3 y 4 pendientes
+**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 **publicadas en producción el 2026-11-29** (solicitud #104, unión `1200196f`); Fases 3 y 4 pendientes. La Fase 4 (quitar `diasSinPago` y cerrar) puede hacerse desde el **2026-12-13**.
 
 ## En resumen
 
@@ -143,6 +143,20 @@ Pedido del usuario: *"déjalo lo más simple, sin datos innecesarios"*.
 - H5 (navegador contra staging): **30/30**. Comprueba las 3 tarjetas con sus montos, que las viejas ya no se ven, que el cuadre está plegado mostrando "✓ Cuadra" y que al abrirlo da 110 + 150 − 30 = 230.
 - Ningún cálculo cambió: todo sale de `resumenPorCobrar` y `cxcPeriodReport.js` (sus pruebas siguen en verde sin editarlas).
 - **Pendiente de verificar:** vista en celular (375 px). El probador abre en pantalla de escritorio.
+
+## Publicación (2026-11-29)
+
+| Paso | Resultado |
+|---|---|
+| Solicitud de cambio | [#104](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/104), unida a `main` → `1200196f` |
+| Servidor (Cloudflare) | "Deploy Worker a Cloudflare" `#46266080267` en verde (este cambio no toca el servidor) |
+| Sitio (Vercel producción) | En verde. El archivo publicado de Reportes contiene "Todas las deudas", "Por cobrar", "Cuadre contable" y "Te deben", y ya no contiene "CxC al cierre", "ledger no validado" ni "Saldo inicial (deuda)" |
+| Revisión de producción, solo lectura (H7) | **13/13** tras publicar: Te deben **$81.740,52** (19 clientes) = suma real de saldos · Vencido **$44.289,18** (15 clientes; subió porque el 29-nov vencieron 2 notas más) · Cobrado 30 días **$70.596,28** · carga **1,38 s** |
+| Revisor externo "Kilo Code Review" | En rojo en 1–2 s, igual que en todas las solicitudes (incluida #102, ya publicada): falla del servicio externo, no del código |
+
+**No verificado en producción con sesión iniciada** (la revisión fue por el archivo publicado y por los cálculos). **Tampoco la vista en celular.**
+
+**Nota sobre la regla G6:** se pidió una solicitud de cambio por fase; se publicaron juntas en #104, pero cada fase es un paso propio (`bebf8fdc` Fases 0–1, `1eb23b84` Fase 2) y se puede revertir por separado.
 
 ## 4. Lista de comprobación de cada solicitud de cambio
 
