@@ -5,9 +5,10 @@ import { useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { useRevisionClientes } from '../../hooks/useClientes'
+import { fmtUsd } from '../../utils/format'
 
 const MOTIVO = { documento: 'mismo documento', telefono: 'mismo teléfono', nombre: 'mismo nombre', marcado: 'marcado al crearlo' }
-const usd = n => `$${(Number(n) || 0).toFixed(2)}`
+const usd = fmtUsd
 
 function Vacio({ texto }) {
   return <p className="py-8 text-center text-sm text-slate-500">{texto}</p>
@@ -123,10 +124,11 @@ export default function RevisionClientesModal({ isOpen, onClose }) {
           </button>
         </div>
         <div className="max-h-[60vh] overflow-auto rounded-xl border border-slate-200 p-3">
-          {isLoading ? (
-            <div className="flex justify-center py-10"><Loader2 className="animate-spin text-slate-400" /></div>
-          ) : error ? (
+          {error ? (
             <p className="py-6 text-center text-sm text-rose-600">{error.message}</p>
+          ) : isLoading || !data ? (
+            // Sin datos todavía (cargando o ventana cerrada): nunca leer las listas (falla N51).
+            <div className="flex justify-center py-10"><Loader2 className="animate-spin text-slate-400" /></div>
           ) : pestana === 'comisiones' ? <TablaComisiones filas={data.comisiones} />
             : pestana === 'duplicados' ? <TablaDuplicados filas={data.duplicados} />
             : <TablaCorregir filas={data.corregir} />}

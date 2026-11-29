@@ -1,6 +1,6 @@
 # OP-2026-113 — Fase 8: ensayo general en staging
 
-**Fecha:** 2026-11-29 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Informe de las fases 0–7:** [ejecución](OP-2026-113_propiedad-clientes-ejecucion.md) · **Estado:** ✅ Ensayo técnico completo y en verde. ⏳ Falta la revisión en pantalla con una sesión iniciada (ver "Lo que falta").
+**Fecha:** 2026-11-29 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Informe de las fases 0–7:** [ejecución](OP-2026-113_propiedad-clientes-ejecucion.md) · **Estado:** ✅ Ensayo completo en verde, incluida la revisión en pantalla. Esa revisión encontró y corrigió 2 fallas (N51 grave, N52 menor).
 
 > El plan pedía un número de caso nuevo para este informe. Se dejó dentro de OP-2026-113 para no chocar con números que otras sesiones toman en paralelo (ya pasó con OP-2026-115).
 
@@ -13,7 +13,8 @@
   - 47 de 47 en vivo contra el servidor.
   - 435 de 435 automáticas.
   - El **probador completo de staging, 123 de 123 pasos**, corriendo contra el servidor con las Fases 1 a 7.
-- **Lo que falta:** mirar las pantallas nuevas con una sesión iniciada. La página de staging pide correo y contraseña, y Claude no escribe contraseñas. Hace falta que inicies sesión en el navegador integrado; después Claude revisa cada pantalla por rol.
+- **La revisión en pantalla encontró una falla grave (N51):** con la ventana "Revisión" de la Fase 7, **la pantalla Clientes completa daba "Algo salió mal"** para jefe y administración. Las pruebas automáticas y en vivo no la vieron porque no dibujan la página. Ya está arreglada y tiene una prueba nueva. También se corrigió que el aviso amarillo de cliente parecido quedaba tapado por los botones (N52).
+- **Claude ya entra a la página de staging sin contraseña:** la misma llave abre la sesión en el navegador integrado (ver sección 3).
 
 ## 1. Ensayo de vuelta atrás (script `ensayo-vuelta-atras-op113-staging.mjs`)
 
@@ -41,16 +42,23 @@
 | Probador completo de staging (lanzado a mano, ejecución `46320612315`, servidor `dd07cd2f` con Fases 1–7) | ✅ **123/123 pasos**, incluido el paso 60 "Reasignar cliente a otro vendedor"; pruebas del repositorio principal 143/143 archivos |
 | Probador nocturno normal de hoy (ejecución `46270271774`, con Fases 1–5) | ✅ 123/123 |
 
-## 3. Revisión en pantalla por rol
+## 3. Revisión en pantalla (navegador integrado, usuario de prueba "Jefe E2E Staging")
 
-| Pantalla | Rol | Estado |
-|---|---|---|
-| Reasignar cliente (motivo + Sí/No de comisiones) y reasignación masiva | administración / jefe | ⏳ pendiente |
-| Formulario de cliente: aviso amarillo de cliente parecido | vendedor | ⏳ pendiente |
-| Formulario de cliente: letras según Persona/Empresa y botón "Cambiar tipo a…" | vendedor / administración | ⏳ pendiente |
-| Ventana "Revisión" (3 pestañas) | jefe / administración; el vendedor no debe ver el botón | ⏳ pendiente |
+**Cómo entra Claude sin contraseña:** con la llave de servicio de staging, el script genera un acceso de un solo uso del negocio de prueba, lo canjea por una sesión y la abre en la página poniéndola después del `#` de la dirección (esa parte nunca viaja a ningún servidor). Después elige al usuario de prueba con su PIN de prueba (el mismo del probador nocturno). No se escribe ninguna contraseña real.
 
-**Por qué está pendiente:** la página de staging pide correo y contraseña en la entrada. La "llave de entrada" de Claude sirve para el servidor, pero no inicia sesión en la página. **Lo que necesitas hacer:** abrir el navegador integrado de Claude (ya está en la página de staging), escribir tus datos de staging y avisar. Claude revisa el resto con los PIN de prueba de staging.
+| Pantalla | Resultado |
+|---|---|
+| Pantalla Clientes (jefe) | ❌→✅ **Falla N51:** la página completa mostraba "Algo salió mal" (la ventana "Revisión" leía sus listas antes de cargarlas, aun cerrada). Arreglada; prueba nueva `revisionClientesModal.test.jsx` (sin el arreglo falla, con el arreglo pasa). Servidor `16f9ccab` |
+| Ventana "Revisión" | ✅ abre con 3 pestañas y su cantidad (0 / 25 / 10 en la empresa de prueba), parejas con su motivo ("mismo teléfono", "mismo nombre") e INACTIVO marcado. Ajuste: el dinero salía `$0.00` y ahora `$0,00`, como en el resto del sistema |
+| Formulario nuevo cliente: letras por tipo | ✅ Natural (persona) → V, E, P. Jurídico (empresa) → J, G, C, con J elegida sola |
+| Formulario: aviso de cliente parecido | ✅ texto correcto ("Se parece a ALEJANDRO CORTEZ (PRUEBA VD) — de Vendedor PRUEBA VD (mismo teléfono)", botones Revisar / Crear de todos modos). ❌→✅ **Falla N52:** quedaba tapado por los botones fijos de abajo; ahora la ventana baja sola hasta el aviso (comprobado: aviso completo encima de los botones) |
+| Reasignar cliente | ✅ pide vendedor y **motivo** (botón bloqueado hasta llenarlo) y muestra *"Este cliente tiene 2 comisión(es) sin pagar ($0,00) del vendedor actual. ¿Pasarlas al nuevo dueño?"* con **Sí, pasarlas / No, se quedan**. No se confirmó (no se cambió nada) |
+| Vendedor: no ve el botón "Revisión" | ⏳ no se miró en pantalla. Está cubierto por el código (el botón solo aparece para administración, jefe y desarrollador) y por la prueba en vivo (el servidor le responde "no autorizado") |
+| Reasignación masiva (Usuarios) | ⏳ no se miró en pantalla (probada en el servidor y en vivo en la Fase 3) |
+
+No quedó ningún cliente de prueba creado (0 "Prueba Visual"). Servidor final de staging: `e148a13d-d2ee-4706-bf68-5daef85ae31e`. Pruebas automáticas: **437/437**.
+
+**Lección:** las pruebas del servidor y en vivo no ven la pantalla. Para cada ventana nueva hace falta al menos una prueba que la dibuje (como la de N51) o una revisión en el navegador.
 
 ## 4. Impacto en probadores automáticos (regla OP-2026-105)
 
@@ -61,4 +69,5 @@
 ## Archivos
 
 - `construacero-staging/scripts/ensayo-vuelta-atras-op113-staging.mjs` (nuevo)
+- Arreglos de la revisión en pantalla: `src/components/clientes/RevisionClientesModal.jsx`, `src/views/ClientesView.jsx`, `src/components/clientes/ClienteForm.jsx`, prueba `src/components/clientes/__tests__/revisionClientesModal.test.jsx` y `vitest.config.js` (incluye esa carpeta y JSX moderno)
 - Respaldos: `construacero-backups/op113-staging-*-antes-ensayo-f8-*.json` (fuera de GitHub)

@@ -1,7 +1,7 @@
 // src/components/clientes/ClienteForm.jsx
 // Formulario para crear o editar un cliente
 // Usado dentro de un Modal — recibe onSuccess para cerrar tras guardar
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { User, Hash, Phone, Mail, MapPin, StickyNote, Loader2, Tag, Building, Briefcase } from 'lucide-react'
 import { useCrearCliente, useActualizarCliente } from '../../hooks/useClientes'
 import { authFetch } from '../../services/authFetch'
@@ -119,6 +119,11 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
   const [errorGeneral, setErrorGeneral] = useState('')
   // OP-2026-113 Fase 5: clientes parecidos (aviso amarillo, no bloquea)
   const [parecidos, setParecidos] = useState(null)
+  // Los botones quedan fijos abajo y tapaban el aviso: al aparecer, se lleva a la vista (revisión en pantalla, Fase 8).
+  const avisoParecidosRef = useRef(null)
+  useEffect(() => {
+    if (parecidos?.length) avisoParecidosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [parecidos])
 
   const crearCliente    = useCrearCliente()
   const actualizarCliente = useActualizarCliente()
@@ -547,7 +552,7 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
 
       {/* OP-2026-113 Fase 5: aviso amarillo de cliente parecido */}
       {parecidos?.length > 0 && (
-        <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-sm text-amber-900 space-y-2" role="alert">
+        <div ref={avisoParecidosRef} className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-sm text-amber-900 space-y-2" role="alert">
           <p className="font-semibold">Revisa antes de guardar:</p>
           <ul className="space-y-1">
             {parecidos.map(p => (p.motivos || []).includes('telefono_trabajador')

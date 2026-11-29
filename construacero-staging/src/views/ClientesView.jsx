@@ -627,7 +627,7 @@ export default function ClientesView() {
       />
 
       {/* ── Modal: Revisión de clientes (OP-2026-113 Fase 7; admin, jefe, desarrollador) ── */}
-      <RevisionClientesModal isOpen={revisionOpen} onClose={() => setRevisionOpen(false)} />
+      {revisionOpen && <RevisionClientesModal isOpen={revisionOpen} onClose={() => setRevisionOpen(false)} />}
 
       {/* ── Modal: Promocionar a Personal ─────────────────────────────────── */}
       <PromocionPersonalModal
