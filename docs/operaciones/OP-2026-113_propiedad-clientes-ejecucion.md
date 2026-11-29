@@ -334,7 +334,7 @@ En staging hay **4 comisiones anotadas en una empresa distinta a la de su despac
 
 ## Pendiente
 
-1. Fases 8 y 9 del plan.
+1. Fase 8: ensayo técnico en verde ([informe](OP-2026-113_fase8-ensayo-general.md)); falta la revisión en pantalla con sesión iniciada. Fase 9 (producción) con tu "sí" escrito.
 5. **Administración:** poner el teléfono real a los 6 clientes que tienen cargado el teléfono de un trabajador (listado en la sección "Teléfono de un trabajador en clientes"). No se cambiaron solos (regla G11).
 2. La contraseña de `construacero-staging/.env.e2e.local` está vencida (no afecta al probador nocturno, que usa la guardada en GitHub; ya no hace falta para las pruebas de Claude).
 3. Revisión visual en el navegador de las ventanas de reasignar (Fase 3), del aviso de cliente parecido (Fase 5), del selector Empresa/Persona (Fase 6) y de la ventana "Revisión" (Fase 7).
