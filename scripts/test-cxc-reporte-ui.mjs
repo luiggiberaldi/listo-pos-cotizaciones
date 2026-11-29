@@ -88,21 +88,29 @@ function assert(condicion, mensaje) {
 }
 
 // ─── Fixtures con montos conocidos ──────────────────────────────────────────
-// Rango por defecto de la pestaña Crédito = mes en curso (2026-10-01 → hoy).
-//   Saldo inicial (sep): cargo $40 − abono $10 ................ $30.00
-//   Cargos octubre:      $100 + $50 .......................... $150.00
-//   Abonos octubre:      $30 (efectivo $) .................... $30.00
-//   Neto al cierre:      30 + 150 − 30 ....................... $150.00
+// OP-2026-114: la pestaña "Por cobrar" abre en "Todas las deudas" (deuda al día
+// de hoy + cobros de los últimos 30 días). Las fechas son RELATIVAS a hoy para
+// que la prueba no caduque (antes estaban fijas en septiembre/octubre de 2026).
+//   Deuda vieja (hace 70 días, venció hace 55): $120 − pago $10 .. $110.00 → debe verse sin tocar fechas
+//   Notas de los últimos 30 días: $100 + $50 .................... $150.00
+//   Pagos de los últimos 30 días: $30 (efectivo $) .............. $30.00
+//   Deuda al final:  110 + 150 − 30 ............................. $230.00
+//   (cada pago se aplica primero a la nota más vieja: tras el pago de $30 la nota vieja aún debe $80 → VENCIDA)
+const hoyCaracas = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' }).format(new Date())
+const haceDias = dias => {
+  const [a, m, d] = hoyCaracas.split('-').map(Number)
+  return new Date(Date.UTC(a, m - 1, d - dias)).toISOString().slice(0, 10)
+}
 const EMAIL = `test-cxc-ui-${Date.now()}@construacero.test`
 const PASSWORD = `CxcUi-${Math.random().toString(36).slice(2, 10)}-${Date.now() % 10000}`
 const OPERADOR_NOMBRE = 'TEST CXC UI JEFE'
 
 const MOVIMIENTOS = [
-  { tipo: 'cargo', monto_usd: 40, creado_en: '2026-09-20T10:00:00-04:00', descripcion: 'TEST CXC UI cargo septiembre' },
-  { tipo: 'abono', monto_usd: 10, creado_en: '2026-09-25T10:00:00-04:00', descripcion: 'TEST CXC UI abono septiembre', forma_pago_abono: '[{"metodo":"Efectivo $","monto":10}]' },
-  { tipo: 'cargo', monto_usd: 100, creado_en: '2026-10-05T10:00:00-04:00', descripcion: 'TEST CXC UI cargo octubre 1' },
-  { tipo: 'cargo', monto_usd: 50, creado_en: '2026-10-10T10:00:00-04:00', descripcion: 'TEST CXC UI cargo octubre 2' },
-  { tipo: 'abono', monto_usd: 30, creado_en: '2026-10-12T10:00:00-04:00', descripcion: 'TEST CXC UI abono octubre', forma_pago_abono: '[{"metodo":"Efectivo $","monto":30}]' },
+  { tipo: 'cargo', monto_usd: 120, creado_en: `${haceDias(70)}T10:00:00-04:00`, fecha_vencimiento: haceDias(55), descripcion: 'TEST CXC UI nota vieja' },
+  { tipo: 'abono', monto_usd: 10, creado_en: `${haceDias(65)}T10:00:00-04:00`, descripcion: 'TEST CXC UI pago viejo', forma_pago_abono: '[{"metodo":"Efectivo $","monto":10}]' },
+  { tipo: 'cargo', monto_usd: 100, creado_en: `${haceDias(10)}T10:00:00-04:00`, fecha_vencimiento: haceDias(-20), descripcion: 'TEST CXC UI nota reciente 1' },
+  { tipo: 'cargo', monto_usd: 50, creado_en: `${haceDias(5)}T10:00:00-04:00`, fecha_vencimiento: haceDias(-25), descripcion: 'TEST CXC UI nota reciente 2' },
+  { tipo: 'abono', monto_usd: 30, creado_en: `${haceDias(3)}T10:00:00-04:00`, descripcion: 'TEST CXC UI pago reciente', forma_pago_abono: '[{"metodo":"Efectivo $","monto":30}]' },
 ]
 
 const estado = { userId: null, usuarioId: null, clienteId: null, movimientoIds: [], configId: null }
@@ -149,7 +157,7 @@ async function provisionar() {
   const [usuario] = await assertOk(usuarioResp, 'Crear operador de prueba (jefe + PIN)')
   estado.usuarioId = usuario.id
 
-  // 4) Cliente de prueba con saldo coherente ($150).
+  // 4) Cliente de prueba con saldo coherente ($230).
   const clienteResp = await adminFetch('/rest/v1/clientes?select=id', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
@@ -157,7 +165,7 @@ async function provisionar() {
       nombre: 'TEST CXC UI',
       rif_cedula: 'V-00000000',
       telefono: '',
-      saldo_pendiente: 150,
+      saldo_pendiente: 230,
       activo: true,
       vendedor_id: estado.usuarioId,
       cuenta_id: estado.userId,
@@ -166,7 +174,7 @@ async function provisionar() {
   const [cliente] = await assertOk(clienteResp, 'Crear cliente TEST CXC UI')
   estado.clienteId = cliente.id
 
-  // 5) Movimientos del libro CxC (historial completo: sep + oct).
+  // 5) Movimientos del libro CxC (deuda vieja + últimos 30 días).
   const movResp = await adminFetch('/rest/v1/cuentas_por_cobrar?select=id', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
@@ -179,6 +187,7 @@ async function provisionar() {
       creado_en: m.creado_en,
       descripcion: m.descripcion,
       forma_pago_abono: m.forma_pago_abono || null,
+      fecha_vencimiento: m.fecha_vencimiento || null,
       metodo_pago: 'cxc',
     }))),
   })
@@ -254,12 +263,13 @@ async function verificarUI() {
     await page.fill('input[placeholder="correo@empresa.com"]', EMAIL)
     await page.fill('input[placeholder="••••••••"]', PASSWORD)
     await page.click('button:has-text("Acceder")')
-    await page.waitForSelector('text=Selecciona tu usuario e ingresa tu PIN', { timeout: 20000 })
+    // La pantalla de operadores cambió de diseño (en escritorio dice "¿Quién está operando?"); se espera al operador de prueba.
+    await page.getByText(new RegExp(OPERADOR_NOMBRE.replace(/ /g, '[ ]+'), 'i')).first().waitFor({ state: 'visible', timeout: 20000 })
 
     // 2) Operador de prueba → PIN (el camino real de cualquier operador).
     // El nombre se muestra con CSS capitalize; comparar sin distinguir mayúsculas.
     await page.getByText(new RegExp(OPERADOR_NOMBRE.replace(/ /g, '\\s+'), 'i')).first().click()
-    await page.waitForSelector('text=Ingresa tu PIN', { timeout: 10000 })
+    await page.getByText('Ingresa tu PIN de 6 dígitos').first().waitFor({ state: 'visible', timeout: 10000 })
     // Teclado numérico del modal (el input real está oculto); al completar los
     // 6 dígitos el modal se envía solo.
     for (const digito of PIN) {
@@ -267,51 +277,67 @@ async function verificarUI() {
     }
     await page.waitForSelector('a[href="/reportes"]', { timeout: 20000 })
 
-    // 3) Reportes → pestaña Crédito (rango por defecto: mes en curso).
+    // 3) Reportes → pestaña "Por cobrar" (OP-2026-114: abre en "Todas las deudas").
     await page.click('a[href="/reportes"]')
-    await page.waitForSelector('button:has-text("Crédito")', { timeout: 20000 })
-    await page.click('button:has-text("Crédito")')
-    await page.waitForSelector('text=Cuadre de movimientos', { timeout: 30000 })
+    await page.waitForSelector('button:has-text("Por cobrar")', { timeout: 20000 })
+    await page.click('button:has-text("Por cobrar")')
+    await page.waitForSelector('text=Cuadre contable', { timeout: 30000 })
     await page.waitForTimeout(800)
 
     const texto = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
 
-    // 4) Cifras esperadas de los fixtures (ver MOVIMIENTOS arriba).
-    assert(texto.includes('Saldo inicial (deuda)'), 'KPI "Saldo inicial (deuda)" visible')
-    assert(texto.includes('Neto: $30.00'), 'Saldo inicial neto = $30.00 (cargo sep $40 − abono sep $10)')
-    assert(texto.includes('Cargos del período'), 'KPI "Cargos del período" visible')
-    assert(texto.includes('Crédito generado en el rango'), 'Subtítulo de cargos visible')
-    assert(texto.includes('Abonos aplicados'), 'KPI "Abonos aplicados" visible')
-    assert(texto.includes('Neto inicial $30.00'), 'Cuadre: neto inicial $30.00')
-    assert(texto.includes('cargos $150.00'), 'Cuadre: cargos $150.00 ($100 + $50 en octubre)')
-    assert(texto.includes('abonos $30.00'), 'Cuadre: abonos $30.00')
-    assert(texto.includes('neto al cierre $150.00'), 'Cuadre: neto al cierre $150.00')
-    assert(texto.includes('Saldo actual coincide'), 'Cuadre contrastado con el saldo actual: "Saldo actual coincide"')
-    assert(texto.includes('Movimientos (3)'), 'Pestaña Movimientos cuenta los 3 movimientos del período')
+    // 4) Filtro de fábrica y cifras esperadas (ver MOVIMIENTOS arriba), sin tocar fechas.
+    assert(/qu[eé] quieres ver/i.test(texto), 'Selector "Qué quieres ver" visible')
+    assert(texto.includes('Todas las deudas al'), 'Abre en "Todas las deudas" sin tocar fechas')
+    assert(!texto.includes('Corte viernes') && !texto.includes('Sábado'), 'Sin botones "Sábado" ni "Corte viernes–jueves" en esta pestaña')
+    for (const etiqueta of ['Deuda al inicio', 'Notas a crédito', 'Pagos aplicados', 'Cobrado en dinero', 'Te deben']) {
+      assert(texto.includes(etiqueta), `Tarjeta "${etiqueta}" visible`)
+    }
+    assert(texto.includes('Deuda al inicio $110.00'), 'Cuadre: deuda al inicio $110.00 (nota vieja $120 − pago $10)')
+    assert(texto.includes('notas $150.00'), 'Cuadre: notas $150.00 ($100 + $50 en los últimos 30 días)')
+    assert(texto.includes('pagos $30.00'), 'Cuadre: pagos $30.00')
+    assert(texto.includes('deuda al final $230.00'), 'Cuadre: deuda al final $230.00')
+    assert(/Te deben\s+\$230\.00/.test(texto), 'Tarjeta "Te deben" = $230.00, incluye la deuda vieja')
+    assert(texto.includes('Cuadra con el saldo de cada cliente'), 'Cuadre contrastado con el saldo de cada cliente')
+    assert(texto.includes('1 cliente te debe $230.00'), 'Aviso: cuántos clientes deben y cuánto')
+    assert(texto.includes('1 tiene notas vencidas (1 nota, $80.00)'), 'Aviso: clientes con notas vencidas, cuántas y por cuánto (sin mezclar las que vencen pronto)')
+    assert(texto.includes('Movimientos (3)'), 'Pestaña Movimientos cuenta los 3 movimientos de los últimos 30 días')
     assert(texto.includes('Clientes (1)'), 'Pestaña Clientes muestra 1 cliente')
-    assert(!texto.includes('Cuadre matemático; ledger no validado'), 'Ya no aparece la etiqueta de "ledger no validado"')
+    for (const jerga of ['ledger', 'CxC al cierre', 'Neto:', 'Saldo inicial (deuda)']) {
+      assert(!texto.includes(jerga), `Ya no aparece "${jerga}"`)
+    }
+
+    // Un solo botón de PDF con menú Resumen / Detallado.
+    await page.click('button[aria-label="Reporte PDF de cobranza"]')
+    const menu = (await page.locator('[role="menu"]').innerText()).replace(/\u00a0/g, ' ')
+    assert(/Resumen/i.test(menu) && /Detallado/i.test(menu) && /Descargar/i.test(menu) && /Imprimir/i.test(menu), 'Menú PDF con Resumen y Detallado (Descargar / Imprimir)')
+    await page.keyboard.press('Escape')
+    await page.click('button[aria-label="Cerrar menú"]').catch(() => {})
 
     await page.screenshot({ path: path.join(SHOT_DIR, '01-reporte-cxc-resumen.png'), fullPage: true })
 
-    // 5) Pestaña Movimientos: las 3 filas del período con montos reales.
+    // 5) Pestaña Movimientos: las 3 filas de los últimos 30 días con montos reales.
     await page.click('button:has-text("Movimientos (3)")')
-    await page.waitForSelector('text=Actividad CxC del período', { timeout: 10000 })
+    await page.waitForSelector('text=Movimientos de los últimos 30 días', { timeout: 10000 })
     const textoMov = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
     assert(textoMov.includes('TEST CXC UI'), 'Movimientos: aparece el cliente de prueba')
     assert(textoMov.includes('+$100.00') && textoMov.includes('+$50.00') && textoMov.includes('−$30.00'), 'Movimientos: montos +$100.00 / +$50.00 / −$30.00')
+    assert(!textoMov.includes('+$120.00'), 'Movimientos: la nota vieja (fuera de los 30 días) no se lista')
     await page.screenshot({ path: path.join(SHOT_DIR, '02-reporte-cxc-movimientos.png'), fullPage: true })
 
-    // 6) Pestaña Clientes: las columnas del período cierran (30 + 150 − 30 = 150).
+    // 6) Pestaña Clientes: semáforo único y columnas nuevas (30 + 150 − 30 = 150).
     await page.click('button:has-text("Clientes (1)")')
     await page.waitForSelector('text=Clientes con saldo pendiente', { timeout: 10000 })
     const textoCli = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
-    assert(/saldo inicial/i.test(textoCli) && /abonos per[ií]odo/i.test(textoCli), 'Clientes: columnas "Saldo inicial" y "Abonos período" presentes')
-    assert((textoCli.match(/\$150\.00/g) || []).length >= 2, 'Clientes: cargos $150.00 y saldo al cierre $150.00')
-    assert((textoCli.match(/\$30\.00/g) || []).length >= 2, 'Clientes: saldo inicial $30.00 y abonos período $30.00')
+    assert(textoCli.includes('Vencido hace 55 días'), 'Clientes: la deuda vieja sale VENCIDA (semáforo único)')
+    assert(!/\bRiesgo\b/.test(textoCli), 'Clientes: ya no existe la columna "Riesgo"')
+    assert(/Debía al inicio/i.test(textoCli) && /Pagos/i.test(textoCli), 'Clientes: columnas "Debía al inicio" y "Pagos" presentes')
+    assert(textoCli.includes('$110.00') && textoCli.includes('$150.00') && textoCli.includes('$30.00') && textoCli.includes('$230.00'),
+      'Clientes: debía al inicio $110.00 · notas $150.00 · pagos $30.00 · debe $230.00')
     await page.screenshot({ path: path.join(SHOT_DIR, '03-reporte-cxc-clientes.png'), fullPage: true })
 
     if (errores.length) throw new Error(`Errores de consola en la página: ${errores.join(' | ')}`)
-    console.log(`\nOK — verificación de UI del reporte Crédito/CxC superada. Evidencia en ${path.relative(repoRoot, SHOT_DIR)}/`)
+    console.log(`\nOK — verificación de UI del reporte Por cobrar superada. Evidencia en ${path.relative(repoRoot, SHOT_DIR)}/`)
   } catch (error) {
     // Diagnóstico para ver exactamente qué mostraba la pantalla al fallar.
     try {
