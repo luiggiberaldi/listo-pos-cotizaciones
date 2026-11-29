@@ -152,7 +152,7 @@ Cuando se publiquen, así funcionará:
 
 ## Reportes → Por cobrar (antes "Crédito") — OP-2026-114
 
-> **Estado:** Fases 1 y 2 **publicadas en producción el 2026-11-29** (solicitud #104). Fase 3 (una sola lista) lista, **pendiente de publicar**. Plan completo en [OP-2026-114](docs/plans/OP-2026-114_plan-simplificar-reporte-cxc.md).
+> **Estado:** Fases 1 y 2 **publicadas en producción el 2026-11-29** (solicitud #104). Fase 3 (una sola lista) **publicada el 2026-11-29** (solicitud #108). Plan completo en [OP-2026-114](docs/plans/OP-2026-114_plan-simplificar-reporte-cxc.md).
 
 - La pestaña se llama **Por cobrar** y abre en **"Todas las deudas"**: todo lo que deben los clientes hoy, sin importar cuándo se hizo la deuda. Lo **cobrado** que acompaña ese modo es el de los **últimos 30 días**.
 - Las fechas (**Esta semana, Este mes, Mes pasado, Personalizado**) sirven para ver qué pasó en ese período. Hoy, Ayer, Sábado y Corte viernes–jueves ya no aparecen aquí (siguen en Comisiones y Ventas).

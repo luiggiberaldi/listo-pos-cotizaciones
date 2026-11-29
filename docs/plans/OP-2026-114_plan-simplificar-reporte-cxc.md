@@ -1,6 +1,6 @@
 # Plan OP-2026-114 — Simplificar Reportes → Crédito ("Por cobrar")
 
-**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 **publicadas en producción el 2026-11-29** (solicitud #104, unión `1200196f`). **Fase 3 lista y probada** (una sola lista de clientes; Proveedores a su pantalla), pendiente de publicar. Fase 4 pendiente. La Fase 4 (quitar `diasSinPago` y cerrar) puede hacerse desde el **2026-12-13**.
+**Fecha:** 2026-11-28 · **Origen:** [auditoría OP-2026-114](../operaciones/OP-2026-114_auditoria-simplificar-reporte-cxc.md) · **Estado:** Fases 0, 1 y 2 **publicadas en producción el 2026-11-29** (solicitud #104, unión `1200196f`). **Fase 3 publicada en producción el 2026-11-29** (solicitud #108, unión `0ea19b3c`). Fase 4 pendiente. La Fase 4 (quitar `diasSinPago` y cerrar) puede hacerse desde el **2026-12-13**.
 
 ## En resumen
 
@@ -188,8 +188,21 @@ Pedido del usuario: seguir con la Fase 3 ("una sola lista").
 
 **Solicitud de cambio:** [#108](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/108) (commit `508f33ae`).
 
+**Publicación (2026-11-29):**
+
+| Paso | Resultado |
+|---|---|
+| Solicitud de cambio | [#108](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/108), unida a `main` → `0ea19b3c` |
+| Servidor (Cloudflare) | "Deploy Worker a Cloudflare" `#46320265317` en verde (este cambio no toca el servidor) |
+| Sitio (Vercel producción) | En verde. El archivo publicado de Reportes contiene "Clientes que deben", "Solo vencidos", "Notas por cobrar" y "Toca un cliente", y ya no contiene "Alertas de vencimiento", "Buscar movimientos" ni "Proveedores a los que les debemos". El de Proveedores contiene "Total por pagar". |
+| Revisión de producción, solo lectura (H7) | **12 comprobaciones en verde, 0 fallos:** Te deben **$81.740,52** (19 clientes) = suma real de saldos · Vencido **$44.289,18** (15 clientes) · Cobrado 30 días **$70.596,28** · carga **1,10 s** |
+| Revisor externo "Kilo Code Review" | En rojo, igual que en todas las solicitudes: falla del servicio externo, no del código |
+
+**No verificado en producción con sesión iniciada** (se revisó el archivo publicado y los cálculos).
+
+**Aparte (no lo causa este cambio):** el Auditor de saldos de producción (2:00 a. m.) viene en rojo desde el 26-nov por las comisiones ya conocidas en [OP-2026-112](../operaciones/OP-2026-112_reauditoria-op023-errores.md) (comisión del despacho anulado #1898, $170,64, y una fila de liberación). Esperan decisión de Administración.
+
 **Pendiente de la Fase 3:**
-- Publicar (solicitud de cambio y aprobación del usuario) y repetir la revisión de producción de solo lectura (H7).
 - La línea "Total por pagar" de la pantalla Proveedores se comprobó con la prueba H3 y la construcción del sitio, **no se vio en pantalla** con sesión iniciada.
 - G7 ("Ver vista anterior" durante 2 semanas) **no se implementó** en ninguna fase; la vuelta atrás es revertir la solicitud de cambio de cada fase.
 
