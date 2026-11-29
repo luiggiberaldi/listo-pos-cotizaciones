@@ -419,3 +419,77 @@ describe('OP-2026-113 Fase 5 — teléfono de un trabajador', () => {
     expect((await res.json()).parecidos[0]).toMatchObject({ nombre: 'Niki Ramirez', motivos: ['telefono_trabajador'], motivo_texto: 'teléfono de un trabajador' })
   })
 })
+
+// ─── Fase 6 — tipo de cliente según la letra del documento ────────────────────
+import { errorTipoDocumento, tipoDocumentoEstricto } from '../clientes.js'
+
+const ENV_TIPO = { ...ENV, TIPO_DOCUMENTO_ESTRICTO: 'true' }
+
+describe('OP-2026-113 Fase 6 — Empresa / Persona estricto', () => {
+  it('reglas: Natural V/E/P, Jurídico J/G/C; personal y sin documento no se revisan', () => {
+    for (const d of ['V12345678', 'E-8123456', 'P1234567', 'v-12.345.678']) expect(errorTipoDocumento('natural', d)).toBeNull()
+    for (const d of ['J-12345678-9', 'G-20000001-0', 'C-12345678-1']) expect(errorTipoDocumento('juridico', d)).toBeNull()
+    expect(errorTipoDocumento('natural', 'J-12345678-9')).toMatch(/empieza con J.*Cambia el tipo a Jurídico \(empresa\)/)
+    expect(errorTipoDocumento('juridico', 'V12345678')).toMatch(/empieza con V.*Cambia el tipo a Natural \(persona\)/)
+    expect(errorTipoDocumento('juridico', '12345678')).toMatch(/debe empezar con J, G, C/)
+    expect(errorTipoDocumento('personal', 'J-1')).toBeNull()
+    expect(errorTipoDocumento('natural', '')).toBeNull()
+    expect(errorTipoDocumento('natural', null)).toBeNull()
+  })
+
+  it('interruptor: solo "true" lo enciende', () => {
+    expect(tipoDocumentoEstricto(ENV_TIPO)).toBe(true)
+    expect(tipoDocumentoEstricto({ TIPO_DOCUMENTO_ESTRICTO: ' TRUE ' })).toBe(true)
+    expect(tipoDocumentoEstricto(ENV)).toBe(false)
+    expect(tipoDocumentoEstricto({ TIPO_DOCUMENTO_ESTRICTO: 'false' })).toBe(false)
+  })
+
+  it('crear Natural con RIF J (encendido): 400 claro, sin consultar ni insertar', async () => {
+    setAuth(op('vendedor'))
+    const res = await handleCrearCliente(request({ nombre: 'Ferretería X', rif_cedula: 'J-12345678-9', tipo_cliente: 'natural' }), ENV_TIPO)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/Cambia el tipo a Jurídico/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('crear sin tipo (queda Natural) con RIF J: también se frena', async () => {
+    setAuth(op('vendedor'))
+    const res = await handleCrearCliente(request({ nombre: 'Sin tipo', rif_cedula: 'J-12345678-9' }), ENV_TIPO)
+    expect(res.status).toBe(400)
+  })
+
+  it('crear Jurídico con RIF G (encendido): pasa', async () => {
+    setAuth(op('vendedor'))
+    mockAltaFeliz({ conRif: true })
+    const res = await handleCrearCliente(request({ nombre: 'Alcaldía', rif_cedula: 'G-20000001-0', tipo_cliente: 'juridico' }), ENV_TIPO)
+    expect(res.status).toBe(201)
+    expect(cuerpoInsert().tipo_cliente).toBe('juridico')
+  })
+
+  it('apagado (vuelta atrás): Natural con RIF J se crea como antes', async () => {
+    setAuth(op('vendedor'))
+    mockAltaFeliz({ conRif: true })
+    const res = await handleCrearCliente(request({ nombre: 'Ferretería X', rif_cedula: 'J-12345678-9', tipo_cliente: 'natural' }), ENV)
+    expect(res.status).toBe(201)
+  })
+
+  it('editar un cliente viejo cruzado sin corregirlo: 400; corrigiendo el tipo: pasa', async () => {
+    setAuth(op('administracion'))
+    const r1 = await handleActualizarCliente(request({ id: CLI, nombre: 'Viejo', rif_cedula: 'J-12345678-9', tipo_cliente: 'natural' }), ENV_TIPO)
+    expect(r1.status).toBe(400)
+    expect(fetchMock).not.toHaveBeenCalled()
+    fetchMock.mockResolvedValueOnce(jsonResponse([]))                                   // RIF libre
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: CLI, tipo_cliente: 'juridico' }])) // PATCH
+    const r2 = await handleActualizarCliente(request({ id: CLI, nombre: 'Viejo', rif_cedula: 'J-12345678-9', tipo_cliente: 'juridico' }), ENV_TIPO)
+    expect(r2.status).toBe(200)
+  })
+
+  it('pasar a personal de la empresa con cualquier documento: no se revisa', async () => {
+    setAuth(op('administracion'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([]))                  // RIF libre
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: EMPRESA }]))   // usuario EMPRESA
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: CLI }]))       // PATCH
+    const res = await handleActualizarCliente(request({ id: CLI, nombre: 'Empleado', rif_cedula: 'J-1', tipo_cliente: 'personal' }), ENV_TIPO)
+    expect(res.status).toBe(200)
+  })
+})

@@ -35,8 +35,8 @@ const inputClass = `
 
 // ─── Valores iniciales vacíos ─────────────────────────────────────────────────
 const TIPOS_CLIENTE = [
-  { valor: 'natural',   label: 'Natural' },
-  { valor: 'juridico',  label: 'Jurídico' },
+  { valor: 'natural',   label: 'Natural (persona)' },
+  { valor: 'juridico',  label: 'Jurídico (empresa)' },
 ]
 
 const VACIO = {
@@ -52,13 +52,23 @@ const VACIO = {
   categoria:    '',
 }
 
-const PREFIJOS_RIF = ['V', 'J', 'E', 'G', 'P']
+const PREFIJOS_RIF = ['V', 'J', 'E', 'G', 'P', 'C']
+
+// OP-2026-113 Fase 6: cada tipo de cliente solo usa sus letras de documento.
+// Persona (Natural): V cédula, E extranjero, P pasaporte. Empresa (Jurídico): J, G gobierno, C comunal.
+const PREFIJOS_POR_TIPO = {
+  natural:  ['V', 'E', 'P'],
+  juridico: ['J', 'G', 'C'],
+  personal: ['V', 'E', 'P'],
+}
+const tipoDeLetra = letra => (PREFIJOS_POR_TIPO.juridico.includes(letra) ? 'juridico' : 'natural')
+const NOMBRE_TIPO = { natural: 'Natural (persona)', juridico: 'Jurídico (empresa)', personal: 'Personal de la empresa' }
 
 /** Separa "V24.457.713" o "J-30123456-7" en { prefijo, numero } */
 function parsearRif(rif) {
   if (!rif) return { prefijo: 'V', numero: '' }
   const limpio = rif.trim().toUpperCase()
-  const match = limpio.match(/^([VJEGP])-?(.*)$/)
+  const match = limpio.match(/^([VJEGPC])-?(.*)$/)
   if (match) return { prefijo: match[1], numero: match[2].replace(/\./g, '') }
   return { prefijo: 'V', numero: limpio.replace(/\./g, '') }
 }
@@ -114,6 +124,19 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
   const actualizarCliente = useActualizarCliente()
   const mutation = esEdicion ? actualizarCliente : crearCliente
   const cargando = mutation.isPending
+
+  // OP-2026-113 Fase 6: letras permitidas para el tipo elegido. Si un cliente viejo tiene una letra
+  // de otro tipo, se sigue mostrando (marcada) y se ofrece corregir el tipo con un clic.
+  const letrasDelTipo = PREFIJOS_POR_TIPO[campos.tipo_cliente] || PREFIJOS_RIF
+  const documentoCruzado = !!campos.rif_cedula && !letrasDelTipo.includes(rifPrefijo)
+  const prefijosVisibles = documentoCruzado ? [...letrasDelTipo, rifPrefijo] : letrasDelTipo
+  function cambiarTipo(val) {
+    setCampos(prev => ({ ...prev, tipo_cliente: val }))
+    const permitidas = PREFIJOS_POR_TIPO[val]
+    if (permitidas && !permitidas.includes(rifPrefijo)) setRifPrefijo(permitidas[0])
+    if (errores.tipo_cliente) setErrores(prev => ({ ...prev, tipo_cliente: '' }))
+    if (errorGeneral) setErrorGeneral('')
+  }
 
   // Cargar datos del cliente al editar o forzar tipo de cliente
   useEffect(() => {
@@ -317,7 +340,7 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
           <CustomSelect
             options={TIPOS_CLIENTE.map(t => ({ value: t.valor, label: t.label }))}
             value={campos.tipo_cliente}
-            onChange={val => { setCampos(prev => ({ ...prev, tipo_cliente: val })); if (val === 'natural' && rifPrefijo === 'J') setRifPrefijo('V'); if (val === 'juridico' && rifPrefijo === 'V') setRifPrefijo('J'); if (errores.tipo_cliente) setErrores(prev => ({ ...prev, tipo_cliente: '' })); if (errorGeneral) setErrorGeneral('') }}
+            onChange={cambiarTipo}
             placeholder="Seleccionar tipo..."
             icon={Tag}
             disabled={cargando}
@@ -329,14 +352,16 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
       {/* RIF / Cédula */}
       <Campo label="RIF / Cédula *" icono={Hash} error={errores.rif_cedula}>
         <div className="flex gap-1.5 mb-2">
-          {PREFIJOS_RIF.map(p => (
+          {prefijosVisibles.map(p => (
             <button
               key={p}
               type="button"
               disabled={cargando}
               onClick={() => { setRifPrefijo(p); if (errores.rif_cedula) setErrores(prev => ({ ...prev, rif_cedula: '' })) }}
               className={`px-3 py-1.5 rounded-lg text-sm font-bold transition-all ${
-                rifPrefijo === p
+                rifPrefijo === p && !letrasDelTipo.includes(p)
+                  ? 'bg-amber-500 text-white shadow-sm scale-105'
+                  : rifPrefijo === p
                   ? 'bg-primary text-white shadow-sm scale-105'
                   : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
               } disabled:opacity-50`}
@@ -376,6 +401,24 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
             inputMode="numeric"
           />
         </div>
+        {documentoCruzado && (
+          <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="aviso-documento-cruzado">
+            <p>
+              El documento empieza con <b>{rifPrefijo}</b>, que es de {tipoDeLetra(rifPrefijo) === 'juridico' ? 'empresa' : 'persona'},
+              pero el tipo es <b>{NOMBRE_TIPO[campos.tipo_cliente] || campos.tipo_cliente}</b>. Corrige el tipo o la letra del documento antes de guardar.
+            </p>
+            {!forzarTipoCliente && (
+              <button
+                type="button"
+                disabled={cargando}
+                onClick={() => cambiarTipo(tipoDeLetra(rifPrefijo))}
+                className="mt-1.5 rounded-lg bg-amber-500 px-2.5 py-1 font-bold text-white hover:bg-amber-600 disabled:opacity-50"
+              >
+                Cambiar tipo a {NOMBRE_TIPO[tipoDeLetra(rifPrefijo)]}
+              </button>
+            )}
+          </div>
+        )}
       </Campo>
 
       {/* Papel / Rol de personal (Sólo si es tipo_cliente === 'personal') */}

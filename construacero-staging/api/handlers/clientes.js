@@ -38,6 +38,28 @@ const esRifDuplicadoDeBase = (txt) => /23505|clientes_cuenta_rif_normalizado_uni
 //   avisar   → la pantalla avisa en amarillo; si se guarda igual, el cliente queda marcado posible_duplicado_de.
 //   bloquear → además, un vendedor no puede crear un cliente con el MISMO teléfono o documento que otro;
 //              administración, jefe y desarrollador sí (quedan marcados). Parecido solo por nombre nunca bloquea.
+// OP-2026-113 Fase 6: el tipo de cliente se ata a la letra del documento.
+// Natural (persona): V, E, P. Jurídico (empresa): J, G, C. "personal" y otros tipos no se revisan.
+const LETRAS_POR_TIPO = { natural: ['V', 'E', 'P'], juridico: ['J', 'G', 'C'] };
+export function tipoDocumentoEstricto(env) {
+  return String(env?.TIPO_DOCUMENTO_ESTRICTO || '').trim().toLowerCase() === 'true';
+}
+/** Devuelve el mensaje de error si el documento no corresponde al tipo, o null si está bien (o no aplica). */
+export function errorTipoDocumento(tipo, rif) {
+  const letras = LETRAS_POR_TIPO[tipo];
+  const norm = normalizarRif(rif);
+  if (!letras || !norm) return null;
+  const letra = norm[0];
+  if (letras.includes(letra)) return null;
+  const nombreTipo = tipo === 'juridico' ? 'Jurídico (empresa)' : 'Natural (persona)';
+  if (LETRAS_POR_TIPO.natural.includes(letra) || LETRAS_POR_TIPO.juridico.includes(letra)) {
+    const otro = LETRAS_POR_TIPO.juridico.includes(letra) ? 'Jurídico (empresa)' : 'Natural (persona)';
+    return `El documento empieza con ${letra}, que es de ${otro.includes('empresa') ? 'empresa' : 'persona'}, pero el tipo es ${nombreTipo}. ` +
+      `Cambia el tipo a ${otro} o corrige la letra del documento (${nombreTipo} usa ${letras.join(', ')}).`;
+  }
+  return `El documento de un cliente ${nombreTipo} debe empezar con ${letras.join(', ')}.`;
+}
+
 export function modoAntiduplicado(env) {
   const m = String(env?.CLIENTES_ANTIDUPLICADO_MODO || '').trim().toLowerCase();
   return m === 'avisar' || m === 'bloquear' ? m : 'apagado';
@@ -514,6 +536,12 @@ export async function handleCrearCliente(request, env) {
 
   const esExterno = !!operador.es_externo;
 
+  // OP-2026-113 Fase 6: tipo de cliente según la letra del documento (interruptor TIPO_DOCUMENTO_ESTRICTO).
+  if (tipoDocumentoEstricto(env)) {
+    const errTipo = errorTipoDocumento(tipo_cliente || 'natural', rif_cedula);
+    if (errTipo) return jsonError(errTipo, 400, request);
+  }
+
   // OP-2026-113 Fase 4: duplicado por RIF normalizado (activo o inactivo). La base también lo bloquea.
   if (rif_cedula?.trim()) {
     const existente = await buscarRifExistente(env, headers, user.id, rif_cedula);
@@ -626,6 +654,12 @@ export async function handleActualizarCliente(request, env) {
   if (!nombre?.trim()) return jsonError('El nombre es obligatorio', 400, request);
 
   const esExterno = !!operador.es_externo;
+
+  // OP-2026-113 Fase 6: un cliente viejo con tipo y documento cruzados se corrige al editarlo.
+  if (tipoDocumentoEstricto(env)) {
+    const errTipo = errorTipoDocumento(tipo_cliente || 'natural', rif_cedula);
+    if (errTipo) return jsonError(errTipo, 400, request);
+  }
 
   // OP-2026-113 Fase 4: duplicado por RIF normalizado, excluyendo este cliente (la unicidad es de toda la
   // empresa, también para vendedores externos; el mensaje solo dice nombre del cliente y de su dueño).

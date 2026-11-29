@@ -1,7 +1,7 @@
 # OP-2026-113 — Plan: propiedad del cliente, anti-duplicados y comisiones al reasignar (empieza en staging)
 
 - **Fecha del plan:** 2026-11-28 (ajustado el mismo día)
-- **Estado:** 🔧 **En ejecución en staging (Fases 0–5 listas).** Producción sin tocar (solo lecturas). Ver la tabla de la sección 8.
+- **Estado:** 🔧 **En ejecución en staging (Fases 0–6 listas).** Producción sin tocar (solo lecturas). Ver la tabla de la sección 8.
 - **Origen:** borrador escrito en otra sesión con el número "OP-2026-102". Ese número ya pertenecía al caso del PDF de clientes, así que se renumeró como **OP-2026-113**.
 - **Regla de negocio que implementa:** "el cliente es de quien lo crea primero" (llamada *ADR-005* en el borrador).
 - **Antecedentes:** caso Suplaca (comisión del despacho DES-04956 que se quedó con Edgar tras pasar el cliente a Wendy Lozano TP).
@@ -137,4 +137,5 @@ Si quieres cambiar alguna, dilo antes de la fase correspondiente (D1 → fase 3;
 | 3 | ✅ Staging (base 13/13, en vivo 9/9) | Mismo informe. Falta revisión visual de las ventanas |
 | 4 | ✅ Staging (base 9/9, en vivo 7/7) | Mismo informe |
 | 5 | ✅ Staging (base 11/11, en vivo 10/10; incluye regla de teléfono de trabajador) | Mismo informe. Migración 336 (no 337) |
-| 6–9 | ⏳ Pendiente | — |
+| 6 | ✅ Staging (pruebas 49/49 en el archivo, en vivo 9/9; sin migración) | Mismo informe. 130 clientes cruzados en producción, sin tocar |
+| 7–9 | ⏳ Pendiente | — |

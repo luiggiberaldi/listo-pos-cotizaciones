@@ -14,12 +14,12 @@ const resultados = []
 const anotar = (c, ok, det) => { resultados.push(ok); console.log(`${ok ? 'OK   ' : 'FALLA'} ${c} — ${det}`) }
 const creados = []
 try {
-  const a = await s.api('/api/clientes/crear', 'POST', { nombre: 'OP113 VIVO F4 original', rif_cedula: RIF }, vend.token)
+  const a = await s.api('/api/clientes/crear', 'POST', { nombre: 'OP113 VIVO F4 original', rif_cedula: RIF, tipo_cliente: 'juridico' }, vend.token)
   if (a.d?.id) creados.push(a.d.id)
   anotar('R1', a.status === 201, `vendedor crea el cliente con RIF ${RIF} → HTTP ${a.status}`)
 
   for (const [cod, variante] of [['R2', `j${num}3`], ['R3', `J.${num}.3`], ['R4', ` j ${num} 3 `]]) {
-    const b = await s.api('/api/clientes/crear', 'POST', { nombre: `OP113 VIVO F4 copia ${cod}`, rif_cedula: variante }, jefe.token)
+    const b = await s.api('/api/clientes/crear', 'POST', { nombre: `OP113 VIVO F4 copia ${cod}`, rif_cedula: variante, tipo_cliente: 'juridico' }, jefe.token)
     if (b.d?.id) creados.push(b.d.id)
     anotar(cod, b.status === 409 && /"OP113 VIVO F4 original" — asignado a Vendedor E2E Designado/.test(b.d?.error || ''),
       `jefe intenta crear otro con "${variante}" → HTTP ${b.status}: ${b.d?.error || ''}`)
@@ -29,11 +29,11 @@ try {
   anotar('R5', c.d?.existe === true && c.d?.nombre === 'OP113 VIVO F4 original' && c.d?.vendedor === 'Vendedor E2E Designado',
     `aviso del formulario con el RIF en minúsculas → existe=${c.d?.existe}, "${c.d?.nombre}", de ${c.d?.vendedor}`)
 
-  const e = await s.api('/api/clientes/actualizar', 'POST', { id: creados[0], nombre: 'OP113 VIVO F4 original', rif_cedula: `j${num}3` }, vend.token)
+  const e = await s.api('/api/clientes/actualizar', 'POST', { id: creados[0], nombre: 'OP113 VIVO F4 original', rif_cedula: `j${num}3`, tipo_cliente: 'juridico' }, vend.token)
   anotar('R6', e.status === 200, `editar el propio cliente cambiando solo el formato del RIF → HTTP ${e.status} (sin falsa alarma)`)
 
   await sqlStaging(`update clientes set activo = false where id = '${creados[0]}'`, true)
-  const i = await s.api('/api/clientes/crear', 'POST', { nombre: 'OP113 VIVO F4 tras inactivar', rif_cedula: RIF }, jefe.token)
+  const i = await s.api('/api/clientes/crear', 'POST', { nombre: 'OP113 VIVO F4 tras inactivar', rif_cedula: RIF, tipo_cliente: 'juridico' }, jefe.token)
   if (i.d?.id) creados.push(i.d.id)
   anotar('R7', i.status === 409 && /inactivo: reactívalo/.test(i.d?.error || ''), `con el original inactivo → HTTP ${i.status}: ${i.d?.error || ''}`)
 } finally {
