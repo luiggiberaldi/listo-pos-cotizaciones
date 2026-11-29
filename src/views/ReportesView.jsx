@@ -1,6 +1,6 @@
 // src/views/ReportesView.jsx
 // Vista profesional de reportes administrativos con tabs
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { Fragment, useState, useMemo, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   BarChart3, CreditCard, RefreshCw, Download,
@@ -16,9 +16,8 @@ import { useComisiones, useComisionesResumen } from '../hooks/useComisiones'
 
 import { useResumenCxC } from '../hooks/useCuentasCobrar'
 import { useReportePeriodoCxC } from '../hooks/useReportePeriodoCxC'
-import { useProveedores } from '../hooks/useProveedores'
 import { getDayRange, getCorteSemanalRange, getLocalISODate } from '../utils/dateHelpers'
-import { estadoCliente, rangoTodasLasDeudas, resumenPorCobrar } from '../utils/cxcVistaSimple'
+import { estadoCliente, ordenarPorUrgencia, rangoTodasLasDeudas, resumenPorCobrar } from '../utils/cxcVistaSimple'
 import { fmtUsd, fmtBs } from '../utils/format'
 import { rankEntities } from '../utils/entitySearch'
 import useAuthStore from '../store/useAuthStore'
@@ -1869,6 +1868,63 @@ function PaginacionReporte({ pagina, totalItems, porPagina, onCambiar }) {
   )
 }
 
+// OP-2026-114 · Fase 3: detalle de un cliente al tocarlo en "Por cobrar".
+// Reemplaza la sub-pestaña Movimientos: sus notas por cobrar y lo que pasó en las fechas elegidas.
+function DetalleClienteCxc({ cliente, alertaPorNota, modoTodas }) {
+  const fecha = valor => valor ? new Date(String(valor).length <= 10 ? `${valor}T00:00:00` : valor).toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+  const notas = [...(cliente.cargosActivos || [])].sort((a, b) => String(a.creado_en).localeCompare(String(b.creado_en)))
+  const movimientos = [...(cliente.movimientosEnRango || [])].sort((a, b) => String(b.creado_en).localeCompare(String(a.creado_en)))
+  return (
+    <div className="space-y-3 text-xs">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600">
+        <span>Debía al inicio <strong className="text-slate-800">{fmtUsd(cliente.saldo_inicial || 0)}</strong></span>
+        <span>Notas <strong className="text-amber-700">{fmtUsd(cliente.monto_otorgado || 0)}</strong></span>
+        <span>Pagos <strong className="text-emerald-700">{fmtUsd(cliente.total_abonado_periodo || 0)}</strong></span>
+        <span>Debe <strong className="text-red-600">{fmtUsd(cliente.saldo_pendiente || 0)}</strong></span>
+        {cliente.rif_cedula && <span className="text-slate-400">{cliente.rif_cedula}</span>}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <div>
+          <p className="mb-1 text-[10px] font-black uppercase tracking-wide text-slate-400">Notas por cobrar ({notas.length})</p>
+          {notas.length === 0 ? <p className="text-slate-500">Sin notas pendientes.</p> : (
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100 bg-white">
+              {notas.map(nota => (
+                <li key={nota.id} className="flex items-start justify-between gap-3 px-3 py-2">
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-slate-700">Nota del {fecha(nota.creado_en)}{nota.metodo_pago === 'cod' ? ' · Contra entrega' : ''}</span>
+                    <span className="block text-[10px] text-slate-500">{nota.fecha_vencimiento ? `Vence el ${fecha(nota.fecha_vencimiento)}` : 'Sin fecha de vencimiento'}{nota.descripcion ? ` · ${nota.descripcion}` : ''}</span>
+                    {alertaPorNota.has(nota.id) && <span className="mt-1 block"><EstadoCxcBadge diasRestantes={alertaPorNota.get(nota.id)} /></span>}
+                  </span>
+                  <strong className="shrink-0 text-red-600">{fmtUsd(nota.saldo_pendiente_cargo)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div>
+          <p className="mb-1 text-[10px] font-black uppercase tracking-wide text-slate-400">{modoTodas ? 'Movimientos de los últimos 30 días' : 'Movimientos de estas fechas'} ({movimientos.length})</p>
+          {movimientos.length === 0 ? <p className="text-slate-500">Sin movimientos en estas fechas.</p> : (
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100 bg-white">
+              {movimientos.map(mov => (
+                <li key={mov.id} className="flex items-start justify-between gap-3 px-3 py-2">
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-slate-700">{mov.tipo === 'cargo' ? 'Nota' : 'Pago'} · {fecha(mov.creado_en)}</span>
+                    <span className="block break-words text-[10px] text-slate-500">
+                      {mov.tipo === 'abono' ? formatMetodoPago(mov.forma_pago_abono || mov.metodo_pago) : (mov.metodo_pago === 'cod' ? 'Contra entrega' : 'Crédito')}
+                      {mov.referencia ? ` · Ref: ${mov.referencia}` : ''}{mov.descripcion ? ` · ${mov.descripcion}` : ''}
+                    </span>
+                  </span>
+                  <strong className={`shrink-0 ${mov.tipo === 'cargo' ? 'text-amber-700' : 'text-emerald-700'}`}>{mov.tipo === 'cargo' ? '+' : '−'}{fmtUsd(mov.monto_usd)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function TabCredito() {
   // OP-2026-114 · P0: por defecto se ven TODAS las deudas (al corte de hoy).
   const [rango, setRango] = useState(() => rangoTodasLasDeudas(getLocalISODate()))
@@ -1877,34 +1933,24 @@ function TabCredito() {
   // movimientos y movimientos del rango) lo construye el módulo probado
   // cxcPeriodReport.js a través de useReportePeriodoCxC.
   const { data: cxcData, isLoading: cxcLoading, isFetching: cargandoCxc, isError: cxcError, refetch: refetchCxc, isPlaceholderData: cambiandoCxc } = useReportePeriodoCxC(rango)
-  const { data: proveedores = [], isLoading: provLoading, isError: provError, refetch: refetchProv } = useProveedores()
 
+  // OP-2026-114 · Fase 3: solo dos vistas (Resumen y Clientes). Alertas y
+  // Movimientos quedan dentro de la lista de clientes; Proveedores vive en su pantalla.
   const [vistaCredito, setVistaCredito] = useState('resumen')
-  const [busquedaAlertas, setBusquedaAlertas] = useState('')
   const [busquedaClientes, setBusquedaClientes] = useState('')
-  const [busquedaMovimientos, setBusquedaMovimientos] = useState('')
-  const [busquedaProveedores, setBusquedaProveedores] = useState('')
+  const [soloVencidos, setSoloVencidos] = useState(false)
+  const [clienteAbierto, setClienteAbierto] = useState(null)
   const [paginaClientes, setPaginaClientes] = useState(1)
-  const [paginaAlertas, setPaginaAlertas] = useState(1)
-  const [paginaMovimientos, setPaginaMovimientos] = useState(1)
-  const [paginaProveedores, setPaginaProveedores] = useState(1)
-  const [sortBy, setSortBy] = useState('saldo') // 'saldo' | 'dias' | 'diasRestantes'
-  const [sortDir, setSortDir] = useState('desc')
+  const [sortBy, setSortBy] = useState('urgencia') // 'urgencia' | 'saldo' | 'dias'
   const porPagina = 20
-  const { perfil } = useAuthStore()
-  const esAdmin = perfil?.rol === 'administracion' || perfil?.rol === 'desarrollador' || perfil?.rol === 'jefe'
 
   const [exportandoCxC, setExportandoCxC] = useState(false)
   const [menuPdfAbierto, setMenuPdfAbierto] = useState(false)
   const { data: configNeg = {} } = useConfigNegocio()
 
-  const isLoading = cxcLoading || provLoading
-  const isError = cxcError || provError
-
-  const refetch = () => {
-    refetchCxc()
-    refetchProv()
-  }
+  const isLoading = cxcLoading
+  const isError = cxcError
+  const refetch = () => refetchCxc()
 
   async function exportarCxCPDF(accion = 'descargar', tipoReporteCxC = 'detallado') {
     setMenuPdfAbierto(false)
@@ -1940,78 +1986,34 @@ function TabCredito() {
     }
   }
 
-  function toggleSort(col) {
-    setPaginaClientes(1)
-    if (sortBy === col) setSortDir(d => d === 'desc' ? 'asc' : 'desc')
-    else { setSortBy(col); setSortDir(col === 'diasRestantes' ? 'asc' : 'desc') }
-  }
-
   if (isLoading) return <SkeletonReporte />
   if (isError) return <ErrorMsg onRetry={refetch} />
 
   // Normalizar datos de CxC
   const kpis = cxcData?.kpis || { totalDeuda: 0, numClientesConDeuda: 0, promedioDeuda: 0, diasMasAntiguo: 0, numCargos: 0 }
   const clientesConDeuda = cxcData?.clientesConDeuda || []
-  const aging = cxcData?.aging || []
   // OP-2026-042: clientes cuyos abonos superan sus cargos (antes no se veían)
   const clientesPagadoDeMas = cxcData?.clientesPagadoDeMas || []
-  const alertasVencimiento = cxcData?.alertasVencimiento || []
   const movimientosPeriodo = cxcData?.movimientosDelPeriodo || []
-
-  // Calcular métricas de CxP (Proveedores)
-  const proveedoresConDeuda = proveedores.filter(p => Number(p.saldo_pendiente || 0) > 0)
   const totalCxC = Number(kpis.totalDeuda || 0)
-  const totalCxP = proveedores.reduce((sum, p) => sum + (p.activo ? Number(p.saldo_pendiente || 0) : 0), 0)
   const actividadCxC = movimientosPeriodo.length > 0
 
-  const clientesOrdenados = [...clientesConDeuda].sort((a, b) => {
-    let va, vb
-    if (sortBy === 'saldo') {
-      va = Number(a.saldo_pendiente)
-      vb = Number(b.saldo_pendiente)
-    } else if (sortBy === 'diasRestantes') {
-      va = a.diasRestantes !== null ? a.diasRestantes : (sortDir === 'desc' ? -99999 : 99999)
-      vb = b.diasRestantes !== null ? b.diasRestantes : (sortDir === 'desc' ? -99999 : 99999)
-    } else {
-      va = a.diasNotaMasVieja ?? a.diasSinPago ?? 0
-      vb = b.diasNotaMasVieja ?? b.diasSinPago ?? 0
-    }
-    return sortDir === 'desc' ? vb - va : va - vb
-  })
-
-  const proveedoresOrdenados = [...proveedoresConDeuda].sort((a, b) => {
-    const sa = Number(a.saldo_pendiente)
-    const sb = Number(b.saldo_pendiente)
-    return sb - sa // Mayor deuda primero
-  })
-  const alertaVencidasOrdenadas = [...alertasVencimiento].sort((a, b) => Number(a.diasRestantes) - Number(b.diasRestantes))
-  const alertasFiltradas = alertaVencidasOrdenadas.filter(alerta =>
-    `${alerta.cliente_nombre || ''} ${alerta.metodo_pago || ''}`.toLowerCase().includes(busquedaAlertas.trim().toLowerCase())
-  )
+  // Una sola lista: por defecto, el más urgente arriba (vencidos primero).
+  const diasNota = cliente => cliente.diasNotaMasVieja ?? cliente.diasSinPago ?? 0
+  const clientesOrdenados = sortBy === 'saldo'
+    ? [...clientesConDeuda].sort((a, b) => Number(b.saldo_pendiente) - Number(a.saldo_pendiente))
+    : sortBy === 'dias'
+      ? [...clientesConDeuda].sort((a, b) => diasNota(b) - diasNota(a))
+      : ordenarPorUrgencia(clientesConDeuda)
+  const numClientesVencidos = clientesConDeuda.filter(cliente => estadoCliente(cliente.diasRestantes) === 'vencido').length
+  const textoBusqueda = busquedaClientes.trim().toLowerCase()
   const clientesFiltrados = clientesOrdenados.filter(cliente =>
-    `${cliente.nombre || ''} ${cliente.rif_cedula || ''} ${cliente.vendedor?.nombre || ''}`.toLowerCase().includes(busquedaClientes.trim().toLowerCase())
-  )
-  const movimientosFiltrados = movimientosPeriodo.filter(movimiento =>
-    `${movimiento.cliente?.nombre || ''} ${movimiento.descripcion || ''} ${movimiento.referencia || ''} ${movimiento.tipo || ''} ${movimiento.metodo_pago || ''} ${JSON.stringify(movimiento.forma_pago_abono || '')}`.toLowerCase().includes(busquedaMovimientos.trim().toLowerCase())
-  )
-  const proveedoresFiltrados = proveedoresOrdenados.filter(proveedor =>
-    `${proveedor.nombre || ''} ${proveedor.rif_cedula || ''} ${proveedor.telefono || ''} ${proveedor.email || ''}`.toLowerCase().includes(busquedaProveedores.trim().toLowerCase())
+    (!soloVencidos || estadoCliente(cliente.diasRestantes) === 'vencido') &&
+    `${cliente.nombre || ''} ${cliente.rif_cedula || ''} ${cliente.vendedor?.nombre || ''}`.toLowerCase().includes(textoBusqueda)
   )
   const clientesPaginados = paginarReporte(clientesFiltrados, paginaClientes, porPagina)
-  const alertasPaginadas = paginarReporte(alertasFiltradas, paginaAlertas, porPagina)
-  const movimientosPaginados = paginarReporte(movimientosFiltrados, paginaMovimientos, porPagina)
-  const proveedoresPaginados = paginarReporte(proveedoresFiltrados, paginaProveedores, porPagina)
-  const maxSaldo = clientesConDeuda.reduce((max, cliente) => Math.max(max, Number(cliente.saldo_pendiente) || 0), 1)
-
-  const SortBtn = ({ col, label }) => (
-    <button
-      onClick={() => toggleSort(col)}
-      className={`flex items-center gap-0.5 hover:text-slate-700 transition-colors ${sortBy === col ? 'text-slate-800 font-black' : 'text-slate-400 font-semibold'}`}
-    >
-      {label}
-      <span className="text-[9px] ml-0.5">{sortBy === col ? (sortDir === 'desc' ? '↓' : '↑') : '↕'}</span>
-    </button>
-  )
+  const verVencidos = () => { setSoloVencidos(true); setBusquedaClientes(''); setPaginaClientes(1); setVistaCredito('clientes') }
+  const alternarCliente = id => setClienteAbierto(actual => actual === id ? null : id)
   const fechaCorta = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })
   const rangoLabel = modoTodas
     ? `Todas las deudas al ${fechaCorta(rango.to)}`
@@ -2032,10 +2034,8 @@ function TabCredito() {
             </div>
             <DateRangeSelector value={rango} presetsExtra={PRESETS_POR_COBRAR} ocultarPresets={PRESETS_OCULTOS_POR_COBRAR} onChange={nuevoRango => {
               setRango(nuevoRango)
-              setPaginaAlertas(1)
               setPaginaClientes(1)
-              setPaginaMovimientos(1)
-              setPaginaProveedores(1)
+              setClienteAbierto(null)
             }} envolverPresets actualizando={cambiandoCxc} />
             {modoTodas && <p className="mt-2 ml-1 text-[11px] text-slate-500">Se ven todas las deudas vivas de hoy, sin importar cuándo se hicieron. Lo cobrado corresponde a los últimos 30 días.</p>}
           </div>
@@ -2075,10 +2075,7 @@ function TabCredito() {
       <nav aria-label="Secciones del reporte de crédito" className="-mx-1 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1 sm:mx-0">
         {[
           { id: 'resumen', label: 'Resumen' },
-          ...(esAdmin ? [{ id: 'alertas', label: `Alertas (${alertasVencimiento.length})` }] : []),
           { id: 'clientes', label: `Clientes (${clientesConDeuda.length})` },
-          { id: 'movimientos', label: `Movimientos (${movimientosPeriodo.length})` },
-          { id: 'cxp', label: `Proveedores (${proveedoresConDeuda.length})` },
         ].map(seccion => (
           <button key={seccion.id} type="button" onClick={() => setVistaCredito(seccion.id)} aria-current={vistaCredito === seccion.id ? 'page' : undefined}
             className={`min-h-9 shrink-0 rounded-lg px-3 text-xs font-bold transition-colors ${vistaCredito === seccion.id ? 'bg-white text-primary shadow-sm' : 'text-slate-500 hover:bg-white/70 hover:text-slate-700'}`}>
@@ -2088,41 +2085,6 @@ function TabCredito() {
       </nav>
       </div>
 
-      {vistaCredito === 'alertas' && esAdmin && (
-        <section aria-labelledby="alertas-cxc-titulo" className="overflow-hidden rounded-xl border border-orange-200 bg-orange-50">
-          <div className="flex flex-col gap-3 border-b border-orange-200 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="shrink-0 text-orange-600" size={18} />
-              <h2 id="alertas-cxc-titulo" className="text-sm font-bold text-orange-900">Alertas de vencimiento</h2>
-              <span className="rounded-full bg-orange-200 px-2 py-0.5 text-[10px] font-bold text-orange-800">{alertasFiltradas.length} / {alertasVencimiento.length}</span>
-            </div>              <input type="search" aria-label="Buscar alertas por cliente" placeholder="Buscar cliente…" value={busquedaAlertas}
-                onChange={event => { setBusquedaAlertas(event.target.value); setPaginaAlertas(1) }}
-                onKeyDown={event => { if (event.key === 'Enter') setPaginaAlertas(1) }}
-                className="min-h-10 w-full rounded-lg border border-orange-200 bg-white px-3 text-sm sm:max-w-xs" />
-
-          </div>            <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
-
-            {alertasPaginadas.map(alerta => (
-              <div key={alerta.id} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-orange-100 bg-white p-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <div className="truncate text-xs font-bold text-slate-800">{alerta.cliente_nombre}</div>
-                    {alerta.metodo_pago === 'cod' && <span className="shrink-0 rounded border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[8px] font-black uppercase text-blue-800">Contra entrega</span>}
-                  </div>
-                  <div className="text-[10px] text-slate-500">Nota del {new Date(alerta.creado_en).toLocaleDateString('es-VE')}</div>
-                </div>
-                <div className="shrink-0 text-right">
-                  <div className="text-xs font-black text-orange-600">{fmtUsd(alerta.saldo_usd)}</div>
-                  <div className="text-[10px] font-semibold text-orange-500">{alerta.diasRestantes < 0 ? `Vencido hace ${Math.abs(alerta.diasRestantes)} días` : alerta.diasRestantes === 0 ? 'Vence hoy' : `Vence en ${alerta.diasRestantes} días`}</div>
-                </div>
-              </div>
-            ))}
-            {alertasFiltradas.length === 0 && <p className="col-span-full p-6 text-center text-sm text-slate-500">No hay alertas que coincidan con la búsqueda.</p>}
-          </div>
-          <PaginacionReporte pagina={paginaAlertas} totalItems={alertasFiltradas.length} porPagina={porPagina} onCambiar={setPaginaAlertas} />
-        </section>
-      )}
-
       {/* OP-2026-114 · Fase 2: el resumen se reduce a 3 números (Te deben · Vencido · Cobrado).
           Lo contable queda en el "Cuadre contable", plegado salvo que algo no cuadre. */}
       {vistaCredito === 'resumen' && (() => {
@@ -2130,7 +2092,7 @@ function TabCredito() {
         const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
         const hayDiferencia = kpis.saldoActualComparado && Math.abs(Number(kpis.diferenciaSaldoActual || 0)) >= 0.01
         const cuadreConProblema = hayDiferencia || kpis.totalAbonosSinClasificar > 0 || cxcData?.revisionesSaldoActual?.length > 0
-        const puedeVerVencidas = esAdmin && r.notasVencidas + r.notasPorVencer > 0
+        const puedeVerVencidas = r.notasVencidas > 0
         const subVencido = r.notasVencidas > 0
           ? `${plural(r.clientesVencidos, 'cliente', 'clientes')} · ${plural(r.notasVencidas, 'nota', 'notas')}`
           : 'Nada vencido'
@@ -2138,7 +2100,7 @@ function TabCredito() {
         return <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <KpiCard icon={CreditCard} label="Te deben" value={fmtUsd(r.teDeben)} sub={plural(r.clientesConDeuda, 'cliente', 'clientes')} gradient="linear-gradient(135deg, #1e3a5f, #1B365D)" border="rgba(255,255,255,0.07)" />
-            <button type="button" aria-label="Ver notas vencidas" disabled={!puedeVerVencidas} onClick={() => { setPaginaAlertas(1); setVistaCredito('alertas') }}
+            <button type="button" aria-label="Ver notas vencidas" disabled={!puedeVerVencidas} onClick={verVencidos}
               className="rounded-xl text-left transition-transform enabled:hover:-translate-y-0.5 disabled:cursor-default sm:rounded-2xl">
               <KpiCard icon={AlertTriangle} label="Vencido" value={fmtUsd(r.vencido)} sub={r.notasPorVencer > 0 ? `${subVencido} · ${plural(r.notasPorVencer, 'vence', 'vencen')} en 3 días` : subVencido} gradient={r.notasVencidas > 0 ? 'linear-gradient(135deg, #991b1b, #b91c1c)' : 'linear-gradient(135deg, #475569, #334155)'} border="rgba(255,255,255,0.10)" />
             </button>
@@ -2197,13 +2159,15 @@ function TabCredito() {
             </ul>
           </details>
         )}
-        <div className="mt-1 text-[10px] text-indigo-700">El saldo a favor y lo que se debe a proveedores son los de hoy: no se recortan a las fechas elegidas.</div>
+        <div className="mt-1 text-[10px] text-indigo-700">El saldo a favor es el de hoy: no se recorta a las fechas elegidas.</div>
           </details>
         </>
       })()}
 
-      {vistaCredito === 'clientes' && (
-        <>
+      {vistaCredito === 'clientes' && (() => {
+        const alertaPorNota = new Map((cxcData?.alertasVencimiento || []).map(alerta => [alerta.id, alerta.diasRestantes]))
+        const esContraEntrega = cliente => (cliente.cargosActivos || []).some(cargo => cargo.metodo_pago === 'cod')
+        return <>
           {/* OP-2026-042 (falla G3): pagos de más que no corresponden a ninguna deuda */}
           {clientesPagadoDeMas.length > 0 && (
             <details className="bg-amber-50 border border-amber-200 rounded-xl sm:rounded-2xl overflow-hidden" data-testid="cxc-pagado-de-mas">
@@ -2235,250 +2199,113 @@ function TabCredito() {
             </details>
           )}
 
-          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+          {/* OP-2026-114 · Fase 3 (P2/P4): una sola lista, la más urgente arriba.
+              Al tocar un cliente se ven sus notas por cobrar y sus movimientos. */}
+          <section aria-labelledby="clientes-cxc-titulo" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-center gap-2">
                 <Users size={14} className="text-red-500" />
-                <h2 className="text-sm font-black text-slate-800">Clientes con saldo pendiente</h2>
+                <h2 id="clientes-cxc-titulo" className="text-sm font-black text-slate-800">Clientes que deben</h2>
                 <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">{clientesFiltrados.length} / {clientesConDeuda.length}</span>
               </div>
-              <div className="flex w-full flex-col gap-2 sm:max-w-xl sm:flex-row">
+              <div className="flex w-full flex-col gap-2 sm:flex-row lg:max-w-2xl">
                 <input type="search" aria-label="Buscar clientes por nombre, RIF o vendedor" placeholder="Buscar cliente, RIF o vendedor…" value={busquedaClientes}
                   onChange={event => { setBusquedaClientes(event.target.value); setPaginaClientes(1) }}
                   className="min-h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
+                <button type="button" aria-pressed={soloVencidos} onClick={() => { setSoloVencidos(valor => !valor); setPaginaClientes(1) }}
+                  className={`min-h-10 shrink-0 rounded-lg border px-3 text-xs font-bold transition-colors ${soloVencidos ? 'border-red-600 bg-red-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>
+                  Solo vencidos ({numClientesVencidos})
+                </button>
                 <label className="sr-only" htmlFor="orden-clientes-cxc">Ordenar clientes</label>
-                <select id="orden-clientes-cxc" value={sortBy} onChange={event => { const col = event.target.value; setSortBy(col); setSortDir(col === 'diasRestantes' ? 'asc' : 'desc'); setPaginaClientes(1) }}
-                  className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 sm:w-44">
+                <select id="orden-clientes-cxc" value={sortBy} onChange={event => { setSortBy(event.target.value); setPaginaClientes(1) }}
+                  className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 sm:w-40">
+                  <option value="urgencia">Más urgente</option>
                   <option value="saldo">Mayor saldo</option>
                   <option value="dias">Nota más vieja</option>
-                  <option value="diasRestantes">Más urgente</option>
                 </select>
               </div>
             </div>
-            <div className="grid gap-2 p-3 lg:hidden">
-              {clientesFiltrados.length === 0 ? <p className="p-6 text-center text-sm text-slate-500">No se encontraron clientes con ese filtro.</p> : clientesPaginados.map(cliente => {
-                const dias = cliente.diasNotaMasVieja ?? cliente.diasSinPago ?? 0
-                return <article key={cliente.id} className="rounded-xl border border-slate-100 p-3">
-                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-sm font-bold text-slate-800">{cliente.nombre}</p><p className="text-[10px] text-slate-400">{cliente.rif_cedula || 'Sin RIF'}{cliente.vendedor?.nombre ? ` · ${cliente.vendedor.nombre}` : ''}</p></div><strong className="shrink-0 text-sm text-red-600">{fmtUsd(cliente.saldo_pendiente)}</strong></div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5"><EstadoCxcBadge diasRestantes={cliente.diasRestantes} /><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] text-slate-600">Nota más vieja: {dias} días</span></div>
-                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2 text-[10px]"><span className="text-slate-500">Debía al inicio<strong className="block text-slate-700">{fmtUsd(cliente.saldo_inicial || 0)}</strong></span><span className="text-amber-700">Notas<strong className="block">{fmtUsd(cliente.monto_otorgado || 0)}</strong></span><span className="text-emerald-700">Pagos<strong className="block">{fmtUsd(cliente.total_abonado_periodo || 0)}</strong></span></div>
-                </article>
-              })}
-            </div>
-              <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full min-w-[960px] text-xs">
-                <thead>
-                  <tr className="text-[10px] text-slate-400 uppercase bg-slate-50 border-b border-slate-100">
-                    <th className="px-4 py-2.5 text-left font-semibold">Cliente</th>
-                    <th className="px-3 py-2.5 text-left font-semibold">Vendedor</th>
-                    <th className="px-3 py-2.5 text-center">
-                      <SortBtn col="diasRestantes" label="Estado" />
-                    </th>
-                    <th className="px-3 py-2.5 text-center">
-                      <SortBtn col="dias" label="Nota más vieja" />
-                    </th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Debía al inicio</th>
-                    <th className="px-3 py-2.5 text-right font-semibold text-amber-700">Notas</th>
-                    <th className="px-3 py-2.5 text-right font-semibold text-emerald-700">Pagos</th>
-                    <th className="px-3 py-2.5 text-right"><SortBtn col="saldo" label="Debe" /></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {clientesFiltrados.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="px-4 py-8 text-center text-xs font-medium text-slate-400">
-                        No hay clientes con deuda en estas fechas o no coinciden con la búsqueda.
-                      </td>
-                    </tr>
-                  ) : clientesPaginados.map((c, i) => {
-                    const saldo = Number(c.saldo_pendiente)
-                    const dias = c.diasNotaMasVieja ?? c.diasSinPago ?? 0
-                    const estadoUi = estadoCxcUi(c.diasRestantes)
-                    const barPct = Math.min((saldo / maxSaldo) * 100, 100)
 
-                    return (
-                      <tr key={c.id} className={`border-b border-slate-50 hover:bg-slate-50/60 transition-colors ${i % 2 === 0 ? '' : 'bg-slate-50/20'}`}>
-                        {/* Cliente */}
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="font-bold text-slate-800 leading-tight">{c.nombre}</p>
-                            {c.cargosActivos && c.cargosActivos.some(car => car.metodo_pago === 'cod') && (
-                              <span className="bg-blue-100 text-blue-800 text-[8px] font-black px-1.5 py-0.5 rounded border border-blue-200 shrink-0">
-                                Contra entrega
-                              </span>
-                            )}
-                          </div>
-                          {c.rif_cedula && <p className="text-[10px] text-slate-400 font-mono mt-0.5">{c.rif_cedula}</p>}
-                          {/* Mini barra de saldo relativo */}
-                          <div className="mt-1.5 h-1 rounded-full bg-slate-100 w-24 overflow-hidden">
-                            <div className="h-full rounded-full" style={{ width: `${barPct}%`, background: estadoUi.bar }} />
-                          </div>
-                        </td>
-                        {/* Vendedor */}
-                        <td className="px-3 py-3">
-                          {c.vendedor ? (
-                            <span className="flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: c.vendedor.color || '#64748b' }} />
-                              <span className="text-slate-600 font-medium">{c.vendedor.nombre}</span>
-                            </span>
-                          ) : <span className="text-slate-300">—</span>}
-                        </td>
-                        {/* Estado: un solo semáforo (OP-2026-114) */}
-                        <td className="px-3 py-3 text-center">
-                          <EstadoCxcBadge diasRestantes={c.diasRestantes} />
-                        </td>
-                        {/* Nota más vieja (días) */}
-                        <td className="px-3 py-3 text-center">
-                          <span className="font-semibold text-slate-600">{dias} días</span>
-                        </td>
-                        <td className="px-3 py-3 text-right font-semibold text-slate-600">{fmtUsd(c.saldo_inicial || 0)}</td>
-                        <td className="px-3 py-3 text-right font-semibold text-amber-700">{fmtUsd(c.monto_otorgado || 0)}</td>
-                        <td className="px-3 py-3 text-right font-semibold text-emerald-700">{fmtUsd(c.total_abonado_periodo || 0)}</td>
-                        {/* Saldo */}
-                        <td className="px-3 py-3 text-right">
-                          <span className={`font-black text-sm ${saldo > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-{fmtUsd(saldo)}
-                          </span>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <PaginacionReporte pagina={paginaClientes} totalItems={clientesFiltrados.length} porPagina={porPagina} onCambiar={setPaginaClientes} />
-            <div className="border-t border-slate-100 bg-slate-50 px-4 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[10px] text-slate-500">{kpis.numClientesConDeuda || 0} cliente{(kpis.numClientesConDeuda || 0) !== 1 ? 's' : ''} con deuda · {kpis.numClientesConActividad || 0} con saldo o movimientos</span>
-                <div className="flex flex-wrap gap-3">
-                  <span className="text-xs font-bold text-amber-700">Notas: {fmtUsd(kpis.totalCargos || 0)}</span>
-                  <span className="text-xs font-bold text-emerald-700">Pagos: {fmtUsd(kpis.totalAbonos || 0)}</span>
-                  <span className="text-xs font-bold text-emerald-600">Cobrado: {fmtUsd(kpis.totalCobrado || 0)}</span>
-                  <span className="text-xs font-black text-red-600">Te deben: {fmtUsd(totalCxC)}</span>
-                </div>
+            {clientesFiltrados.length === 0 ? (
+              <p className="p-8 text-center text-sm text-slate-500">
+                {soloVencidos && !textoBusqueda ? 'Ningún cliente tiene notas vencidas.' : 'No hay clientes con deuda que coincidan con la búsqueda.'}
+              </p>
+            ) : <>
+              {/* Celular: tarjetas */}
+              <div className="grid gap-2 p-3 lg:hidden">
+                {clientesPaginados.map(cliente => {
+                  const abierto = clienteAbierto === cliente.id
+                  return <article key={cliente.id} className={`rounded-xl border ${abierto ? 'border-primary/40 bg-slate-50/60' : 'border-slate-100'}`}>
+                    <button type="button" aria-expanded={abierto} aria-label={`Ver detalle de ${cliente.nombre}`} onClick={() => alternarCliente(cliente.id)} className="flex w-full min-h-11 items-start justify-between gap-3 p-3 text-left">
+                      <span className="min-w-0">
+                        <span className="block break-words text-sm font-bold text-slate-800">{cliente.nombre}</span>
+                        <span className="block text-[10px] text-slate-400">{cliente.vendedor?.nombre || 'Sin vendedor'}{esContraEntrega(cliente) ? ' · Contra entrega' : ''}</span>
+                        <span className="mt-1.5 block"><EstadoCxcBadge diasRestantes={cliente.diasRestantes} /></span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <strong className="text-sm text-red-600">{fmtUsd(cliente.saldo_pendiente)}</strong>
+                        <ChevronDown size={14} className={`text-slate-400 transition-transform ${abierto ? 'rotate-180' : ''}`} />
+                      </span>
+                    </button>
+                    {abierto && <div className="border-t border-slate-100 p-3"><DetalleClienteCxc cliente={cliente} alertaPorNota={alertaPorNota} modoTodas={modoTodas} /></div>}
+                  </article>
+                })}
               </div>
+
+              {/* Escritorio: 4 columnas (Cliente · Vendedor · Debe · Estado) */}
+              <div className="hidden overflow-x-auto lg:block">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-[10px] text-slate-400 uppercase bg-slate-50 border-b border-slate-100">
+                      <th className="px-4 py-2.5 text-left font-semibold">Cliente</th>
+                      <th className="px-3 py-2.5 text-left font-semibold">Vendedor</th>
+                      <th className="px-3 py-2.5 text-right font-semibold">Debe</th>
+                      <th className="px-3 py-2.5 text-center font-semibold">Estado</th>
+                      <th className="w-8 px-2 py-2.5"><span className="sr-only">Detalle</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clientesPaginados.map(c => {
+                      const abierto = clienteAbierto === c.id
+                      return <Fragment key={c.id}>
+                        <tr onClick={() => alternarCliente(c.id)} className={`cursor-pointer border-b border-slate-50 transition-colors ${abierto ? 'bg-slate-50' : 'hover:bg-slate-50/60'}`}>
+                          <td className="px-4 py-3">
+                            {/* Sin onClick propio: el clic (o Enter) sube a la fila, que abre el detalle */}
+                            <button type="button" aria-expanded={abierto} aria-label={`Ver detalle de ${c.nombre}`} className="text-left">
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold leading-tight text-slate-800">{c.nombre}</span>
+                                {esContraEntrega(c) && <span className="shrink-0 rounded border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[8px] font-black text-blue-800">Contra entrega</span>}
+                              </span>
+                              {c.rif_cedula && <span className="mt-0.5 block font-mono text-[10px] text-slate-400">{c.rif_cedula}</span>}
+                            </button>
+                          </td>
+                          <td className="px-3 py-3">
+                            {c.vendedor ? (
+                              <span className="flex items-center gap-1.5">
+                                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.vendedor.color || '#64748b' }} />
+                                <span className="font-medium text-slate-600">{c.vendedor.nombre}</span>
+                              </span>
+                            ) : <span className="text-slate-300">—</span>}
+                          </td>
+                          <td className="px-3 py-3 text-right"><span className="text-sm font-black text-red-600">{fmtUsd(c.saldo_pendiente)}</span></td>
+                          <td className="px-3 py-3 text-center"><EstadoCxcBadge diasRestantes={c.diasRestantes} /></td>
+                          <td className="px-2 py-3 text-center"><ChevronDown size={14} className={`inline text-slate-400 transition-transform ${abierto ? 'rotate-180' : ''}`} /></td>
+                        </tr>
+                        {abierto && <tr className="border-b border-slate-100 bg-slate-50/60"><td colSpan={5} className="px-4 py-3"><DetalleClienteCxc cliente={c} alertaPorNota={alertaPorNota} modoTodas={modoTodas} /></td></tr>}
+                      </Fragment>
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>}
+            <PaginacionReporte pagina={paginaClientes} totalItems={clientesFiltrados.length} porPagina={porPagina} onCambiar={setPaginaClientes} />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3">
+              <span className="text-[10px] text-slate-500">Toca un cliente para ver sus notas y pagos.</span>
+              <span className="text-xs font-black text-red-600">Te deben: {fmtUsd(totalCxC)}</span>
             </div>
           </section>
         </>
-      )}
-
-
-      {/* Actividad conciliada del período */}
-      {vistaCredito === 'movimientos' && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <DollarSign size={14} className="text-emerald-500" />
-              <h2 className="text-sm font-black text-slate-800">{modoTodas ? 'Movimientos de los últimos 30 días' : 'Movimientos de estas fechas'}</h2>
-              <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600">{movimientosFiltrados.length}</span>
-            </div>
-            <input type="search" aria-label="Buscar movimientos" placeholder="Buscar cliente, referencia o descripción…" value={busquedaMovimientos}
-              onChange={event => { setBusquedaMovimientos(event.target.value); setPaginaMovimientos(1) }}
-              className="min-h-10 w-full rounded-lg border border-slate-200 px-3 text-sm sm:max-w-sm" />
-          </div>
-          {movimientosFiltrados.length === 0 ? <p className="p-8 text-center text-sm text-slate-500">No hay movimientos para mostrar con este filtro.</p> : (
-            <>
-              <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full min-w-[850px] text-xs">
-                  <thead><tr className="border-b border-slate-100 bg-slate-50 text-[10px] uppercase text-slate-400">
-                    <th className="px-4 py-2.5 text-left font-semibold">Fecha</th><th className="px-3 py-2.5 text-left font-semibold">Cliente</th><th className="px-3 py-2.5 text-center font-semibold">Tipo</th><th className="px-3 py-2.5 text-center font-semibold">Método</th><th className="px-3 py-2.5 text-left font-semibold">Ref / Descripción</th><th className="px-3 py-2.5 text-center font-semibold">Despacho</th><th className="px-4 py-2.5 text-right font-semibold">Monto USD</th>
-                  </tr></thead>
-                  <tbody>{movimientosPaginados.map(movimiento => {
-                    const numDes = movimiento.despacho?.numero ? `DES-${String(movimiento.despacho.numero).padStart(5, '0')}` : (movimiento.despacho?.cotizacion?.numero ? `COT-${String(movimiento.despacho.cotizacion.numero).padStart(5, '0')}` : '—')
-                    return <tr key={movimiento.id} className="border-b border-slate-50 hover:bg-slate-50/50">
-                      <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">{new Date(movimiento.creado_en).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td className="px-3 py-2.5 font-bold text-slate-700">{movimiento.cliente?.nombre || 'Desconocido'}</td><td className={`px-3 py-2.5 text-center font-bold ${movimiento.tipo === 'cargo' ? 'text-amber-700' : 'text-emerald-700'}`}>{movimiento.tipo === 'cargo' ? 'Nota' : 'Pago'}</td><td className="px-3 py-2.5 text-center font-semibold text-slate-600">{movimiento.tipo === 'abono' ? formatMetodoPago(movimiento.forma_pago_abono || movimiento.metodo_pago) : (movimiento.metodo_pago === 'cod' ? 'Contra entrega' : 'Crédito')}</td><td className="max-w-xs truncate px-3 py-2.5 italic text-slate-500" title={movimiento.descripcion}>{movimiento.referencia ? `Ref: ${movimiento.referencia} · ` : ''}{movimiento.descripcion || 'Sin descripción'}</td><td className="px-3 py-2.5 text-center">{numDes}</td><td className={`px-4 py-2.5 text-right font-black ${movimiento.tipo === 'cargo' ? 'text-amber-700' : 'text-emerald-700'}`}>{movimiento.tipo === 'cargo' ? '+' : '−'}{fmtUsd(movimiento.monto_usd)}</td>
-                    </tr>
-                  })}</tbody>
-                </table>
-              </div>
-              <div className="grid gap-2 p-3 lg:hidden">{movimientosPaginados.map(movimiento => (
-                <article key={movimiento.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-800">{movimiento.cliente?.nombre || 'Desconocido'}</p><p className="text-[11px] text-slate-500">{new Date(movimiento.creado_en).toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })}</p></div><span className={`shrink-0 text-sm font-black ${movimiento.tipo === 'cargo' ? 'text-amber-700' : 'text-emerald-700'}`}>{movimiento.tipo === 'cargo' ? '+' : '−'}{fmtUsd(movimiento.monto_usd)}</span></div>
-                  <div className="mt-2 flex flex-wrap gap-1.5"><span className="rounded-full bg-white px-2 py-1 text-[10px] font-bold text-slate-600">{movimiento.tipo === 'cargo' ? 'Nota' : 'Pago'}</span><span className="rounded-full bg-white px-2 py-1 text-[10px] text-slate-600">{movimiento.tipo === 'abono' ? formatMetodoPago(movimiento.forma_pago_abono || movimiento.metodo_pago) : (movimiento.metodo_pago === 'cod' ? 'Contra entrega' : 'Crédito')}</span></div>
-                  {(movimiento.referencia || movimiento.descripcion) && <p className="mt-2 break-words text-xs text-slate-600">{movimiento.referencia ? `Ref: ${movimiento.referencia} · ` : ''}{movimiento.descripcion || 'Sin descripción'}</p>}
-                </article>
-              ))}</div>
-              <PaginacionReporte pagina={paginaMovimientos} totalItems={movimientosFiltrados.length} porPagina={porPagina} onCambiar={setPaginaMovimientos} />
-            </>
-          )}
-        </section>
-      )}
-
-      {vistaCredito === 'cxp' && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <Briefcase size={14} className="text-purple-500" />
-              <h2 className="text-sm font-black text-slate-800">Proveedores a los que les debemos</h2>
-              <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-purple-600">{proveedoresFiltrados.length} / {proveedoresConDeuda.length}</span>
-            </div>
-            <input type="search" aria-label="Buscar proveedores por nombre, RIF, correo o teléfono" placeholder="Buscar proveedor…" value={busquedaProveedores}
-              onChange={event => { setBusquedaProveedores(event.target.value); setPaginaProveedores(1) }}
-              className="min-h-10 w-full rounded-lg border border-slate-200 px-3 text-sm sm:max-w-sm" />
-          </div>
-          <div className="grid gap-2 p-3 lg:hidden">
-            {proveedoresFiltrados.length === 0 ? <p className="p-6 text-center text-sm text-slate-500">No hay proveedores con saldo para este filtro.</p> : proveedoresPaginados.map(proveedor => (
-              <article key={proveedor.id} className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 p-3">
-                <div className="min-w-0"><p className="break-words text-sm font-bold text-slate-800">{proveedor.nombre}</p><p className="text-[10px] text-slate-500">{proveedor.tipo_proveedor || 'Proveedor'}{proveedor.rif_cedula ? ` · ${proveedor.rif_cedula}` : ''}</p><p className="mt-1 break-all text-[10px] text-slate-500">{[proveedor.telefono, proveedor.email].filter(Boolean).join(' · ') || 'Sin contacto'}</p></div>
-                <strong className="shrink-0 text-sm text-purple-600">{fmtUsd(proveedor.saldo_pendiente)}</strong>
-              </article>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full min-w-[760px] text-xs">
-              <thead>
-                <tr className="text-[10px] text-slate-400 uppercase bg-slate-50 border-b border-slate-100">
-                  <th className="px-4 py-2.5 text-left font-semibold">Proveedor</th>
-                  <th className="px-3 py-2.5 text-left font-semibold">Tipo</th>
-                  <th className="px-3 py-2.5 text-left font-semibold">Contacto</th>
-                  <th className="px-3 py-2.5 text-left font-semibold">Ubicación</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Les debemos (USD)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {proveedoresFiltrados.length === 0 ? (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">No hay proveedores con saldo para este filtro.</td></tr>
-                ) : proveedoresPaginados.map((p, i) => {
-                  const saldo = Number(p.saldo_pendiente)
-                  return (
-                    <tr key={p.id} className={`border-b border-slate-50 hover:bg-slate-50/60 transition-colors ${i % 2 === 0 ? '' : 'bg-slate-50/20'}`}>
-                      {/* Proveedor */}
-                      <td className="px-4 py-3 font-bold text-slate-800">
-                        <p>{p.nombre}</p>
-                        {p.rif_cedula && <p className="text-[10px] text-slate-400 font-mono mt-0.5">{p.rif_cedula}</p>}
-                      </td>
-                      {/* Tipo */}
-                      <td className="px-3 py-3 capitalize text-slate-600 font-medium">
-                        {p.tipo_proveedor}
-                      </td>
-                      {/* Contacto */}
-                      <td className="px-3 py-3 text-slate-500">
-                        {p.telefono && <p>{p.telefono}</p>}
-                        {p.email && <p className="text-[10px]">{p.email}</p>}
-                      </td>
-                      {/* Ubicación */}
-                      <td className="px-3 py-3 text-slate-500">
-                        {p.ciudad ? `${p.ciudad}, ${p.estado}` : '—'}
-                      </td>
-                      {/* Saldo */}
-                      <td className="px-4 py-3 text-right">
-                        <span className="font-black text-purple-600 text-sm">
-                          {fmtUsd(saldo)}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-          <PaginacionReporte pagina={paginaProveedores} totalItems={proveedoresFiltrados.length} porPagina={porPagina} onCambiar={setPaginaProveedores} />
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3">
-            <span className="text-[10px] text-slate-500">{proveedoresConDeuda.length} proveedor{proveedoresConDeuda.length !== 1 ? 'es' : ''} con saldo pendiente</span>
-            <span className="text-xs font-black text-purple-600">Total por pagar: {fmtUsd(totalCxP)}</span>
-          </div>
-        </section>
-      )}
+      })()}
     </div>
   )
 }

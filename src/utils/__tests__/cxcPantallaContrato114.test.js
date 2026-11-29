@@ -105,7 +105,34 @@ describe('H3 · Fase 2 (activas)', () => {
   })
 })
 
-describe('H3 · reglas por fase (se activan al implementar cada fase)', () => {
-  it.todo('Fase 3 · P2/P4 · sin sub-pestañas Alertas ni Movimientos')
-  it.todo('Fase 3 · P9 · Proveedores no aparece en esta pestaña')
+describe('H3 · Fase 3 (activas)', () => {
+  it('P2 · solo dos vistas: Resumen y Clientes (sin Alertas ni Movimientos)', () => {
+    expect(tab).toContain("{ id: 'resumen', label: 'Resumen' }")
+    expect(tab).toContain("{ id: 'clientes', label: `Clientes (${clientesConDeuda.length})` }")
+    for (const vieja of ["id: 'alertas'", "id: 'movimientos'", "vistaCredito === 'alertas'", "vistaCredito === 'movimientos'"]) expect(tab).not.toContain(vieja)
+  })
+
+  it('P2 · la lista va por urgencia de fábrica y tiene el filtro "Solo vencidos"', () => {
+    expect(tab).toContain("useState('urgencia')")
+    expect(tab).toContain('ordenarPorUrgencia(clientesConDeuda)')
+    expect(tab).toContain('aria-pressed={soloVencidos}')
+    expect(tab).toContain("estadoCliente(cliente.diasRestantes) === 'vencido'")
+    expect(tab).toContain('onClick={verVencidos}') // la tarjeta Vencido abre la lista filtrada
+  })
+
+  it('P4 · 4 columnas y el detalle del cliente reemplaza a Movimientos', () => {
+    const encabezado = tab.slice(tab.indexOf('Escritorio: 4 columnas'), tab.indexOf('</thead>', tab.indexOf('Escritorio: 4 columnas')))
+    expect(encabezado.match(/<th className="[^"]*font-semibold">[^<]+<\/th>/g)?.map(th => th.replace(/<[^>]+>/g, ''))).toEqual(['Cliente', 'Vendedor', 'Debe', 'Estado'])
+    expect(vista).toContain('function DetalleClienteCxc(')
+    expect(tab.match(/<DetalleClienteCxc /g)?.length).toBe(2) // celular y escritorio
+    expect(tab.match(/aria-expanded=\{abierto\}/g)?.length).toBe(2)
+  })
+
+  it('P9 · Proveedores no aparece en esta pestaña y su total está en ProveedoresView', () => {
+    expect(textosVisibles).not.toMatch(/useProveedores|proveedores|'cxp'/i) // sin contar comentarios
+    expect(vista).not.toContain("from '../hooks/useProveedores'")
+    const proveedoresView = leer('src/views/ProveedoresView.jsx')
+    expect(proveedoresView).toContain("useProveedores('')")
+    expect(proveedoresView).toContain('Total por pagar: ${fmtUsd(totalPorPagar)}')
+  })
 })

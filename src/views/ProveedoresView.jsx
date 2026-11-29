@@ -613,6 +613,11 @@ export default function ProveedoresView() {
   const [movimientoEditando, setMovimientoEditando] = useState(null)
 
   const { data: proveedores = [], isLoading, isError, refetch } = useProveedores(busqueda)
+  // OP-2026-114 · Fase 3: el total por pagar vive aquí (antes estaba en Reportes → Por cobrar).
+  // Se calcula con la lista completa, sin la búsqueda, igual que lo hacía el reporte.
+  const { data: todosProveedores = [] } = useProveedores('')
+  const proveedoresConSaldo = todosProveedores.filter(p => p.activo && Number(p.saldo_pendiente || 0) > 0)
+  const totalPorPagar = proveedoresConSaldo.reduce((suma, p) => suma + Number(p.saldo_pendiente || 0), 0)
   const borrarProveedor = useBorrarProveedor()
 
   const proveedorFichaLive = useMemo(() => {
@@ -710,7 +715,7 @@ export default function ProveedoresView() {
       <PageHeader
         icon={Briefcase}
         title="Proveedores"
-        subtitle={isLoading ? 'Cargando...' : `${proveedoresFiltrados.length} proveedor${proveedoresFiltrados.length !== 1 ? 'es' : ''}`}
+        subtitle={isLoading ? 'Cargando...' : `${proveedoresFiltrados.length} proveedor${proveedoresFiltrados.length !== 1 ? 'es' : ''} · Total por pagar: ${fmtUsd(totalPorPagar)} (${proveedoresConSaldo.length} con saldo)`}
         action={
           <button onClick={abrirCrear} className="flex items-center gap-2 text-white font-bold text-sm px-4 py-2.5 rounded-xl transition-all shadow-lg active:scale-[0.98]"
             style={{ background: 'linear-gradient(135deg, #1B365D, #B8860B)' }}>
