@@ -33,6 +33,52 @@ function mensajeRifDuplicado(c) {
 }
 const esRifDuplicadoDeBase = (txt) => /23505|clientes_cuenta_rif_normalizado_uniq/.test(String(txt || ''));
 
+// ─── OP-2026-113 Fase 5: clientes parecidos (nombre, teléfono, documento) ───────
+// Interruptor CLIENTES_ANTIDUPLICADO_MODO: 'apagado' (por defecto) | 'avisar' | 'bloquear'.
+//   avisar   → la pantalla avisa en amarillo; si se guarda igual, el cliente queda marcado posible_duplicado_de.
+//   bloquear → además, un vendedor no puede crear un cliente con el MISMO teléfono o documento que otro;
+//              administración, jefe y desarrollador sí (quedan marcados). Parecido solo por nombre nunca bloquea.
+export function modoAntiduplicado(env) {
+  const m = String(env?.CLIENTES_ANTIDUPLICADO_MODO || '').trim().toLowerCase();
+  return m === 'avisar' || m === 'bloquear' ? m : 'apagado';
+}
+const MOTIVO_PARECIDO = { documento: 'mismo documento', telefono: 'mismo teléfono', nombre: 'mismo nombre' };
+const textoMotivos = (motivos = []) => motivos.map(m => MOTIVO_PARECIDO[m] || m).join(', ');
+
+/** Llama a buscar_clientes_parecidos. Si falla, devuelve [] (nunca impide guardar por un error del aviso). */
+async function buscarParecidos(env, headers, cuentaId, { nombre, telefono, rif, excluir = null }) {
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/buscar_clientes_parecidos`, {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_cuenta_id: cuentaId, p_nombre: nombre || null, p_telefono: telefono || null, p_rif: rif || null, p_excluir: excluir || null, p_limite: 5 }),
+    });
+    if (!res.ok) return [];
+    const filas = await res.json();
+    return Array.isArray(filas) ? filas : [];
+  } catch { return []; }
+}
+
+/** POST /api/clientes/parecidos — para el aviso amarillo del formulario (no guarda nada). */
+export async function handleBuscarParecidos(request, env) {
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, headers } = v;
+  let body;
+  try { body = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
+  const modo = modoAntiduplicado(env);
+  const { nombre, telefono, rif_cedula, exclude, tipo_cliente } = body || {};
+  if (exclude && !isValidUuid(exclude)) return jsonError('ID inválido', 400, request);
+  if (modo === 'apagado' || tipo_cliente === 'personal') return json({ modo, parecidos: [] }, 200, request);
+  const filas = await buscarParecidos(env, headers, user.id, { nombre, telefono, rif: rif_cedula, excluir: exclude });
+  return json({
+    modo,
+    parecidos: filas.map(p => ({
+      id: p.cliente_id, nombre: p.nombre, vendedor: p.vendedor_nombre || 'Sin vendedor',
+      activo: p.activo !== false, motivos: p.motivos || [], motivo_texto: textoMotivos(p.motivos),
+    })),
+  }, 200, request);
+}
+
 export async function handleCheckRif(request, env) {
   const user = await verifyAuth(request, env);
   if (!user?.id) return jsonError('No autenticado', 401, request);
@@ -474,6 +520,22 @@ export async function handleCrearCliente(request, env) {
     if (existente) return jsonError(mensajeRifDuplicado(existente), 409, request);
   }
 
+  // OP-2026-113 Fase 5: clientes parecidos (no bloquea en modo "avisar"; marca para revisión).
+  let posibleDuplicadoDe = null;
+  const modoDup = modoAntiduplicado(env);
+  if (modoDup !== 'apagado' && tipo_cliente !== 'personal') {
+    const parecidos = await buscarParecidos(env, headers, user.id, { nombre, telefono, rif: rif_cedula });
+    if (parecidos.length) {
+      const fuerte = parecidos.find(p => (p.motivos || []).some(m => m === 'documento' || m === 'telefono'));
+      if (modoDup === 'bloquear' && fuerte && !['administracion', 'jefe', 'desarrollador'].includes(operador.rol)) {
+        return jsonError(
+          `Se parece a "${fuerte.nombre}" — asignado a ${fuerte.vendedor_nombre || 'sin vendedor'} (${textoMotivos(fuerte.motivos)}). Pide a administración que lo revise.`,
+          409, request);
+      }
+      posibleDuplicadoDe = parecidos[0].cliente_id;
+    }
+  }
+
   // OP-2026-113 Fase 2: el cliente es de quien lo crea. Solo administración, jefe y
   // desarrollador pueden crearlo directamente a nombre de otro vendedor; para el resto,
   // el vendedor_id que venga en la petición se ignora.
@@ -511,6 +573,7 @@ export async function handleCrearCliente(request, env) {
     creado_por: operador.id || null,
     creado_por_nombre: operador.nombre || null,
   };
+  if (posibleDuplicadoDe) payload.posible_duplicado_de = posibleDuplicadoDe;
 
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/clientes`, {
     method: 'POST',
@@ -535,7 +598,7 @@ export async function handleCrearCliente(request, env) {
     categoria: 'CLIENTE', accion: 'CREAR_CLIENTE',
     descripcion: `Cliente "${payload.nombre}" registrado${finalVendedorId !== operador.id ? ' a nombre de otro vendedor' : ''}`,
     entidadTipo: 'cliente', entidadId: data?.id || null,
-    meta: { vendedor_id: finalVendedorId, creado_por: operador.id || null, tipo_cliente: payload.tipo_cliente },
+    meta: { vendedor_id: finalVendedorId, creado_por: operador.id || null, tipo_cliente: payload.tipo_cliente, posible_duplicado_de: posibleDuplicadoDe },
     ip: v.ip,
   });
 

@@ -1,6 +1,6 @@
-# OP-2026-113 — Propiedad del cliente: ejecución en staging (Fases 0 a 4)
+# OP-2026-113 — Propiedad del cliente: ejecución en staging (Fases 0 a 5)
 
-**Fecha:** 2026-11-28 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Estado:** ✅ Fases 0–4 aplicadas y probadas en **staging**, con pruebas en vivo por el servidor (Fases 1–2: `6/6`; Fase 3: `9/9`; Fase 4: `7/7`). **Producción: sin tocar** (solo lecturas).
+**Fecha:** 2026-11-28 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Estado:** ✅ Fases 0–5 aplicadas y probadas en **staging**, con pruebas en vivo por el servidor (Fases 1–2: `6/6`; Fase 3: `9/9`; Fase 4: `7/7`; Fase 5: `8/8`). **Producción: sin tocar** (solo lecturas).
 
 ## En resumen
 
@@ -11,6 +11,7 @@
   4. Cada alta de cliente deja una anotación "Registró un nuevo cliente" en la bitácora de Auditoría.
   5. **Fase 3 — Reasignar ahora lleva las comisiones correctas, en una sola operación.** Al pasar un cliente a otro vendedor, la ventana pide un **motivo obligatorio** y, si hay comisiones sin pagar del vendedor anterior, pregunta: *"Este cliente tiene N comisiones sin pagar ($X). ¿Pasarlas al nuevo dueño?"* con **Sí / No**. Nunca se mueven las comisiones con pago registrado ni la del vendedor de guardia de los sábados. Si algo falla a mitad, no cambia nada (antes podía quedar el cliente movido y las comisiones no). Esto arregla el caso Suplaca (N45) y el riesgo de quedar a medias (N46).
   6. **Fase 4 — Ya no se puede crear el mismo cliente dos veces escribiendo el RIF distinto.** `J-12345678-9`, `j123456789` y `J.12345678.9` cuentan como el mismo RIF. El aviso dice *"Ya existe un cliente con ese RIF/cédula: \"Nombre\" — asignado a Vendedor"*. Si el cliente que ya existe está inactivo, pide reactivarlo en lugar de crear otro. La propia base de datos lo impide, aunque alguien se salte la pantalla.
+  7. **Fase 5 — Aviso amarillo de "cliente parecido".** Al guardar un cliente, si se parece a otro por **nombre** (sin tildes, mayúsculas, "C.A." ni orden de palabras), **teléfono** (`0414…` = `+58 414…`) o **documento** (la cédula `V-12345678` y el RIF `V-12345678-9` de la misma persona), la ventana avisa *"Este cliente se parece a: X — de (vendedor) (mismo teléfono)"* con dos botones: **Revisar** o **Crear de todos modos**. Si se crea igual, queda marcado como "posible duplicado" para que administración lo revise. Los teléfonos y documentos de relleno no avisan.
 - **Qué NO cambió:** ningún dato real de staging (comisiones, saldos, dueños). Las pruebas armaron sus propios datos y los borraron; el cuadre de antes y después dio idéntico.
 - **La prueba en vivo encontró y se corrigió un fallo** que impedía crear clientes en staging (ver "Fallo hallado en la prueba en vivo"). Duró unos 30 minutos y solo afectó a las propias pruebas.
 - **Nueva "llave de entrada" de Claude a staging:** las pruebas en vivo ya corren solas, sin pedirte que inicies sesión (ver la sección de ese nombre).
@@ -161,6 +162,43 @@ Los 2 clientes de prueba se borraron al final (0 restantes).
 ### Lo que la Fase 4 todavía no cubre (va en la Fase 5)
 - Una **cédula** (`V-12345678`) y un **RIF de persona** (`V-12345678-9`) de la misma persona siguen siendo textos distintos. Tampoco se compara por nombre o teléfono. La Fase 5 agrega esos avisos (amarillos, que no bloquean).
 
+## Fase 5 — Avisos de cliente parecido por nombre, teléfono y documento (2026-11-29)
+
+### Medición previa en producción (solo lectura)
+Con estas reglas, hoy habría **91 parejas** de clientes parecidos entre 1.325: 33 por nombre, 64 por teléfono y 7 por documento. **35 parejas tienen dos dueños distintos.** Los teléfonos de relleno de la lista cubren los casos grandes (15, 11 y 6 clientes con el mismo número). El aviso solo aparece cuando alguien crea o edita un cliente parecido, así que el volumen diario es bajo.
+
+### Qué se construyó
+- **Migración `336_staging_clientes_parecidos.sql`** (+ vuelta atrás), sin instalar extensiones nuevas en la base:
+  - Claves de comparación:
+    - nombre: sin tildes ni mayúsculas, sin "C.A.", "S.A.", "de", "la"…, palabras en orden;
+    - teléfono: últimos 10 dígitos;
+    - documento: letra + número, y relación cédula ↔ RIF con dígito final.
+  - **Lista editable de valores de relleno** (`clientes_valores_relleno`, con cámara de auditoría): 4 teléfonos y 5 documentos del plan. Además se ignoran solos los teléfonos de un solo dígito repetido o que terminan en 0000000.
+  - Columna `clientes.posible_duplicado_de`: si el cliente marcado se borra, la marca se vacía sola.
+  - Función `buscar_clientes_parecidos` (solo el servidor): hasta 5 parecidos, primero por documento, luego teléfono, luego nombre.
+- **Velocidad:** la primera versión tardaba **264 ms** por búsqueda porque la base repetía una parte del cálculo por cada cliente. Se corrigió y quedó en **31 ms**.
+- **Servidor:**
+  - Ruta `POST /api/clientes/parecidos` para el aviso del formulario.
+  - Al crear, si hay parecidos, marca `posible_duplicado_de` y lo anota en la bitácora.
+  - Interruptor `CLIENTES_ANTIDUPLICADO_MODO` (`apagado` por defecto, `avisar` en staging, `bloquear` para después). En `bloquear`, un vendedor no puede crear un cliente con el **mismo teléfono o documento** que otro; administración, jefe y desarrollador sí (queda marcado). El parecido solo por nombre nunca bloquea.
+  - Si la búsqueda falla, el cliente se guarda igual: el aviso nunca impide trabajar.
+- **Pantalla:** aviso amarillo en el formulario de cliente (crear y editar) con la lista de parecidos, el dueño y el motivo, y los botones **Revisar** / **Crear (Guardar) de todos modos**. Se quita solo al cambiar cualquier campo.
+
+### Pruebas
+| Prueba | Resultado |
+|---|---|
+| Contratos contra la base (`verify-op113-fase5-staging.mjs`, se deshacen solos) | ✅ **10/10** |
+| Pruebas del servidor (`clientesPropiedadOp113.test.js`) | ✅ **38/38** en el archivo |
+| Batería completa de staging | ✅ **421/421** |
+| Servidor y página de staging publicados | ✅ versión `a2fad757-8ee6-4d1e-ac29-c373115c6d13` |
+| Prueba en vivo (`vivo-op113-fase5-staging.mjs`) | ✅ **8/8** |
+| Repetición de las pruebas en vivo de las Fases 1–4 | ✅ |
+| Ensayo de vuelta atrás de la 336 | ✅ (se aplicó, deshizo y reaplicó 3 veces durante la optimización) |
+
+**Los 10 escenarios contra la base:** nombre con tildes, "C.A." y otro orden · teléfono `0414…` frente a `+58 414-…` · cédula frente a RIF (en ambos sentidos) · los valores de relleno no avisan · editar el propio cliente no avisa contra sí mismo · otra empresa y "personal" no avisan · orden de los avisos · la marca se vacía si se borra el original · permisos reales (el navegador no puede buscar ni ver la lista de relleno) · cámara de auditoría en la lista de relleno.
+
+**Las comprobaciones en vivo:** el vendedor crea "OP113 Vivo Ferretería …, C.A." · el aviso lo encuentra escrito en mayúsculas, sin tilde ni "C.A." y en otro orden · también por teléfono escrito `+58 414-…` · también por el RIF de la misma persona · teléfono y documento de relleno no avisan · editar el propio cliente no se avisa a sí mismo · el jefe crea igual otro con el mismo teléfono y queda marcado como posible duplicado · la bitácora lo registra. Limpieza: 0 restos.
+
 ## Archivos del cambio
 
 - `construacero-staging/supabase/migrations/333_staging_clientes_creado_por.sql` + `_rollback.sql`
@@ -168,6 +206,8 @@ Los 2 clientes de prueba se borraron al final (0 restantes).
 - `construacero-staging/api/handlers/__tests__/clientesPropiedadOp113.test.js`
 - `construacero-staging/supabase/migrations/334_staging_reasignar_cliente_atomico.sql` + `_rollback.sql`
 - `construacero-staging/supabase/migrations/335_staging_clientes_rif_normalizado.sql` + `_rollback.sql`
+- `construacero-staging/supabase/migrations/336_staging_clientes_parecidos.sql` + `_rollback.sql`
+- `construacero-staging/scripts/verify-op113-fase5-staging.mjs`, `vivo-op113-fase5-staging.mjs`
 - `construacero-staging/src/components/clientes/ClienteForm.jsx` (aviso de cliente inactivo)
 - `construacero-staging/scripts/verify-op113-fase4-staging.mjs`, `vivo-op113-fase4-staging.mjs`
 - `construacero-staging/worker.js` (ruta de vista previa), `construacero-staging/wrangler.toml` (interruptor)
@@ -189,6 +229,7 @@ Los 2 clientes de prueba se borraron al final (0 restantes).
 
 - La migración de producción será `323_clientes_creado_por.sql` (misma lógica; se revisará que existan los disparadores `trg_clientes_updated` y la cámara con los mismos nombres).
 - El cambio de `handleCrearCliente` se copia a `api/handlers/clientes.js` **en el mismo paso** que la migración 323.
+- Fase 5: migración `326_clientes_parecidos.sql` (usa `UNIQUE NULLS NOT DISTINCT`: requiere PostgreSQL 15+; staging y producción son 17.6: compatible). Interruptor `CLIENTES_ANTIDUPLICADO_MODO`: día 1 en `avisar`; tras 3–5 días sin quejas, `bloquear`. **Confirmar con el dueño** si el teléfono `+584125331209` (6 clientes en producción) es de relleno; hoy está en la lista como "por confirmar".
 - Fase 4: migración `325_clientes_rif_normalizado.sql`. Su comprobación previa se detendrá si producción tiene RIF repetidos tras normalizar (hoy: 0, incluidos inactivos).
 - Fase 3: migración `324_reasignar_cliente_atomico.sql`; copiar handlers, ruta de vista previa y pantallas; agregar `REASIGNAR_MUEVE_COMISIONES` al `wrangler.toml` de producción **apagado** y encenderlo el día 1 del encendido por etapas. Producción ya tiene `isSameOriginRequest` en la reasignación: mantenerlo.
 - La prueba de cobertura `auditoriaCoberturaOp110.test.js` solo lee la migración 321: al pasar `CREAR_CLIENTE` a producción habrá que hacer que lea también la 323.
@@ -196,7 +237,8 @@ Los 2 clientes de prueba se borraron al final (0 restantes).
 
 ## Pendiente
 
-1. Fases 5 a 9 del plan.
+1. Fases 6 a 9 del plan.
+5. Confirmar si el teléfono `+584125331209` es de relleno (está en la lista como "por confirmar"; se quita en un minuto si no lo es).
 2. La contraseña de `construacero-staging/.env.e2e.local` está vencida (no afecta al probador nocturno, que usa la guardada en GitHub; ya no hace falta para las pruebas de Claude).
 3. Revisión visual en el navegador de las ventanas de reasignar (Fase 3).
 4. Fallas del programa anotadas en el registro de fallas: N45 a N50 ([REGISTRO-FALLAS-CODIGO.md](REGISTRO-FALLAS-CODIGO.md)).

@@ -15,7 +15,7 @@ import { groqFetch, groqCounters } from './api/lib/groq.js'
 import { logToSystem, registrarAuditoria } from './api/lib/audit.js'
 import { registrarPeticionPortero } from './api/lib/portero.js'
 import { sendWebPush } from './api/lib/webpush.js'
-import { handleListarClientes, handleCheckRif, handleClientesLookup, handleReasignarCliente, handleReasignarClientesBulk, handlePreviewReasignacion, handleCrearCliente, handleActualizarCliente, handleBorrarCliente, handleActivarCliente, handleGetPrestamosCliente, handleDevolverPrestamo, handleFacturarPrestamo } from './api/handlers/clientes.js'
+import { handleListarClientes, handleCheckRif, handleClientesLookup, handleReasignarCliente, handleReasignarClientesBulk, handlePreviewReasignacion, handleBuscarParecidos, handleCrearCliente, handleActualizarCliente, handleBorrarCliente, handleActivarCliente, handleGetPrestamosCliente, handleDevolverPrestamo, handleFacturarPrestamo } from './api/handlers/clientes.js'
 import { handlePush } from './api/handlers/push.js'
 import { handleLogFromClient, handleGetLogs, handleGetLogStats, handleDownloadLogs, handleAnalyzeLogs, handlePurgeLogs } from './api/handlers/logs.js'
 import { handleGetAudit, handleGetAuditStats, handleGetAuditCambios, handleGetAuditHistoria, handleGetAuditPeticiones, handleVerificarCadenaAuditoria, handleAnalyzeAudit } from './api/handlers/audit.js'
@@ -285,6 +285,11 @@ const worker = {
     // ── API: obtener descuentos de un despacho ────────────────────────────
     if (url.pathname.startsWith('/api/despachos/') && url.pathname.endsWith('/descuentos') && request.method === 'GET') {
       return handleObtenerDescuentos(request, env, url);
+    }
+
+    // ── API: clientes parecidos para el aviso amarillo del formulario (OP-2026-113 Fase 5) ──
+    if (url.pathname === '/api/clientes/parecidos' && request.method === 'POST') {
+      return handleBuscarParecidos(request, env);
     }
 
     // ── API: vista previa de comisiones que pasarían al reasignar (OP-2026-113) ──

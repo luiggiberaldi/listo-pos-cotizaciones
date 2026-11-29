@@ -1,7 +1,7 @@
 # OP-2026-113 — Plan: propiedad del cliente, anti-duplicados y comisiones al reasignar (empieza en staging)
 
 - **Fecha del plan:** 2026-11-28 (ajustado el mismo día)
-- **Estado:** 🔧 **En ejecución en staging (Fases 0–4 listas).** Producción sin tocar (solo lecturas). Ver la tabla de la sección 8.
+- **Estado:** 🔧 **En ejecución en staging (Fases 0–5 listas).** Producción sin tocar (solo lecturas). Ver la tabla de la sección 8.
 - **Origen:** borrador escrito en otra sesión con el número "OP-2026-102". Ese número ya pertenecía al caso del PDF de clientes, así que se renumeró como **OP-2026-113**.
 - **Regla de negocio que implementa:** "el cliente es de quien lo crea primero" (llamada *ADR-005* en el borrador).
 - **Antecedentes:** caso Suplaca (comisión del despacho DES-04956 que se quedó con Edgar tras pasar el cliente a Wendy Lozano TP).
@@ -101,11 +101,11 @@
 ### Fase 6 — Selector Empresa / Persona estricto
 - Empresa: J, G, C. Persona: V, E, P. Clientes antiguos cruzados se corrigen al editarlos.
 
-### Fase 7 — Informes (migración staging `336` / producción `326`)
+### Fase 7 — Informes (migración staging `337` / producción `327`; la 336/326 la usó la Fase 5)
 - Vistas `v_comisiones_distintas_dueno` (sin el reparto de sábado) y `v_clientes_posibles_duplicados`; pantalla para administración y jefe.
 
 ### Fase 8 — Ensayo general en staging
-- Suite completa, vuelta atrás 336 → 333 y reaplicación, navegador por rol, informe con cifras reales. **Puerta de salida: tu revisión.**
+- Suite completa, vuelta atrás 337 → 333 y reaplicación, navegador por rol, informe con cifras reales. **Puerta de salida: tu revisión.**
 
 ### Fase 9 — Producción (con tu aprobación expresa)
 - Auditoría previa, respaldo de 26 tablas, migraciones 323–326, servidor y web, encendido por etapas, comprobación en vivo y cuadre.
@@ -136,4 +136,5 @@ Si quieres cambiar alguna, dilo antes de la fase correspondiente (D1 → fase 3;
 | 1–2 | ✅ Staging (en vivo 6/6) | Informe: [OP-2026-113 ejecución](../operaciones/OP-2026-113_propiedad-clientes-ejecucion.md) |
 | 3 | ✅ Staging (base 13/13, en vivo 9/9) | Mismo informe. Falta revisión visual de las ventanas |
 | 4 | ✅ Staging (base 9/9, en vivo 7/7) | Mismo informe |
-| 5–9 | ⏳ Pendiente | — |
+| 5 | ✅ Staging (base 10/10, en vivo 8/8) | Mismo informe. Migración 336 (no 337) |
+| 6–9 | ⏳ Pendiente | — |

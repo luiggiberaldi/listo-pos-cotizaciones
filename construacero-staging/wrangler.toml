@@ -19,6 +19,8 @@ remote = true
 SUPABASE_URL = "https://spupqgkdsgohxxfoxydl.supabase.co"
 # OP-2026-113 Fase 3: "true" = reasignación atómica que pasa comisiones sin pagar; otro valor = comportamiento anterior.
 REASIGNAR_MUEVE_COMISIONES = "true"
+# OP-2026-113 Fase 5: "apagado" | "avisar" | "bloquear" (avisos de cliente parecido por nombre, teléfono y documento).
+CLIENTES_ANTIDUPLICADO_MODO = "avisar"
 # Configure SUPABASE_ANON_KEY and SUPABASE_SERVICE_KEY as deployment secrets.
 SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwdXBxZ2tkc2dvaHh4Zm94eWRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY0OTY1MjMsImV4cCI6MjEwMjA3MjUyM30.v0nJ4TjN2CJGhrDJ5TJM1ZABblLQTyvP7P_ksVO6UIo"
 # Staging only: todos los operadores pueden probar con ceros.

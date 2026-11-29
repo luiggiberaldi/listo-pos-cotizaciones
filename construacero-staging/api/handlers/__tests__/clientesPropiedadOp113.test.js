@@ -292,3 +292,101 @@ describe('OP-2026-113 Fase 4 — RIF/cédula normalizado', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+// ─── Fase 5 — clientes parecidos ──────────────────────────────────────────────
+import { modoAntiduplicado, handleBuscarParecidos } from '../clientes.js'
+
+const parecido = (motivos, extra = {}) => ({ cliente_id: 'p1', nombre: 'Suplaca', vendedor_nombre: 'Wendy', activo: true, motivos, ...extra })
+const reqParecidos = (body) => new Request('https://w.test/api/clientes/parecidos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const ENV_AVISAR = { ...ENV, CLIENTES_ANTIDUPLICADO_MODO: 'avisar' }
+const ENV_BLOQUEAR = { ...ENV, CLIENTES_ANTIDUPLICADO_MODO: 'bloquear' }
+/** Alta con: respuesta de parecidos y luego el insert feliz. */
+function mockAltaConParecidos(filas) {
+  fetchMock.mockResolvedValueOnce(jsonResponse(filas))
+  fetchMock.mockImplementationOnce(async (_url, init) => jsonResponse([{ id: 'nuevo-id', ...JSON.parse(init.body) }], 201))
+}
+
+describe('OP-2026-113 Fase 5 — clientes parecidos', () => {
+  it('modoAntiduplicado: solo "avisar" y "bloquear"; cualquier otra cosa = apagado', () => {
+    expect(modoAntiduplicado({ CLIENTES_ANTIDUPLICADO_MODO: 'AVISAR ' })).toBe('avisar')
+    expect(modoAntiduplicado({ CLIENTES_ANTIDUPLICADO_MODO: 'bloquear' })).toBe('bloquear')
+    expect(modoAntiduplicado({})).toBe('apagado')
+    expect(modoAntiduplicado({ CLIENTES_ANTIDUPLICADO_MODO: 'si' })).toBe('apagado')
+  })
+
+  it('ruta de parecidos con el interruptor apagado: lista vacía sin consultar la base', async () => {
+    setAuth(op('vendedor'))
+    const res = await handleBuscarParecidos(reqParecidos({ nombre: 'X' }), ENV)
+    expect(await res.json()).toEqual({ modo: 'apagado', parecidos: [] })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('ruta de parecidos: manda empresa, nombre, teléfono, RIF y exclusión; traduce los motivos', async () => {
+    setAuth(op('vendedor'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([parecido(['telefono', 'nombre'])]))
+    const res = await handleBuscarParecidos(reqParecidos({ nombre: 'Suplaca CA', telefono: '+584141234567', rif_cedula: 'J-1', exclude: CLI }), ENV_AVISAR)
+    expect(await res.json()).toEqual({ modo: 'avisar', parecidos: [{ id: 'p1', nombre: 'Suplaca', vendedor: 'Wendy', activo: true, motivos: ['telefono', 'nombre'], motivo_texto: 'mismo teléfono, mismo nombre' }] })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ p_cuenta_id: ACCOUNT, p_nombre: 'Suplaca CA', p_telefono: '+584141234567', p_rif: 'J-1', p_excluir: CLI, p_limite: 5 })
+  })
+
+  it('ruta de parecidos: "personal de la empresa" no se compara', async () => {
+    setAuth(op('administracion'))
+    const res = await handleBuscarParecidos(reqParecidos({ nombre: 'Empleado', tipo_cliente: 'personal' }), ENV_AVISAR)
+    expect((await res.json()).parecidos).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('crear en modo "avisar" con un parecido: se crea igual y queda marcado posible_duplicado_de', async () => {
+    setAuth(op('vendedor'))
+    mockAltaConParecidos([parecido(['telefono'])])
+    const res = await handleCrearCliente(request({ nombre: 'Suplaca 2', telefono: '+584141234567' }), ENV_AVISAR)
+    expect(res.status).toBe(201)
+    expect(cuerpoInsert().posible_duplicado_de).toBe('p1')
+    expect(registrarAuditoria.mock.calls[0][2].meta.posible_duplicado_de).toBe('p1')
+  })
+
+  it('crear sin parecidos: no manda la marca', async () => {
+    setAuth(op('vendedor'))
+    mockAltaConParecidos([])
+    await handleCrearCliente(request({ nombre: 'Único' }), ENV_AVISAR)
+    expect(cuerpoInsert()).not.toHaveProperty('posible_duplicado_de')
+  })
+
+  it('crear con el interruptor apagado: no busca parecidos', async () => {
+    setAuth(op('vendedor'))
+    mockAltaFeliz()
+    await handleCrearCliente(request({ nombre: 'Algo', telefono: '+584141234567' }), ENV)
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('buscar_clientes_parecidos'))).toBe(false)
+  })
+
+  it('si la búsqueda de parecidos falla, el cliente se crea igual (el aviso nunca impide guardar)', async () => {
+    setAuth(op('vendedor'))
+    fetchMock.mockResolvedValueOnce(new Response('error', { status: 500 }))
+    fetchMock.mockImplementationOnce(async (_url, init) => jsonResponse([{ id: 'nuevo-id', ...JSON.parse(init.body) }], 201))
+    const res = await handleCrearCliente(request({ nombre: 'Algo' }), ENV_AVISAR)
+    expect(res.status).toBe(201)
+  })
+
+  it('modo "bloquear": un vendedor NO puede crear con el mismo teléfono o documento que otro cliente', async () => {
+    setAuth(op('vendedor'))
+    for (const motivo of ['telefono', 'documento']) {
+      fetchMock.mockResolvedValueOnce(jsonResponse([parecido([motivo])]))
+      const res = await handleCrearCliente(request({ nombre: 'Copia' }), ENV_BLOQUEAR)
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toMatch(/Se parece a "Suplaca" — asignado a Wendy .*Pide a administración/)
+    }
+    expect(cuerpoInsert()).toBeNull()
+  })
+
+  it('modo "bloquear": parecido solo por nombre no bloquea; administración sí puede crear (queda marcado)', async () => {
+    setAuth(op('vendedor'))
+    mockAltaConParecidos([parecido(['nombre'])])
+    expect((await handleCrearCliente(request({ nombre: 'Suplaca' }), ENV_BLOQUEAR)).status).toBe(201)
+    vi.clearAllMocks()
+    setAuth(op('administracion'))
+    mockAltaConParecidos([parecido(['telefono'])])
+    const res = await handleCrearCliente(request({ nombre: 'Suplaca' }), ENV_BLOQUEAR)
+    expect(res.status).toBe(201)
+    expect(cuerpoInsert().posible_duplicado_de).toBe('p1')
+  })
+})

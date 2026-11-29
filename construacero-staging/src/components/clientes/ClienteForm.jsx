@@ -107,6 +107,8 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
   const [rifPrefijo, setRifPrefijo] = useState('V')
   const [errores, setErrores] = useState({})
   const [errorGeneral, setErrorGeneral] = useState('')
+  // OP-2026-113 Fase 5: clientes parecidos (aviso amarillo, no bloquea)
+  const [parecidos, setParecidos] = useState(null)
 
   const crearCliente    = useCrearCliente()
   const actualizarCliente = useActualizarCliente()
@@ -145,6 +147,7 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
     // Limpiar error del campo al escribir
     if (errores[name]) setErrores(prev => ({ ...prev, [name]: '' }))
     if (errorGeneral) setErrorGeneral('')
+    if (parecidos) setParecidos(null)
   }
 
   function validar() {
@@ -196,8 +199,8 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
     return errs
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault()
+  async function handleSubmit(e, { saltarParecidos = false } = {}) {
+    e?.preventDefault?.()
     const errs = validar()
     if (Object.keys(errs).length) { setErrores(errs); return }
 
@@ -245,6 +248,25 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
           }
         }
       }
+
+      // OP-2026-113 Fase 5: ¿se parece a otro cliente (nombre, teléfono o documento)? Solo avisa.
+      if (!saltarParecidos && camposFinales.tipo_cliente !== 'personal') {
+        try {
+          const resP = await authFetch('/api/clientes/parecidos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nombre: camposFinales.nombre, telefono: camposFinales.telefono, rif_cedula: camposFinales.rif_cedula,
+              tipo_cliente: camposFinales.tipo_cliente, exclude: esEdicion ? cliente.id : undefined,
+            }),
+          })
+          if (resP.ok) {
+            const dataP = await resP.json()
+            if (dataP.parecidos?.length) { setParecidos(dataP.parecidos); return }
+          }
+        } catch { /* el aviso nunca impide guardar */ }
+      }
+      setParecidos(null)
 
       let resultado
       if (esEdicion) {
@@ -479,6 +501,32 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
           disabled={cargando}
         />
       </Campo>
+
+      {/* OP-2026-113 Fase 5: aviso amarillo de cliente parecido */}
+      {parecidos?.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-sm text-amber-900 space-y-2" role="alert">
+          <p className="font-semibold">Este cliente se parece a {parecidos.length === 1 ? 'otro ya registrado' : `${parecidos.length} ya registrados`}:</p>
+          <ul className="space-y-1">
+            {parecidos.map(p => (
+              <li key={p.id}>
+                <span className="font-semibold">{p.nombre}</span> — de {p.vendedor}
+                <span className="text-amber-700"> ({p.motivo_texto}{p.activo ? '' : ', inactivo'})</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-amber-700">Revisa que no sea el mismo cliente. Si lo es, pide a administración que te lo asigne en lugar de crear otro.</p>
+          <div className="flex gap-2 pt-1">
+            <button type="button" onClick={() => setParecidos(null)} disabled={cargando}
+              className="flex-1 py-2 rounded-lg border border-amber-300 bg-white text-amber-800 font-semibold hover:bg-amber-100">
+              Revisar
+            </button>
+            <button type="button" onClick={() => handleSubmit(null, { saltarParecidos: true })} disabled={cargando}
+              className="flex-1 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold">
+              {esEdicion ? 'Guardar de todos modos' : 'Crear de todos modos'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Error general — abajo cerca del botón de acción para mejor visibilidad */}
       {errorGeneral && (
