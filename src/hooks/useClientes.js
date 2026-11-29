@@ -210,19 +210,53 @@ export function useReasignarCliente() {
   const qc = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ clienteId, nuevoVendedorId, motivo }) => {
+    // OP-2026-113: motivo obligatorio y elección explícita de pasar (o no) las comisiones sin pagar.
+    mutationFn: async ({ clienteId, nuevoVendedorId, motivo, moverComisiones }) => {
       const res = await authFetch('/api/clientes/reasignar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clienteId, nuevoVendedorId, motivo }),
+        body: JSON.stringify({ clienteId, nuevoVendedorId, motivo, moverComisiones }),
       })
       const result = await res.json()
       if (!res.ok) throw new Error(result.error || 'Error al reasignar cliente')
+      return result
     },
     onSuccess: async () => {
       await qc.cancelQueries({ queryKey: CLIENTES_KEY })
       qc.invalidateQueries({ queryKey: CLIENTES_KEY, exact: false })
       broadcastEntidad('clientes')
+    },
+  })
+}
+
+// ─── Query: vista previa de comisiones que pasarían al reasignar (OP-2026-113) ──
+export function usePreviewReasignacion(clienteId, nuevoVendedorId) {
+  return useQuery({
+    queryKey: ['reasignacion-preview', clienteId, nuevoVendedorId || null],
+    enabled: !!clienteId,
+    staleTime: 0,
+    queryFn: async () => {
+      const qs = new URLSearchParams({ clienteId })
+      if (nuevoVendedorId) qs.set('nuevoVendedorId', nuevoVendedorId)
+      const res = await authFetch(`/api/clientes/reasignar/preview?${qs}`)
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error || 'No se pudo revisar las comisiones del cliente')
+      return result
+    },
+  })
+}
+
+// ─── Query: listados de revisión (OP-2026-113 Fase 7; administración, jefe, desarrollador) ──
+export function useRevisionClientes(activo) {
+  return useQuery({
+    queryKey: ['clientes-revision'],
+    enabled: !!activo,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await authFetch('/api/clientes/revision')
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error || 'No se pudieron cargar los listados de revisión')
+      return result
     },
   })
 }

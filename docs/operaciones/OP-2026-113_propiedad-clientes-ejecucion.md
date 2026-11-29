@@ -320,6 +320,30 @@ En staging hay **4 comisiones anotadas en una empresa distinta a la de su despac
 | Probadores — Fase 7 | No | Solo agrega lecturas; ningún probador usa la ruta nueva. |
 | Avisos programados del servidor | No | — |
 
+## Fase 9 — Preparación del paso a producción (2026-11-29, NO ejecutada)
+
+**En resumen:** todo quedó listo para el día de producción, pero **no se tocó producción** (solo lecturas). Falta tu "sí" escrito. Guion completo: [Fase 9: guion del día de producción](OP-2026-113_fase9-runbook-produccion.md). Solicitud de cambio en borrador: PR_PENDIENTE.
+
+| Qué | Resultado |
+|---|---|
+| Números de migración | 323–327 libres en `main` y en todas las ramas (producción no lleva lista interna de migraciones; se aplican a mano) |
+| Comprobación en producción (solo lectura) | Existen todas las tablas, columnas, disparadores y funciones que usan las migraciones; ningún nombre nuevo ocupado; 0 RIF repetidos tras normalizar; 130 tipos cruzados; PostgreSQL 17.6 |
+| Migraciones de producción | `323_clientes_creado_por`, `324_reasignar_cliente_atomico`, `325_clientes_rif_normalizado`, `326_clientes_parecidos`, `327_clientes_informes_revision` + sus `_rollback`. Misma lógica que las 333–337 de staging (solo cambian encabezados) |
+| Código copiado a producción | `api/handlers/clientes.js`, `worker.js`, `ClienteForm.jsx`, `ReasignacionModal.jsx`, `PromocionPersonalModal.jsx`, `RevisionClientesModal.jsx` (nuevo), `ClientesView.jsx`, `UsuariosView.jsx`, `useClientes.js`, `vitest.config.js`, pruebas `clientesPropiedadOp113.test.js` y `revisionClientesModal.test.jsx`. Fusión de tres vías: se conservó lo más nuevo de producción |
+| Diferencias de producción que se respetaron | `isSameOriginRequest` en reasignar; **producción ya no deja reasignar al supervisor** (solo administración, jefe y desarrollador; staging aún lo permitía en el camino viejo); `resolverIdempotencyKey`; el dinero se muestra `$2.13` en producción (la prueba nueva usa el formateador del sistema) |
+| Interruptores en `wrangler.toml` de producción | `REASIGNAR_MUEVE_COMISIONES="false"`, `CLIENTES_ANTIDUPLICADO_MODO="apagado"`, `TIPO_DOCUMENTO_ESTRICTO="false"` (todos apagados) |
+| Prueba de cobertura de Auditoría | `auditoriaCoberturaOp110.test.js` ahora lee la 321 y la 323 (`CREAR_CLIENTE`) |
+| Pruebas | Producción **145/145 archivos, 1.414/1.414**; staging **50/50, 437/437**; la página compila; el revisor de estilo no marca errores nuevos (los 6 que muestra ya existían) |
+| Herramientas | `scripts/backup-release17-produccion.mjs` acepta `--tablas=` (por defecto, igual que antes); `construacero-staging/scripts/cuadre-op113.mjs --sql` ya no exige el archivo de claves de staging |
+| Restaurar respaldo en producción | Verificado: el servidor manda `X-Audit-Skip: 1`, que los disparadores nuevos reconocen; restaurar no choca con "creado por no se puede cambiar" |
+
+**Ojo para el día de producción:**
+1. El código nuevo usa las columnas nuevas aunque los interruptores estén apagados: **primero la base, después el código**; para deshacer, al revés.
+2. En producción, **fusionar a `main` publica solo** el servidor y la página. Por eso las migraciones van antes de fusionar, y cada encendido de interruptor es una solicitud de cambio pequeña.
+3. Aun con todo apagado cambian dos cosas: queda anotado "creado por" y un RIF escrito distinto (con puntos o guiones) cuenta como repetido.
+
+**Impacto en probadores (OP-2026-105):** el auditor de saldos de las 2:00 a. m. no debería verse afectado (pasar una comisión de vendedor no cambia montos ni crea duplicados); vigilar la primera noche tras encender la reasignación. Staging no cambia. Pruebas `vitest` de producción: 2 nuevas y 1 ajustada. Detalle en la sección 8 del guion.
+
 ## Notas para la Fase 9 (producción)
 
 - La migración de producción será `323_clientes_creado_por.sql` (misma lógica; se revisará que existan los disparadores `trg_clientes_updated` y la cámara con los mismos nombres).
@@ -334,7 +358,7 @@ En staging hay **4 comisiones anotadas en una empresa distinta a la de su despac
 
 ## Pendiente
 
-1. Fase 8 completa ([informe](OP-2026-113_fase8-ensayo-general.md)); la revisión en pantalla corrigió N51 y N52. Fase 9 (producción) con tu "sí" escrito.
+1. Fase 8 completa ([informe](OP-2026-113_fase8-ensayo-general.md)); la revisión en pantalla corrigió N51 y N52. Fase 9 **preparada** ([guion](OP-2026-113_fase9-runbook-produccion.md)); ejecutarla necesita tu "sí" escrito.
 5. **Administración:** poner el teléfono real a los 6 clientes que tienen cargado el teléfono de un trabajador (listado en la sección "Teléfono de un trabajador en clientes"). No se cambiaron solos (regla G11).
 2. La contraseña de `construacero-staging/.env.e2e.local` está vencida (no afecta al probador nocturno, que usa la guardada en GitHub; ya no hace falta para las pruebas de Claude).
 3. Revisión visual en el navegador de las ventanas de reasignar (Fase 3), del aviso de cliente parecido (Fase 5), del selector Empresa/Persona (Fase 6) y de la ventana "Revisión" (Fase 7).

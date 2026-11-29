@@ -4,6 +4,8 @@ export default {
   define: {
     __APP_VERSION__: JSON.stringify('test'),
   },
+  // OP-2026-113: JSX moderno para las pruebas que dibujan componentes (sin importar React a mano).
+  esbuild: { jsx: 'automatic' },
   test: {
     environment: 'node',
     include: [
@@ -19,6 +21,7 @@ export default {
       'src/components/inventario/__tests__/ProductoFormMetadatos.test.js',
       'src/utils/__tests__/egresoInventarioContract.test.js',
       'src/services/__tests__/**/*.test.js',
+      'src/components/clientes/__tests__/**/*.test.jsx',
     ],
     exclude: [
       '**/node_modules/**',

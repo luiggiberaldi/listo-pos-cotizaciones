@@ -4,7 +4,7 @@
 //      node scripts/cuadre-op113.mjs --sql      → imprime solo la consulta (para correrla en producción, solo lectura)
 //      node scripts/cuadre-op113.mjs --comparar foto-antes.json   → falla si algo que no debía cambiar cambió
 import { readFileSync } from 'node:fs'
-import { sqlStaging } from './op113-sql-staging.mjs'
+// La conexión a staging se carga solo si hace falta: con --sql no se necesita el archivo .env (Fase 9).
 
 export const SQL_CUADRE = `
 with c as (select * from public.clientes),
@@ -42,6 +42,7 @@ const args = process.argv.slice(2)
 if (args.includes('--sql')) {
   console.log(SQL_CUADRE)
 } else {
+  const { sqlStaging } = await import('./op113-sql-staging.mjs')
   const [foto] = await sqlStaging(SQL_CUADRE)
   console.log(JSON.stringify(foto, null, 2))
   const i = args.indexOf('--comparar')

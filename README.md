@@ -164,6 +164,18 @@ Cuando se publiquen, así funcionará:
 - **Un solo botón PDF** con menú: Resumen o Detallado, para descargar o imprimir. En "Todas las deudas" el PDF se titula *Todas las deudas al <fecha>*.
 - Palabras del negocio: *notas* (antes cargos), *pagos* (antes abonos), *Te deben* (antes CxC al cierre), *Contra entrega* (antes COD).
 
+## Clientes: quién lo creó, repetidos y reasignar con comisiones (OP-2026-113)
+
+> **Preparado, AÚN NO publicado en producción** (probado en staging; espera el "sí" del dueño). Guion: [OP-2026-113 Fase 9](docs/operaciones/OP-2026-113_fase9-runbook-produccion.md).
+
+- Cada cliente nuevo guarda **quién lo creó** y su **primer dueño**; nadie puede cambiarlo después. Un vendedor no puede crear un cliente a nombre de otro (administración, jefe y desarrollador sí).
+- Un RIF escrito distinto (con puntos o guiones) cuenta como **repetido**, también contra clientes inactivos.
+- Tres interruptores en `wrangler.toml`, que llegan **apagados** y se encienden por etapas:
+  - `REASIGNAR_MUEVE_COMISIONES`: al reasignar se pide motivo y se pregunta si pasar las comisiones sin pagar al nuevo dueño (todo o nada).
+  - `CLIENTES_ANTIDUPLICADO_MODO` (`apagado` / `avisar` / `bloquear`): aviso de cliente parecido por nombre, teléfono o documento.
+  - `TIPO_DOCUMENTO_ESTRICTO`: Natural (persona) solo con V/E/P; Jurídico (empresa) solo con J/G/C.
+- En **Clientes**, administración y jefe tienen el botón **Revisión**: comisiones a nombre de otro vendedor, posibles duplicados y datos a corregir.
+
 ## Cotizaciones: guardado, pendientes y limpieza nocturna (OP-2026-069)
 
 > **Publicado en producción el 2026-11-24** (solicitud #72; ver [OP-2026-069](docs/operaciones/OP-2026-069_cotizaciones-que-desaparecen.md)).

@@ -108,7 +108,7 @@
 - Suite completa, vuelta atrás 337 → 333 y reaplicación, navegador por rol, informe con cifras reales. **Puerta de salida: tu revisión.**
 
 ### Fase 9 — Producción (con tu aprobación expresa)
-- Auditoría previa, respaldo de 26 tablas, migraciones 323–326, servidor y web, encendido por etapas, comprobación en vivo y cuadre.
+- Auditoría previa, respaldo, migraciones 323–327, servidor y web, encendido por etapas, comprobación en vivo y cuadre. Guion: [Fase 9](../operaciones/OP-2026-113_fase9-runbook-produccion.md).
 
 ## 5. Vuelta atrás en 3 escalones
 1. Apagar interruptores. 2. Deshacer migraciones con `*_rollback.sql` en orden inverso. 3. Restaurar el respaldo.
@@ -140,4 +140,4 @@ Si quieres cambiar alguna, dilo antes de la fase correspondiente (D1 → fase 3;
 | 6 | ✅ Staging (pruebas 49/49 en el archivo, en vivo 9/9; sin migración) | Mismo informe. 130 clientes cruzados en producción, sin tocar |
 | 7 | ✅ Staging (base 6/6, en vivo 6/6, vuelta atrás ensayada) | Mismo informe. Sin alerta diaria (opcional, no se hizo) |
 | 8 | ✅ Ensayo técnico en verde (vuelta atrás 337→333 y reaplicación sin pérdidas; base 50/50, en vivo 47/47, vitest 435/435, probador 123/123). Revisión en pantalla hecha: encontró y corrigió N51 (grave) y N52 | [Fase 8: ensayo general](../operaciones/OP-2026-113_fase8-ensayo-general.md) |
-| 9 | ⏳ Pendiente (necesita tu "sí" escrito) | — |
+| 9 | 📝 Preparada, **no ejecutada** (necesita tu "sí" escrito): migraciones 323–327 + vueltas atrás, código copiado con interruptores apagados, pruebas en verde, solicitud de cambio en borrador PR_PENDIENTE | [Fase 9: guion del día de producción](../operaciones/OP-2026-113_fase9-runbook-produccion.md) |

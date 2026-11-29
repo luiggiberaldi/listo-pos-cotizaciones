@@ -24,6 +24,13 @@ remote = true
 
 [vars]
 SUPABASE_URL = "https://oyfyuszgjwcepjpngclv.supabase.co"
+# OP-2026-113 Fase 3: "true" = reasignación atómica que pasa comisiones sin pagar; otro valor = comportamiento anterior.
+# PRODUCCIÓN: APAGADO hasta el día de producción (se enciende por etapas; ver docs/operaciones/OP-2026-113_fase9-runbook-produccion.md).
+REASIGNAR_MUEVE_COMISIONES = "false"
+# OP-2026-113 Fase 5: "apagado" | "avisar" | "bloquear" (avisos de cliente parecido por nombre, teléfono y documento).
+CLIENTES_ANTIDUPLICADO_MODO = "apagado"
+# OP-2026-113 Fase 6: "true" = el tipo de cliente debe coincidir con la letra del documento (Natural V/E/P, Jurídico J/G/C).
+TIPO_DOCUMENTO_ESTRICTO = "false"
 
 # Configure these bindings outside this file before deploying:
 # - SUPABASE_ANON_KEY: Cloudflare secret or protected environment binding.
