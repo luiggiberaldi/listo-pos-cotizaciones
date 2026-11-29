@@ -1,6 +1,6 @@
 # OP-2026-113 — Actualización Masiva: ver todos los productos, no solo 150
 
-**Fecha:** 2026-11-28 · **Tipo:** mejora de pantalla · **Estado:** listo para publicar (ver solicitud de cambio abajo)
+**Fecha:** 2026-11-28 · **Tipo:** mejora de pantalla · **Estado:** solicitud de cambio abierta (#103), falta unirla a `main`
 
 ## En resumen
 
@@ -43,4 +43,5 @@ No afecta a ninguno: el cambio es solo visual en la lista de la ventana. No toca
 ## Publicación
 
 - Rama: `feat/op-113-lista-masiva-completa`
-- Solicitud de cambio y commit: se anotan en `REGISTRO.md` al publicar.
+- Solicitud de cambio: [#103](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/103) · commit `12c96014`
+- Pendiente: unirla a `main` (eso la publica en producción).
