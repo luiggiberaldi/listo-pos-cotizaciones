@@ -1,6 +1,6 @@
-# OP-2026-113 — Actualización Masiva: ver todos los productos, no solo 150
+# OP-2026-115 — Actualización Masiva: ver todos los productos, no solo 150
 
-**Fecha:** 2026-11-28 · **Tipo:** mejora de pantalla · **Estado:** solicitud de cambio abierta (#103), falta unirla a `main`
+**Fecha:** 2026-11-28 · **Antes numerado OP-2026-113** (renumerado el 2026-11-29: ese número lo usa el caso "Propiedad del cliente"; ver [OP-2026-116](OP-2026-116_reparacion-git-carpeta-principal.md)) · **Tipo:** mejora de pantalla · **Estado:** solicitud de cambio abierta (#103), falta unirla a `main`
 
 ## En resumen
 

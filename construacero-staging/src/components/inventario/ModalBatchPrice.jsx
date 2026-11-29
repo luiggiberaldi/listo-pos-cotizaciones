@@ -9,7 +9,7 @@ import { CheckCircle2, AlertCircle, Search, History, RotateCcw } from 'lucide-re
 const CAMPOS_PRECIO = [['precio_usd', 'Precio 1'], ['precio_2', 'Precio 2'], ['precio_3', 'Precio 3']]
 // El valor fijo está oculto por decisión del negocio; el servidor lo sigue aceptando.
 const PERMITIR_VALOR_FIJO = false
-// La lista se dibuja por tandas: al bajar con la rueda se agregan más filas (OP-2026-113)
+// La lista se dibuja por tandas: al bajar con la rueda se agregan más filas (OP-2026-115)
 const TANDA_FILAS = 150
 const ESPERA_VISTA_PREVIA_MS = 500
 

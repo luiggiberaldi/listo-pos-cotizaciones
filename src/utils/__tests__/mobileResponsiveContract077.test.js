@@ -67,7 +67,8 @@ describe('OP-2026-074 — Contrato de responsividad móvil', () => {
     expect(src).toContain('<span className="sm:hidden">Euro:</span>')
     expect(src).not.toContain('flex flex-wrap items-center gap-2.5 ml-auto shrink-0 self-end')
     // Lo que producción ya tenía y no debe perderse al portar (OP-2026-081)
-    expect(src).toContain('formato-reporte-cxc')
+    // OP-2026-114: el selector Resumen/Detallado pasó al menú del botón PDF; se exige que sigan ambas opciones
+    expect(src).toContain("[['resumen', 'Resumen'], ['detallado', 'Detallado']]")
     expect(src).toContain('clientesPagadoDeMas')
   })
 

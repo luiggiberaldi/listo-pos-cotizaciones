@@ -417,7 +417,8 @@ export function construirReportePeriodoCxC({ clientes = [], transacciones = [], 
       monto_otorgado: Math.round(totalCargosCliente * 100) / 100,
       monto_cobrado: Math.round(cobradoCliente * 100) / 100,
       total_abonado_periodo: Math.round(totalAbonosCliente * 100) / 100,
-      diasSinPago: mayorAntiguedad,
+      diasSinPago: mayorAntiguedad, // nombre viejo: se retira en la Fase 4 de OP-2026-114
+      diasNotaMasVieja: mayorAntiguedad, // días de la nota pendiente más vieja (no "días sin pagar")
       diasRestantes: diasRestantesMinimos,
       cargosActivos,
       cargosDelPeriodo,

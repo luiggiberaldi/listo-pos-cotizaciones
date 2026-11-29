@@ -150,6 +150,18 @@ Cuando se publiquen, así funcionará:
 - **"Cruce"** exige decir contra qué se cruzó.
 - La ficha y el reporte de Crédito muestran los **pagos de más** que antes no se veían.
 
+## Reportes → Por cobrar (antes "Crédito") — OP-2026-114
+
+> **Estado:** Fases 1 y 2 **publicadas en producción el 2026-11-29** (solicitud #104). Plan completo en [OP-2026-114](docs/plans/OP-2026-114_plan-simplificar-reporte-cxc.md).
+
+- La pestaña se llama **Por cobrar** y abre en **"Todas las deudas"**: todo lo que deben los clientes hoy, sin importar cuándo se hizo la deuda. Lo **cobrado** que acompaña ese modo es el de los **últimos 30 días**.
+- Las fechas (**Esta semana, Este mes, Mes pasado, Personalizado**) sirven para ver qué pasó en ese período. Hoy, Ayer, Sábado y Corte viernes–jueves ya no aparecen aquí (siguen en Comisiones y Ventas).
+- El resumen tiene **solo 3 números**: **Te deben** (y cuántos clientes), **Vencido** (cuántos clientes y notas; al tocarlo se ven las vencidas; avisa si alguna vence en 3 días) y **Cobrado** (últimos 30 días o las fechas elegidas). Debajo, la antigüedad en una sola barra.
+- El **Cuadre contable** (deuda al inicio + notas − pagos = deuda al final) queda plegado con "✓ Cuadra"; **se abre solo y en rojo si algo no cuadra**.
+- Cada cliente tiene **un solo semáforo** según su fecha de pago: rojo *Vencido hace N días*, naranja *Vence en ≤ 3 días*, verde *al día*, gris *sin fecha de pago*. Desapareció la columna "Riesgo", que podía decir "Al día" a un cliente vencido.
+- **Un solo botón PDF** con menú: Resumen o Detallado, para descargar o imprimir. En "Todas las deudas" el PDF se titula *Todas las deudas al <fecha>*.
+- Palabras del negocio: *notas* (antes cargos), *pagos* (antes abonos), *Te deben* (antes CxC al cierre), *Contra entrega* (antes COD).
+
 ## Cotizaciones: guardado, pendientes y limpieza nocturna (OP-2026-069)
 
 > **Publicado en producción el 2026-11-24** (solicitud #72; ver [OP-2026-069](docs/operaciones/OP-2026-069_cotizaciones-que-desaparecen.md)).
