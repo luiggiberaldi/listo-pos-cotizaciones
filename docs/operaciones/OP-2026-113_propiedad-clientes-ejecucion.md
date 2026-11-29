@@ -1,6 +1,6 @@
-# OP-2026-113 — Propiedad del cliente: ejecución en staging (Fases 0 a 6)
+# OP-2026-113 — Propiedad del cliente: ejecución en staging (Fases 0 a 7)
 
-**Fecha:** 2026-11-28 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Estado:** ✅ Fases 0–6 aplicadas y probadas en **staging**, con pruebas en vivo por el servidor (Fases 1–2: `6/6`; Fase 3: `9/9`; Fase 4: `7/7`; Fase 5: `10/10`; Fase 6: `9/9`). **Producción: sin tocar** (solo lecturas).
+**Fecha:** 2026-11-28 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Estado:** ✅ Fases 0–7 aplicadas y probadas en **staging**, con pruebas en vivo por el servidor (Fases 1–2: `6/6`; Fase 3: `9/9`; Fase 4: `7/7`; Fase 5: `10/10`; Fase 6: `9/9`; Fase 7: `6/6`). **Producción: sin tocar** (solo lecturas).
 
 ## En resumen
 
@@ -13,6 +13,7 @@
   6. **Fase 4 — Ya no se puede crear el mismo cliente dos veces escribiendo el RIF distinto.** `J-12345678-9`, `j123456789` y `J.12345678.9` cuentan como el mismo RIF. El aviso dice *"Ya existe un cliente con ese RIF/cédula: \"Nombre\" — asignado a Vendedor"*. Si el cliente que ya existe está inactivo, pide reactivarlo en lugar de crear otro. La propia base de datos lo impide, aunque alguien se salte la pantalla.
   7. **Fase 5 — Aviso amarillo de "cliente parecido".** Al guardar un cliente, si se parece a otro por **nombre** (sin tildes, mayúsculas, "C.A." ni orden de palabras), **teléfono** (`0414…` = `+58 414…`) o **documento** (la cédula `V-12345678` y el RIF `V-12345678-9` de la misma persona), la ventana avisa *"Este cliente se parece a: X — de (vendedor) (mismo teléfono)"* con dos botones: **Revisar** o **Crear de todos modos**. Si se crea igual, queda marcado como "posible duplicado" para que administración lo revise. Los teléfonos y documentos de relleno no avisan. **Si el teléfono es de un trabajador**, el aviso dice *"El teléfono es de un trabajador: (nombre). Usa el teléfono del cliente."* y no cuenta como duplicado.
   8. **Fase 6 — El tipo de cliente va de acuerdo con la letra del documento.** Una **persona** (Natural) usa V (cédula), E (extranjero) o P (pasaporte). Una **empresa** (Jurídico) usa J, G (gobierno) o C (comunal). El formulario solo muestra las letras del tipo elegido. Los clientes viejos que están cruzados **se siguen viendo y usando normal**; solo al **editarlos** hay que corregirlos, y el formulario ofrece un botón *"Cambiar tipo a …"* que lo hace de un clic.
+  9. **Fase 7 — Ventana "Revisión" en Clientes** (solo administración, jefe y desarrollador). Tiene tres listas para corregir a mano: **comisiones a nombre de otro vendedor** (sin contar al vendedor de guardia del sábado), **posibles clientes duplicados** (parejas con el motivo) y **datos a corregir** (tipo cruzado con el documento y teléfono de un trabajador). La ventana solo muestra: no cambia nada.
 - **Qué NO cambió:** ningún dato real de staging (comisiones, saldos, dueños). Las pruebas armaron sus propios datos y los borraron; el cuadre de antes y después dio idéntico.
 - **La prueba en vivo encontró y se corrigió un fallo** que impedía crear clientes en staging (ver "Fallo hallado en la prueba en vivo"). Duró unos 30 minutos y solo afectó a las propias pruebas.
 - **Nueva "llave de entrada" de Claude a staging:** las pruebas en vivo ya corren solas, sin pedirte que inicies sesión (ver la sección de ese nombre).
@@ -251,6 +252,44 @@ Son **130 clientes cruzados en producción**. No se cambió ninguno (regla G11):
 | Pruebas en vivo de fases anteriores | ✅ 6/6, 9/9, 7/7, 10/10. La de la Fase 4 creaba RIF J sin decir el tipo y la regla nueva la frenó (comportamiento correcto): se ajustó la prueba para que diga "Jurídico" |
 | Revisión visual del formulario en el navegador | ⏳ Pendiente (necesita iniciar sesión en la página de staging; se hará en el ensayo general de la Fase 8) |
 
+## Fase 7 — Listados de revisión para administración y jefe (2026-11-29)
+
+### Qué se construyó
+
+- **Migración `337_staging_clientes_informes_revision.sql`** (+ vuelta atrás). Agrega tres *vistas* (consultas guardadas con nombre, como una hoja de cálculo que se arma sola). **No cambia ningún dato:**
+  1. `v_comisiones_distintas_dueno`: comisiones cuyo vendedor no es el dueño actual del cliente. Excluye la fila del vendedor de guardia del sábado.
+  2. `v_clientes_posibles_duplicados`: parejas de clientes de la misma empresa que se parecen por documento, teléfono o nombre (mismas reglas del aviso de la Fase 5, sin relleno ni teléfonos de trabajadores), o marcadas como "posible duplicado" al crearse.
+  3. `v_clientes_datos_a_corregir`: tipo cruzado con la letra del documento (Fase 6) y teléfono de un trabajador.
+  - Solo el servidor puede leerlas, siempre filtradas por la empresa de quien consulta.
+- **Servidor:** ruta `GET /api/clientes/revision`. Solo administración, jefe y desarrollador; los demás reciben "no autorizado". Devuelve las tres listas y un resumen.
+- **Pantalla:** botón ámbar **"Revisión"** en Clientes (junto a Imprimir y Descargar PDF), que abre una ventana con tres pestañas y su cantidad.
+- **Velocidad:** la lista de duplicados tardaba 912 ms en la base. Se reescribió la comparación de documentos y bajó a **182 ms**. La ventana completa responde en menos de 1 segundo.
+- **Alerta diaria opcional del plan:** **no se hizo**. La ventana ya muestra las cifras al abrirla; si se quiere un aviso automático, se decide aparte.
+
+### Qué mostrará en producción (medido con consultas de solo lectura, sin crear nada allá)
+
+| Lista | Producción hoy |
+|---|---|
+| Comisiones a nombre de otro vendedor | **3** comisiones, **$2,13** (las de la decisión D4; las 26 del vendedor de guardia del sábado no salen) |
+| Posibles duplicados | **89 parejas**: 5 por documento, 64 por teléfono, 33 por nombre (12 con dos o más motivos) |
+| Datos a corregir | **130** con tipo cruzado + **6** con el teléfono de un trabajador |
+
+### Pruebas
+
+| Prueba | Resultado |
+|---|---|
+| Contratos contra la base (`verify-op113-fase7-staging.mjs`, se deshacen solos) | ✅ **6/6**: la comisión mal asignada sí aparece, la del vendedor de guardia y la del dueño no; pareja por documento (cédula vs RIF), teléfono y nombre en una sola fila; marcados; relleno, trabajador, personal y otra empresa no cuentan; tipo cruzado y teléfono de trabajador; el navegador no puede leer las vistas |
+| Vuelta atrás ensayada | ✅ se quitaron las 3 vistas y se volvieron a poner (3 → 0 → 3) |
+| Pruebas del servidor (`clientesPropiedadOp113.test.js`) | ✅ **52/52** en el archivo (+3: vendedor y supervisor rechazados, resumen y filtro por empresa, error claro si falla la base) |
+| Batería completa de staging | ✅ **435/435** |
+| Servidor y página de staging publicados | ✅ versión `dd07cd2f-1414-4c02-9116-75dbbae915cf` |
+| Prueba en vivo (`vivo-op113-fase7-staging.mjs`) | ✅ **6/6**: un vendedor no puede verla; el jefe sí (869 ms); las cifras coinciden con la base; un cliente cruzado nuevo aparece al momento; solo se ve la propia empresa (25 parejas propias; las 90 de la otra empresa de staging no aparecen) |
+| Revisión visual de la ventana | ⏳ Pendiente (Fase 8) |
+
+### Hallazgo de la Fase 7 (solo staging)
+
+En staging hay **4 comisiones anotadas en una empresa distinta a la de su despacho** (restos de pruebas viejas). Por eso no aparecen en la lista de ninguna de las dos empresas, que es lo correcto. En producción esto **no pasa** (0 de 1.845 comisiones).
+
 ## Archivos del cambio
 
 - `construacero-staging/supabase/migrations/333_staging_clientes_creado_por.sql` + `_rollback.sql`
@@ -266,6 +305,7 @@ Son **130 clientes cruzados en producción**. No se cambió ninguno (regla G11):
 - `construacero-staging/src/components/clientes/ReasignacionModal.jsx`, `PromocionPersonalModal.jsx`, `src/hooks/useClientes.js`, `src/views/UsuariosView.jsx`
 - `construacero-staging/scripts/op113-sql-staging.mjs`, `cuadre-op113.mjs`, `verify-op113-staging.mjs`, `verify-op113-fase3-staging.mjs`, `vivo-op113-staging.mjs`, `vivo-op113-fase3-staging.mjs`, `staging-sesion-claude.mjs`
 - Fase 6: `construacero-staging/scripts/vivo-op113-fase6-staging.mjs` (y ajuste de `vivo-op113-fase4-staging.mjs`)
+- Fase 7: `construacero-staging/supabase/migrations/337_staging_clientes_informes_revision.sql` + `_rollback.sql`, `src/components/clientes/RevisionClientesModal.jsx`, `src/views/ClientesView.jsx`, `src/hooks/useClientes.js`, `scripts/verify-op113-fase7-staging.mjs`, `scripts/vivo-op113-fase7-staging.mjs`
 - `docs/plans/OP-2026-113_plan-propiedad-clientes-staging.md`
 
 ## Impacto en probadores automáticos (regla OP-2026-105)
@@ -276,7 +316,8 @@ Son **130 clientes cruzados en producción**. No se cambió ninguno (regla G11):
 | Verificador diario de ventas en staging (12:00 a. m.) | No | No crea clientes. |
 | Probador nocturno — Fase 6 | No | Su cliente fijo `J-88888888-0` queda como Natural, pero lo crea directo en la base, y la regla de la Fase 6 está solo en el servidor. Tampoco edita clientes por el servidor. |
 | Auditor de saldos y comisiones en producción (2:00 a. m.) | No (todavía) | Producción no cambió. Al pasar la Fase 3 a producción, las comisiones movidas cambiarán de vendedor; revisar entonces si el auditor compara vendedores. |
-| Pruebas automáticas (`vitest`) | Sí, ampliadas | +29 pruebas en staging (Fases 1–6). Las de producción no cambian. |
+| Pruebas automáticas (`vitest`) | Sí, ampliadas | +32 pruebas en staging (Fases 1–7). Las de producción no cambian. |
+| Probadores — Fase 7 | No | Solo agrega lecturas; ningún probador usa la ruta nueva. |
 | Avisos programados del servidor | No | — |
 
 ## Notas para la Fase 9 (producción)
@@ -284,6 +325,7 @@ Son **130 clientes cruzados en producción**. No se cambió ninguno (regla G11):
 - La migración de producción será `323_clientes_creado_por.sql` (misma lógica; se revisará que existan los disparadores `trg_clientes_updated` y la cámara con los mismos nombres).
 - El cambio de `handleCrearCliente` se copia a `api/handlers/clientes.js` **en el mismo paso** que la migración 323.
 - Fase 5: migración `326_clientes_parecidos.sql` (incluye la regla de teléfono de trabajador) (usa `UNIQUE NULLS NOT DISTINCT`: requiere PostgreSQL 15+; staging y producción son 17.6: compatible). Interruptor `CLIENTES_ANTIDUPLICADO_MODO`: día 1 en `avisar`; tras 3–5 días sin quejas, `bloquear`. El teléfono `+584125331209` resultó ser de un trabajador (decisión del dueño, 2026-11-29): ya no está en la lista de relleno, lo cubre la regla general de teléfono de trabajador.
+- Fase 7: migración `327_clientes_informes_revision.sql`. Necesita que antes estén la 325 y la 326 (usa sus funciones y la lista de relleno). Copiar la ruta, la ventana y la consulta.
 - Fase 6: no lleva migración. Copiar `errorTipoDocumento` y los cambios del formulario; agregar `TIPO_DOCUMENTO_ESTRICTO` al `wrangler.toml` de producción **apagado** y encenderlo en el encendido por etapas. Antes de encenderlo conviene avisar al equipo: los 130 clientes cruzados pedirán corrección al editarlos.
 - Fase 4: migración `325_clientes_rif_normalizado.sql`. Su comprobación previa se detendrá si producción tiene RIF repetidos tras normalizar (hoy: 0, incluidos inactivos).
 - Fase 3: migración `324_reasignar_cliente_atomico.sql`; copiar handlers, ruta de vista previa y pantallas; agregar `REASIGNAR_MUEVE_COMISIONES` al `wrangler.toml` de producción **apagado** y encenderlo el día 1 del encendido por etapas. Producción ya tiene `isSameOriginRequest` en la reasignación: mantenerlo.
@@ -292,8 +334,8 @@ Son **130 clientes cruzados en producción**. No se cambió ninguno (regla G11):
 
 ## Pendiente
 
-1. Fases 7 a 9 del plan.
+1. Fases 8 y 9 del plan.
 5. **Administración:** poner el teléfono real a los 6 clientes que tienen cargado el teléfono de un trabajador (listado en la sección "Teléfono de un trabajador en clientes"). No se cambiaron solos (regla G11).
 2. La contraseña de `construacero-staging/.env.e2e.local` está vencida (no afecta al probador nocturno, que usa la guardada en GitHub; ya no hace falta para las pruebas de Claude).
-3. Revisión visual en el navegador de las ventanas de reasignar (Fase 3), del aviso de cliente parecido (Fase 5) y del selector Empresa/Persona (Fase 6).
+3. Revisión visual en el navegador de las ventanas de reasignar (Fase 3), del aviso de cliente parecido (Fase 5), del selector Empresa/Persona (Fase 6) y de la ventana "Revisión" (Fase 7).
 4. Fallas del programa anotadas en el registro de fallas: N45 a N50 ([REGISTRO-FALLAS-CODIGO.md](REGISTRO-FALLAS-CODIGO.md)).

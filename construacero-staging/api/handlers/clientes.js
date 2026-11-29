@@ -101,6 +101,42 @@ export async function handleBuscarParecidos(request, env) {
   }, 200, request);
 }
 
+// OP-2026-113 Fase 7: listados de revisión para administración y jefe (solo lectura).
+// Lee tres vistas de la base (migración 337), siempre filtradas por la empresa de quien consulta.
+const VISTAS_REVISION = {
+  comisiones: 'v_comisiones_distintas_dueno?select=comision_id,despacho_numero,cliente_id,cliente_nombre,dueno_nombre,vendedor_comision_nombre,estado,monto,tiene_pago,creado_en&order=creado_en.desc',
+  duplicados: 'v_clientes_posibles_duplicados?select=motivos,marcado,cliente_a_id,cliente_a_nombre,cliente_a_rif,cliente_a_telefono,cliente_a_vendedor,cliente_a_activo,cliente_b_id,cliente_b_nombre,cliente_b_rif,cliente_b_telefono,cliente_b_vendedor,cliente_b_activo&order=marcado.desc,cliente_a_nombre.asc',
+  corregir: 'v_clientes_datos_a_corregir?select=cliente_id,cliente_nombre,rif_cedula,telefono,tipo_cliente,vendedor_nombre,activo,problema,detalle&order=problema.asc,cliente_nombre.asc',
+};
+export async function handleRevisionClientes(request, env) {
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador, headers } = v;
+  if (!ROLES_REASIGNAN.includes(operador.rol)) {
+    return jsonError('Solo administración, jefe o desarrollador pueden ver los listados de revisión', 403, request);
+  }
+  const partes = await Promise.all(Object.entries(VISTAS_REVISION).map(async ([clave, ruta]) => {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${ruta}&cuenta_id=eq.${user.id}&limit=2000`, { headers });
+    if (!res.ok) throw new Error(`${clave}: ${(await res.text()).slice(0, 200)}`);
+    return [clave, await res.json()];
+  })).catch(e => ({ error: e.message }));
+  if (partes.error) return jsonError(`No se pudieron leer los listados de revisión (${partes.error})`, 500, request);
+  const datos = Object.fromEntries(partes);
+  const comisiones = datos.comisiones.map(r => ({ ...r, monto: Number(r.monto) || 0 }));
+  return json({
+    resumen: {
+      comisiones: comisiones.length,
+      comisiones_monto: Math.round(comisiones.reduce((s, r) => s + r.monto, 0) * 100) / 100,
+      duplicados: datos.duplicados.length,
+      tipo_cruzado: datos.corregir.filter(r => r.problema === 'tipo_cruzado').length,
+      telefono_trabajador: datos.corregir.filter(r => r.problema === 'telefono_trabajador').length,
+    },
+    comisiones,
+    duplicados: datos.duplicados,
+    corregir: datos.corregir,
+  }, 200, request);
+}
+
 export async function handleCheckRif(request, env) {
   const user = await verifyAuth(request, env);
   if (!user?.id) return jsonError('No autenticado', 401, request);

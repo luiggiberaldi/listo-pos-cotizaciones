@@ -4,7 +4,7 @@
 // — Supervisor: ve todos los clientes + puede reasignar
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Users, Plus, Search, RefreshCw, X, Filter, ChevronDown, Check, AlertCircle, Trash2, UserCheck, FileText, Printer, Handshake, DollarSign } from 'lucide-react'
+import { Users, Plus, Search, RefreshCw, X, Filter, ChevronDown, Check, AlertCircle, Trash2, UserCheck, FileText, Printer, Handshake, DollarSign, ClipboardList } from 'lucide-react'
 import useAuthStore from '../store/useAuthStore'
 import { useClientes, useVendedores, useBorrarCliente, useActivarCliente } from '../hooks/useClientes'
 import { buscarClientes } from '../utils/clienteSearch'
@@ -15,6 +15,7 @@ import ClienteForm       from '../components/clientes/ClienteForm'
 import ReasignacionModal from '../components/clientes/ReasignacionModal'
 import FichaClienteModal from '../components/clientes/FichaClienteModal'
 import PromocionPersonalModal from '../components/clientes/PromocionPersonalModal'
+import RevisionClientesModal from '../components/clientes/RevisionClientesModal'
 import { Modal }         from '../components/ui/Modal'
 import ConfirmModal      from '../components/ui/ConfirmModal'
 import EmptyState        from '../components/ui/EmptyState'
@@ -129,6 +130,7 @@ export default function ClientesView() {
   const [clienteEditando,  setClienteEditando]  = useState(null)
   const [clienteReasig,    setClienteReasig]    = useState(null)
   const [modalReasigOpen,  setModalReasigOpen]  = useState(false)
+  const [revisionOpen, setRevisionOpen] = useState(false)   // OP-2026-113 Fase 7
 
   const [clienteFicha,     setClienteFicha]     = useState(null)
   const [fichaOpen,        setFichaOpen]        = useState(false)
@@ -333,6 +335,14 @@ export default function ClientesView() {
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             {(perfil?.rol === 'administracion' || perfil?.rol === 'jefe' || perfil?.rol === 'desarrollador') && (
               <>
+                <button
+                  onClick={() => setRevisionOpen(true)}
+                  data-testid="abrir-revision-clientes"
+                  className="flex items-center gap-1.5 sm:gap-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm px-3 py-2 sm:px-4 sm:py-2.5 min-h-9 rounded-xl transition-all shadow-lg active:scale-[0.98] whitespace-nowrap"
+                >
+                  <ClipboardList size={15} />
+                  Revisión
+                </button>
                 <button 
                   onClick={() => exportarClientesPDF('print')} 
                   disabled={imprimiendoPDF || exportandoPDF || isLoading}
@@ -615,6 +625,9 @@ export default function ClientesView() {
         isOpen={fichaOpen}
         onClose={() => { setFichaOpen(false); setClienteFicha(null) }}
       />
+
+      {/* ── Modal: Revisión de clientes (OP-2026-113 Fase 7; admin, jefe, desarrollador) ── */}
+      <RevisionClientesModal isOpen={revisionOpen} onClose={() => setRevisionOpen(false)} />
 
       {/* ── Modal: Promocionar a Personal ─────────────────────────────────── */}
       <PromocionPersonalModal

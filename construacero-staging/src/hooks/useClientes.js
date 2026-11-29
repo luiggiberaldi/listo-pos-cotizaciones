@@ -246,6 +246,21 @@ export function usePreviewReasignacion(clienteId, nuevoVendedorId) {
   })
 }
 
+// ─── Query: listados de revisión (OP-2026-113 Fase 7; administración, jefe, desarrollador) ──
+export function useRevisionClientes(activo) {
+  return useQuery({
+    queryKey: ['clientes-revision'],
+    enabled: !!activo,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await authFetch('/api/clientes/revision')
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error || 'No se pudieron cargar los listados de revisión')
+      return result
+    },
+  })
+}
+
 // ─── Query: cotizaciones de un cliente (historial) ──────────────────────────
 export function useCotizacionesCliente(clienteId) {
   return useQuery({

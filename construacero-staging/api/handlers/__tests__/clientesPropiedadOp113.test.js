@@ -493,3 +493,45 @@ describe('OP-2026-113 Fase 6 — Empresa / Persona estricto', () => {
     expect(res.status).toBe(200)
   })
 })
+
+// ─── Fase 7 — listados de revisión ────────────────────────────────────────────
+import { handleRevisionClientes } from '../clientes.js'
+
+describe('OP-2026-113 Fase 7 — listados de revisión', () => {
+  const reqRev = () => new Request('https://worker.test.invalid/api/clientes/revision')
+  it('vendedor y supervisor: 403 sin consultar la base', async () => {
+    for (const rol of ['vendedor', 'supervisor']) {
+      setAuth(op(rol))
+      const res = await handleRevisionClientes(reqRev(), ENV)
+      expect(res.status).toBe(403)
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('administración: lee las tres vistas filtradas por su empresa y arma el resumen', async () => {
+    setAuth(op('administracion'))
+    fetchMock.mockImplementation(async (url) => {
+      const u = String(url)
+      if (u.includes('v_comisiones_distintas_dueno')) return jsonResponse([{ comision_id: 'k1', monto: '1.10' }, { comision_id: 'k2', monto: '1.03' }])
+      if (u.includes('v_clientes_posibles_duplicados')) return jsonResponse([{ cliente_a_id: 'a', cliente_b_id: 'b', motivos: ['telefono'] }])
+      return jsonResponse([{ cliente_id: 'c', problema: 'tipo_cruzado' }, { cliente_id: 'd', problema: 'tipo_cruzado' }, { cliente_id: 'e', problema: 'telefono_trabajador' }])
+    })
+    const res = await handleRevisionClientes(reqRev(), ENV)
+    expect(res.status).toBe(200)
+    const d = await res.json()
+    expect(d.resumen).toEqual({ comisiones: 2, comisiones_monto: 2.13, duplicados: 1, tipo_cruzado: 2, telefono_trabajador: 1 })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    for (const [url] of fetchMock.mock.calls) expect(String(url)).toContain(`cuenta_id=eq.${ACCOUNT}`)
+  })
+
+  it('jefe y desarrollador también pueden; si la base falla, 500 claro', async () => {
+    setAuth(op('jefe'))
+    fetchMock.mockImplementation(async () => new Response('relation does not exist', { status: 404 }))
+    const res = await handleRevisionClientes(reqRev(), ENV)
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toMatch(/No se pudieron leer los listados de revisión/)
+    setAuth(op('desarrollador'))
+    fetchMock.mockImplementation(async () => jsonResponse([]))
+    expect((await handleRevisionClientes(reqRev(), ENV)).status).toBe(200)
+  })
+})
