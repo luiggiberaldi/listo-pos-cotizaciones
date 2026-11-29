@@ -1,6 +1,6 @@
 # OP-2026-115 — Actualización Masiva: ver todos los productos, no solo 150
 
-**Fecha:** 2026-11-28 · **Antes numerado OP-2026-113** (renumerado el 2026-11-29: ese número lo usa el caso "Propiedad del cliente"; ver [OP-2026-116](OP-2026-116_reparacion-git-carpeta-principal.md)) · **Tipo:** mejora de pantalla · **Estado:** solicitud de cambio abierta (#103), falta unirla a `main`
+**Fecha:** 2026-11-28 · **Antes numerado OP-2026-113** (renumerado el 2026-11-29: ese número lo usa el caso "Propiedad del cliente"; ver [OP-2026-116](OP-2026-116_reparacion-git-carpeta-principal.md)) · **Tipo:** mejora de pantalla · **Estado:** **publicado en producción el 2026-11-29** (#103, unión `ff3b9823`)
 
 ## En resumen
 
@@ -44,4 +44,7 @@ No afecta a ninguno: el cambio es solo visual en la lista de la ventana. No toca
 
 - Rama: `feat/op-113-lista-masiva-completa`
 - Solicitud de cambio: [#103](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/103) · commit `12c96014`
-- Pendiente: unirla a `main` (eso la publica en producción).
+- Unida a `main` el 2026-11-29 → `ff3b9823`.
+- Servidor (Cloudflare): "Deploy Worker a Cloudflare" `#46314928186` en verde (este cambio no toca el servidor).
+- Sitio (Vercel producción): en verde. El archivo publicado de Inventario contiene "Baja para ver más" y "Ver todos", y ya no contiene "Escribe en el buscador para acotar".
+- No verificado en producción con sesión iniciada (se comprobó por el archivo publicado).
