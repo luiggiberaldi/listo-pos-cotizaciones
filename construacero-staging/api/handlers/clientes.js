@@ -334,7 +334,15 @@ export async function handleCrearCliente(request, env) {
     }
   }
 
-  let finalVendedorId = esExterno ? operador.id : (vendedor_id || operador.id);
+  // OP-2026-113 Fase 2: el cliente es de quien lo crea. Solo administración, jefe y
+  // desarrollador pueden crearlo directamente a nombre de otro vendedor; para el resto,
+  // el vendedor_id que venga en la petición se ignora.
+  const ROLES_ASIGNAN_DUENO = ['administracion', 'jefe', 'desarrollador'];
+  const puedeAsignarDueno = !esExterno && ROLES_ASIGNAN_DUENO.includes(operador.rol);
+  if (puedeAsignarDueno && vendedor_id && !isValidUuid(vendedor_id)) {
+    return jsonError('Vendedor inválido', 400, request);
+  }
+  let finalVendedorId = (puedeAsignarDueno && vendedor_id) ? vendedor_id : operador.id;
   if (tipo_cliente === 'personal') {
     const empRes = await fetch(`${env.SUPABASE_URL}/rest/v1/usuarios?nombre=ilike.EMPRESA&activo=eq.true&select=id`, { headers });
     if (empRes.ok) {
@@ -359,6 +367,9 @@ export async function handleCrearCliente(request, env) {
     vendedor_id: finalVendedorId,
     cuenta_id: user.id,
     activo: true,
+    // OP-2026-113 Fase 1: prueba de quién creó el cliente (la base impide cambiarlo después).
+    creado_por: operador.id || null,
+    creado_por_nombre: operador.nombre || null,
   };
 
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/clientes`, {
@@ -373,6 +384,17 @@ export async function handleCrearCliente(request, env) {
   }
 
   const [data] = await res.json();
+
+  // OP-2026-113 Fase 1: anotación en la bitácora (regla OP-2026-110: siempre con await).
+  await registrarAuditoria(env, headers, {
+    usuarioId: operador.id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+    categoria: 'CLIENTE', accion: 'CREAR_CLIENTE',
+    descripcion: `Cliente "${payload.nombre}" registrado${finalVendedorId !== operador.id ? ' a nombre de otro vendedor' : ''}`,
+    entidadTipo: 'cliente', entidadId: data?.id || null,
+    meta: { vendedor_id: finalVendedorId, creado_por: operador.id || null, tipo_cliente: payload.tipo_cliente },
+    ip: v.ip,
+  });
+
   return json(data, 201, request);
 }
 
