@@ -9,7 +9,8 @@ import { CheckCircle2, AlertCircle, Search, History, RotateCcw } from 'lucide-re
 const CAMPOS_PRECIO = [['precio_usd', 'Precio 1'], ['precio_2', 'Precio 2'], ['precio_3', 'Precio 3']]
 // El valor fijo está oculto por decisión del negocio; el servidor lo sigue aceptando.
 const PERMITIR_VALOR_FIJO = false
-const MAX_FILAS = 150
+// La lista se dibuja por tandas: al bajar con la rueda se agregan más filas (OP-2026-115)
+const TANDA_FILAS = 150
 const ESPERA_VISTA_PREVIA_MS = 500
 
 const fmt = n => `$${Number(n).toFixed(2)}`
@@ -144,6 +145,7 @@ export default function ModalBatchPrice({ isOpen, onClose, cuentaId, categorias 
   const [seleccion, setSeleccion] = useState('todos') // 'todos' | 'elegir'
   const [ids, setIds] = useState([])
   const [busqueda, setBusqueda] = useState('')
+  const [filasVisibles, setFilasVisibles] = useState(TANDA_FILAS)
   const [preview, setPreview] = useState(null) // { key, data }
   const [cargandoPreview, setCargandoPreview] = useState(false)
   const [errorPreview, setErrorPreview] = useState(null)
@@ -251,6 +253,14 @@ export default function ModalBatchPrice({ isOpen, onClose, cuentaId, categorias 
       .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'))
   }, [productos, categoria, busqueda])
   const idsSet = useMemo(() => new Set(ids), [ids])
+  // Al cambiar el filtro o la búsqueda se vuelve a la primera tanda
+  useEffect(() => { setFilasVisibles(TANDA_FILAS) }, [categoria, busqueda])
+  const alBajarLista = e => {
+    const el = e.currentTarget
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 200) {
+      setFilasVisibles(n => (n < candidatos.length ? n + TANDA_FILAS : n))
+    }
+  }
 
   const alternar = id => setIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   const seleccionarVisibles = () => setIds(prev => [...new Set([...prev, ...candidatos.map(p => p.id)])])
@@ -457,8 +467,8 @@ export default function ModalBatchPrice({ isOpen, onClose, cuentaId, categorias 
                   </button>
                 </div>
               </div>
-              <ul className="max-h-56 md:max-h-[26rem] overflow-y-auto divide-y divide-slate-100">
-                {candidatos.slice(0, MAX_FILAS).map(p => {
+              <ul onScroll={alBajarLista} className="max-h-56 md:max-h-[26rem] overflow-y-auto divide-y divide-slate-100">
+                {candidatos.slice(0, filasVisibles).map(p => {
                   const marcado = idsSet.has(p.id)
                   // Un precio por línea. Con "Todos los precios" se muestran los que el producto tiene definidos.
                   const lineas = camposVisibles
@@ -503,8 +513,11 @@ export default function ModalBatchPrice({ isOpen, onClose, cuentaId, categorias 
                 })}
                 {candidatos.length === 0 && <li className="px-3 py-6 text-center text-xs text-slate-400">No hay productos con ese filtro</li>}
               </ul>
-              {candidatos.length > MAX_FILAS && (
-                <div className="px-3 py-2 bg-slate-50 text-[11px] text-slate-500">{`Se muestran ${MAX_FILAS} de ${candidatos.length}. Escribe en el buscador para acotar.`}</div>
+              {candidatos.length > filasVisibles && (
+                <div className="px-3 py-2 bg-slate-50 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                  <span>{`Se muestran ${filasVisibles} de ${candidatos.length}. Baja para ver más.`}</span>
+                  <button type="button" onClick={() => setFilasVisibles(candidatos.length)} className="font-bold text-amber-700 hover:underline">Ver todos</button>
+                </div>
               )}
             </div>
           )}
