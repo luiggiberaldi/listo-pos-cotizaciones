@@ -60,11 +60,13 @@ await prueba('F5-5', 'editar el propio cliente no avisa contra sí mismo', `
   SELECT count(*) INTO v_n FROM public.buscar_clientes_parecidos(v_cuenta, 'OP113 F5 propio ' || v_tok, v_tel, NULL, v_cli);
   IF v_n > 0 THEN RAISE EXCEPTION 'se avisó contra sí mismo'; END IF;`)
 
-await prueba('F5-6', 'clientes de otra empresa y "personal de la empresa" no generan avisos', `
+await prueba('F5-6', 'un cliente de otra empresa no genera avisos; "personal de la empresa" no cuenta como duplicado (solo como teléfono de trabajador)', `
   ${alta("'OP113 F5 ajeno ' || v_tok", 'v_tel', 'NULL', 'v_otra')}
-  ${alta("'OP113 F5 empleado ' || v_tok", 'v_tel', 'NULL', 'v_cuenta', "'personal'")}
   SELECT count(*) INTO v_n FROM public.buscar_clientes_parecidos(v_cuenta, 'nada', v_tel, NULL);
-  IF v_n > 0 THEN RAISE EXCEPTION 'avisó por cliente de otra empresa o por personal (% )', v_n; END IF;`)
+  IF v_n > 0 THEN RAISE EXCEPTION 'avisó por cliente de otra empresa (%)', v_n; END IF;
+  ${alta("'OP113 F5 empleado ' || v_tok", 'v_tel', 'NULL', 'v_cuenta', "'personal'")}
+  SELECT count(*) INTO v_n FROM public.buscar_clientes_parecidos(v_cuenta, 'OP113 F5 empleado ' || v_tok, v_tel, NULL) WHERE NOT ('telefono_trabajador' = ANY(motivos));
+  IF v_n > 0 THEN RAISE EXCEPTION 'el personal de la empresa contó como duplicado (%)', v_n; END IF;`)
 
 await prueba('F5-7', 'orden: primero coincidencias por documento, luego teléfono, luego nombre; con varios motivos juntos', `
   ${alta("'OP113 F5 nom ' || v_tok")}
@@ -99,6 +101,14 @@ await prueba('F5-10', 'la lista de relleno tiene cámara de auditoría', `
   INSERT INTO public.clientes_valores_relleno (tipo, valor, nota) VALUES ('telefono', '4249999999', 'prueba OP113');
   IF NOT EXISTS (SELECT 1 FROM public.auditoria_cambios WHERE tabla = 'clientes_valores_relleno' AND tipo = 'INSERT' AND ts > now() - interval '1 minute') THEN
     RAISE EXCEPTION 'la cámara no grabó el alta en la lista de relleno'; END IF;`)
+
+await prueba('F5-11', 'teléfono de un trabajador: avisa "teléfono de un trabajador" y NO cuenta como duplicado de los clientes que ya lo tienen', `
+  ${alta("'OP113 F5 Trabajador ' || v_tok", 'v_tel', 'NULL', 'v_cuenta', "'personal'")}
+  v_cli2 := v_cli;
+  ${alta("'OP113 F5 cliente con tel de trabajador'", 'v_tel')}
+  SELECT array_agg(m ORDER BY m) INTO v_m FROM (SELECT unnest(motivos) m FROM public.buscar_clientes_parecidos(v_cuenta, 'Cliente nuevo', '+58' || substr(v_tel, 2), NULL)) z;
+  IF v_m IS DISTINCT FROM ARRAY['telefono_trabajador'] THEN RAISE EXCEPTION 'motivos inesperados: %', v_m; END IF;
+  IF (SELECT cliente_id FROM public.buscar_clientes_parecidos(v_cuenta, 'Cliente nuevo', v_tel, NULL) LIMIT 1) IS DISTINCT FROM v_cli2 THEN RAISE EXCEPTION 'no señaló al trabajador'; END IF;`)
 
 const fallas = resultados.filter(x => !x).length
 console.log(`\n${resultados.length - fallas}/${resultados.length} pruebas OK`)

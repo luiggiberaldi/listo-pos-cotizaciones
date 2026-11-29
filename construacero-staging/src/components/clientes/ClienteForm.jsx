@@ -505,14 +505,19 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
       {/* OP-2026-113 Fase 5: aviso amarillo de cliente parecido */}
       {parecidos?.length > 0 && (
         <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-sm text-amber-900 space-y-2" role="alert">
-          <p className="font-semibold">Este cliente se parece a {parecidos.length === 1 ? 'otro ya registrado' : `${parecidos.length} ya registrados`}:</p>
+          <p className="font-semibold">Revisa antes de guardar:</p>
           <ul className="space-y-1">
-            {parecidos.map(p => (
-              <li key={p.id}>
-                <span className="font-semibold">{p.nombre}</span> — de {p.vendedor}
-                <span className="text-amber-700"> ({p.motivo_texto}{p.activo ? '' : ', inactivo'})</span>
-              </li>
-            ))}
+            {parecidos.map(p => (p.motivos || []).includes('telefono_trabajador')
+              ? (
+                <li key={`trab-${p.id || p.nombre}`}>
+                  El teléfono es de un trabajador: <span className="font-semibold">{p.nombre}</span>. Usa el teléfono del cliente.
+                </li>
+              ) : (
+                <li key={p.id}>
+                  Se parece a <span className="font-semibold">{p.nombre}</span> — de {p.vendedor}
+                  <span className="text-amber-700"> ({p.motivo_texto}{p.activo ? '' : ', inactivo'})</span>
+                </li>
+              ))}
           </ul>
           <p className="text-xs text-amber-700">Revisa que no sea el mismo cliente. Si lo es, pide a administración que te lo asigne en lugar de crear otro.</p>
           <div className="flex gap-2 pt-1">

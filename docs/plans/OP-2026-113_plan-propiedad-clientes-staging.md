@@ -136,5 +136,5 @@ Si quieres cambiar alguna, dilo antes de la fase correspondiente (D1 → fase 3;
 | 1–2 | ✅ Staging (en vivo 6/6) | Informe: [OP-2026-113 ejecución](../operaciones/OP-2026-113_propiedad-clientes-ejecucion.md) |
 | 3 | ✅ Staging (base 13/13, en vivo 9/9) | Mismo informe. Falta revisión visual de las ventanas |
 | 4 | ✅ Staging (base 9/9, en vivo 7/7) | Mismo informe |
-| 5 | ✅ Staging (base 10/10, en vivo 8/8) | Mismo informe. Migración 336 (no 337) |
+| 5 | ✅ Staging (base 11/11, en vivo 10/10; incluye regla de teléfono de trabajador) | Mismo informe. Migración 336 (no 337) |
 | 6–9 | ⏳ Pendiente | — |

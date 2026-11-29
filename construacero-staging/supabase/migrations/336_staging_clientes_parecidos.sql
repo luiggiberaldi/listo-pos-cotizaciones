@@ -73,7 +73,6 @@ INSERT INTO public.clientes_valores_relleno (cuenta_id, tipo, valor, nota) VALUE
   (NULL, 'telefono',  public.op113_clave_telefono('+584000000000'), 'Relleno genérico'),
   (NULL, 'telefono',  public.op113_clave_telefono('4120000000'),    'Relleno genérico'),
   (NULL, 'telefono',  public.op113_clave_telefono('+584144257691'), 'Teléfono de la empresa'),
-  (NULL, 'telefono',  public.op113_clave_telefono('+584125331209'), 'Por confirmar: lo usan varios clientes (¿teléfono de oficina?)'),
   (NULL, 'documento', public.op113_normalizar_rif('V4444444'),    'Relleno'),
   (NULL, 'documento', public.op113_normalizar_rif('V00000000'),   'Relleno'),
   (NULL, 'documento', public.op113_normalizar_rif('V40000000'),   'Relleno'),
@@ -94,19 +93,38 @@ RETURNS TABLE (cliente_id UUID, nombre TEXT, vendedor_nombre TEXT, activo BOOLEA
 LANGUAGE sql STABLE
 SET search_path = public
 AS $$
-  WITH q AS MATERIALIZED (   -- MATERIALIZED: la consulta del usuario (y la lista de relleno) se evalúa UNA vez, no por cada cliente
+  WITH tel AS MATERIALIZED (
+    SELECT CASE WHEN t IS NULL OR t ~ '^(\d)\1+$' OR t ~ '0000000$' THEN NULL ELSE t END AS t
+      FROM (SELECT public.op113_clave_telefono(p_telefono) AS t) x
+  ), trab AS MATERIALIZED (
+    -- ¿El teléfono es de un trabajador? ("personal de la empresa" o usuario del sistema). Un teléfono de
+    -- trabajador puesto a un cliente es un error de carga: se avisa aparte y NO cuenta como duplicado.
+    SELECT w.id, w.nombre
+      FROM tel,
+           LATERAL (SELECT c.id, c.nombre FROM public.clientes c
+                     WHERE c.cuenta_id = p_cuenta_id AND c.tipo_cliente = 'personal'
+                       AND public.op113_clave_telefono(c.telefono) = tel.t
+                       AND (p_excluir IS NULL OR c.id <> p_excluir)
+                    UNION ALL
+                    SELECT NULL::uuid, u.nombre FROM public.usuarios u
+                     WHERE u.cuenta_id = p_cuenta_id AND u.activo
+                       AND public.op113_clave_telefono(u.telefono) = tel.t
+                    LIMIT 1) w
+     WHERE tel.t IS NOT NULL
+  ), q AS MATERIALIZED (   -- MATERIALIZED: la consulta del usuario (y la lista de relleno) se evalúa UNA vez, no por cada cliente
     SELECT public.op113_clave_nombre(p_nombre) AS nkey,
-           CASE WHEN t IS NULL OR t ~ '^(\d)\1+$' OR t ~ '0000000$'
+           CASE WHEN tel.t IS NULL
+                  OR EXISTS (SELECT 1 FROM trab)
                   OR EXISTS (SELECT 1 FROM public.clientes_valores_relleno r
-                              WHERE r.tipo = 'telefono' AND r.valor = t
+                              WHERE r.tipo = 'telefono' AND r.valor = tel.t
                                 AND (r.cuenta_id IS NULL OR r.cuenta_id = p_cuenta_id))
-                THEN NULL ELSE t END AS tkey,
+                THEN NULL ELSE tel.t END AS tkey,
            CASE WHEN EXISTS (SELECT 1 FROM public.clientes_valores_relleno r
                               WHERE r.tipo = 'documento' AND r.valor = public.op113_normalizar_rif(p_rif)
                                 AND (r.cuenta_id IS NULL OR r.cuenta_id = p_cuenta_id))
                 THEN NULL ELSE public.op113_doc_letra(p_rif) END AS dl,
            public.op113_doc_numero(p_rif) AS dnum
-      FROM (SELECT public.op113_clave_telefono(p_telefono) AS t) x
+      FROM tel
   ), cand AS (
     SELECT c.id, c.nombre, c.activo, c.vendedor_id,
            array_remove(ARRAY[
@@ -133,10 +151,13 @@ AS $$
     SELECT cand.id, cand.nombre, u.nombre AS vendedor_nombre, cand.activo, cand.motivos
       FROM cand LEFT JOIN public.usuarios u ON u.id = cand.vendedor_id
      WHERE cardinality(cand.motivos) > 0
+    UNION ALL
+    SELECT trab.id, trab.nombre, NULL, true, ARRAY['telefono_trabajador'] FROM trab
   )
   SELECT id, nombre, vendedor_nombre, activo, motivos
     FROM res
-   ORDER BY ('documento' = ANY(motivos)) DESC, ('telefono' = ANY(motivos)) DESC, cardinality(motivos) DESC, nombre
+   ORDER BY ('telefono_trabajador' = ANY(motivos)) DESC, ('documento' = ANY(motivos)) DESC,
+            ('telefono' = ANY(motivos)) DESC, cardinality(motivos) DESC, nombre
    LIMIT GREATEST(1, LEAST(COALESCE(p_limite, 5), 20));
 $$;
 

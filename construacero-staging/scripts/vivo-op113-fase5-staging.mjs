@@ -41,6 +41,20 @@ try {
   if (b.d?.id) creados.push(b.d.id)
   anotar('P7', b.status === 201 && b.d.posible_duplicado_de === creados[0], `el jefe crea igual otro cliente con el mismo teléfono → HTTP ${b.status}, marcado como posible duplicado del original: ${b.d?.posible_duplicado_de === creados[0] ? 'sí' : 'no'}`)
 
+  // Teléfono de un trabajador ("personal de la empresa") en la empresa de prueba
+  const telTrab = '0412' + String(1000000 + Math.floor(Math.random() * 8999999))
+  const [w] = await sqlStaging(`insert into clientes (nombre, telefono, vendedor_id, cuenta_id, activo, tipo_cliente)
+    values ('OP113 Vivo Trabajador ${tok}', '${telTrab}', '${vend.id}', '${s.cuentaId}', true, 'personal') returning id`, true)
+  creados.push(w.id)
+  const pt = await parecidos({ nombre: 'Cliente Nuevo Cualquiera', telefono: '+58' + telTrab.slice(1) })
+  const p0 = pt?.parecidos?.[0]
+  anotar('P9', !!p0?.motivos?.includes('telefono_trabajador') && p0.nombre === `OP113 Vivo Trabajador ${tok}`,
+    `teléfono de un trabajador → ${p0 ? `${p0.motivo_texto} (${p0.nombre})` : 'sin aviso'}`)
+  // Caso real en la empresa principal de staging (copia de producción): el teléfono que se repetía en 6 clientes
+  const real = await sqlStaging(`select motivos from buscar_clientes_parecidos('afd14f92-d764-4f85-936f-1faffe7767ea', 'Cliente Nuevo', '+584125331209', null)`, true)
+  anotar('P10', real.length === 1 && real[0].motivos.join() === 'telefono_trabajador',
+    `caso real (teléfono repetido en 6 clientes) → ${real.length} aviso(s): ${real.map(r => r.motivos.join('+')).join(', ')} (esperado 1: teléfono de trabajador, sin los 6 "duplicados")`)
+
   const [au] = await sqlStaging(`select count(*)::int n from auditoria where accion = 'CREAR_CLIENTE' and entidad_id::text = '${creados[1]}' and meta->>'posible_duplicado_de' = '${creados[0]}'`)
   anotar('P8', au?.n === 1, 'la bitácora del alta guarda a qué cliente se parecía')
 } finally {

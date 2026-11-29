@@ -390,3 +390,32 @@ describe('OP-2026-113 Fase 5 — clientes parecidos', () => {
     expect(cuerpoInsert().posible_duplicado_de).toBe('p1')
   })
 })
+
+describe('OP-2026-113 Fase 5 — teléfono de un trabajador', () => {
+  const trabajador = { cliente_id: 'w1', nombre: 'Niki Ramirez', vendedor_nombre: null, activo: true, motivos: ['telefono_trabajador'] }
+  it('modo avisar: se crea, no queda marcado como duplicado y la bitácora anota el teléfono de trabajador', async () => {
+    setAuth(op('vendedor'))
+    mockAltaConParecidos([trabajador])
+    const res = await handleCrearCliente(request({ nombre: 'Cliente X', telefono: '+584125550000' }), ENV_AVISAR)
+    expect(res.status).toBe(201)
+    expect(cuerpoInsert()).not.toHaveProperty('posible_duplicado_de')
+    expect(registrarAuditoria.mock.calls[0][2].meta.telefono_trabajador).toBe('Niki Ramirez')
+  })
+  it('modo bloquear: un vendedor no puede usar el teléfono de un trabajador; administración sí', async () => {
+    setAuth(op('vendedor'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([trabajador]))
+    const res = await handleCrearCliente(request({ nombre: 'Cliente X' }), ENV_BLOQUEAR)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('Ese teléfono es de un trabajador (Niki Ramirez). Usa el teléfono del cliente.')
+    vi.clearAllMocks()
+    setAuth(op('administracion'))
+    mockAltaConParecidos([trabajador])
+    expect((await handleCrearCliente(request({ nombre: 'Cliente X' }), ENV_BLOQUEAR)).status).toBe(201)
+  })
+  it('la ruta de parecidos traduce el motivo', async () => {
+    setAuth(op('vendedor'))
+    fetchMock.mockResolvedValueOnce(jsonResponse([trabajador]))
+    const res = await handleBuscarParecidos(reqParecidos({ nombre: 'X', telefono: '1' }), ENV_AVISAR)
+    expect((await res.json()).parecidos[0]).toMatchObject({ nombre: 'Niki Ramirez', motivos: ['telefono_trabajador'], motivo_texto: 'teléfono de un trabajador' })
+  })
+})

@@ -42,7 +42,7 @@ export function modoAntiduplicado(env) {
   const m = String(env?.CLIENTES_ANTIDUPLICADO_MODO || '').trim().toLowerCase();
   return m === 'avisar' || m === 'bloquear' ? m : 'apagado';
 }
-const MOTIVO_PARECIDO = { documento: 'mismo documento', telefono: 'mismo teléfono', nombre: 'mismo nombre' };
+const MOTIVO_PARECIDO = { documento: 'mismo documento', telefono: 'mismo teléfono', nombre: 'mismo nombre', telefono_trabajador: 'teléfono de un trabajador' };
 const textoMotivos = (motivos = []) => motivos.map(m => MOTIVO_PARECIDO[m] || m).join(', ');
 
 /** Llama a buscar_clientes_parecidos. Si falla, devuelve [] (nunca impide guardar por un error del aviso). */
@@ -522,17 +522,25 @@ export async function handleCrearCliente(request, env) {
 
   // OP-2026-113 Fase 5: clientes parecidos (no bloquea en modo "avisar"; marca para revisión).
   let posibleDuplicadoDe = null;
+  let telefonoTrabajador = null;
   const modoDup = modoAntiduplicado(env);
   if (modoDup !== 'apagado' && tipo_cliente !== 'personal') {
     const parecidos = await buscarParecidos(env, headers, user.id, { nombre, telefono, rif: rif_cedula });
-    if (parecidos.length) {
-      const fuerte = parecidos.find(p => (p.motivos || []).some(m => m === 'documento' || m === 'telefono'));
-      if (modoDup === 'bloquear' && fuerte && !['administracion', 'jefe', 'desarrollador'].includes(operador.rol)) {
+    // El teléfono de un trabajador puesto a un cliente es un error de carga, no un duplicado.
+    telefonoTrabajador = parecidos.find(p => (p.motivos || []).includes('telefono_trabajador'))?.nombre || null;
+    const duplicados = parecidos.filter(p => !(p.motivos || []).includes('telefono_trabajador'));
+    const puedeForzar = ['administracion', 'jefe', 'desarrollador'].includes(operador.rol);
+    if (modoDup === 'bloquear' && telefonoTrabajador && !puedeForzar) {
+      return jsonError(`Ese teléfono es de un trabajador (${telefonoTrabajador}). Usa el teléfono del cliente.`, 409, request);
+    }
+    if (duplicados.length) {
+      const fuerte = duplicados.find(p => (p.motivos || []).some(m => m === 'documento' || m === 'telefono'));
+      if (modoDup === 'bloquear' && fuerte && !puedeForzar) {
         return jsonError(
           `Se parece a "${fuerte.nombre}" — asignado a ${fuerte.vendedor_nombre || 'sin vendedor'} (${textoMotivos(fuerte.motivos)}). Pide a administración que lo revise.`,
           409, request);
       }
-      posibleDuplicadoDe = parecidos[0].cliente_id;
+      posibleDuplicadoDe = duplicados[0].cliente_id;
     }
   }
 
@@ -598,7 +606,7 @@ export async function handleCrearCliente(request, env) {
     categoria: 'CLIENTE', accion: 'CREAR_CLIENTE',
     descripcion: `Cliente "${payload.nombre}" registrado${finalVendedorId !== operador.id ? ' a nombre de otro vendedor' : ''}`,
     entidadTipo: 'cliente', entidadId: data?.id || null,
-    meta: { vendedor_id: finalVendedorId, creado_por: operador.id || null, tipo_cliente: payload.tipo_cliente, posible_duplicado_de: posibleDuplicadoDe },
+    meta: { vendedor_id: finalVendedorId, creado_por: operador.id || null, tipo_cliente: payload.tipo_cliente, posible_duplicado_de: posibleDuplicadoDe, telefono_trabajador: telefonoTrabajador },
     ip: v.ip,
   });
 
