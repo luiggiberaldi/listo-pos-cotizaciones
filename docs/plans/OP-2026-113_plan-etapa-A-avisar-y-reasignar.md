@@ -39,7 +39,7 @@
 | R4 | Desactivar los 2 clientes de prueba "Prueba" (V999.999.999 y V999.999.998) que siguen activos | El dueño, desde Clientes |
 | R5 | Foto de cifras de antes (Claude, solo lectura) | Misma consulta del cuadre de la Fase 9 |
 
-**Punto de partida del auditor de saldos (2:00 a. m.):** ya venía en rojo **antes** de este caso por 4 hallazgos viejos documentados el 2026-10-26 en [seguimiento-avisos-nocturnos-20261026.md](../operaciones/seguimiento-avisos-nocturnos-20261026.md): 3 comisiones con centavos o liberación que no cuadran (#2121, #4020, #4179) y 1 despacho anulado con comisión viva (#1898, $170,64). **Decisión del dueño (2026-11-30): esos 4 casos se ignoran; son de hace mucho tiempo y la empresa los da por vencidos. No se corrigen.** Para esta etapa la regla es: **después de encender, el auditor puede mostrar esos mismos 4, pero ninguno nuevo.**
+**Punto de partida del auditor de saldos (2:00 a. m.):** ya venía en rojo **antes** de este caso por 4 hallazgos viejos documentados el 2026-10-26 en [seguimiento-avisos-nocturnos-20261026.md](../operaciones/seguimiento-avisos-nocturnos-20261026.md): 3 comisiones con centavos o liberación que no cuadran (#2121, #4020, #4179) y 1 despacho anulado con comisión viva (#1898, $170,64). **Decisión del dueño (2026-11-30): esos 4 casos se ignoran; son de hace mucho tiempo y la empresa los da por vencidos. No se corrigen.** Para esta etapa la regla es: **desde el 30/11 el auditor los ignora solo ([OP-2026-118](../operaciones/OP-2026-118_auditor-ignora-4-comisiones-vencidas.md)) y debe salir en verde; si sale en rojo, es algo nuevo.**
 
 ## 3. Cómo se enciende (pasos)
 
@@ -70,7 +70,7 @@ No se hará una reasignación "de prueba" con comisiones reales: moverían diner
 | Qué | Quién | Cuándo | Bien si… |
 |---|---|---|---|
 | Suma total de comisiones | Claude (solo lectura) | Cada mañana | Igual a la foto + las comisiones nuevas del día (nunca cambia por reasignar) |
-| Auditor de las 2:00 a. m. | Claude | Cada mañana | Solo los 4 hallazgos viejos (ignorados por decisión del dueño), **ninguno nuevo** |
+| Auditor de las 2:00 a. m. | Claude | Cada mañana | **En verde** (los 4 viejos ya se ignoran solos) |
 | Avisos amarillos y marcados | Desarrollador (ventana Revisión) | Día 2 y día 3 | Los marcados son parecidos reales, no ruido. Si un teléfono genérico salta mucho, se agrega a la lista de "relleno" |
 | Quejas del equipo | Dueño | Días 1–3 | Sin quejas de que el aviso estorbe. **Si 3–5 días van bien → se puede pasar a la Etapa C ("bloquear")** |
 

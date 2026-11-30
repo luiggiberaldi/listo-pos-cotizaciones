@@ -203,7 +203,30 @@ const fmt = (n) => Number(n).toLocaleString('es-VE', { minimumFractionDigits: 2,
 
 // ─── Ejecución ───────────────────────────────────────────────────────────────
 const started = Date.now()
-const [rows, comRows] = await Promise.all([q(SQL), q(SQL_COMISIONES)])
+const [rows, comRowsCrudos] = await Promise.all([q(SQL), q(SQL_COMISIONES)])
+
+// ─── Casos viejos dados por vencidos (decisión del dueño, 2026-11-30, OP-2026-113) ──
+// Comisiones antiguas documentadas en docs/operaciones/seguimiento-avisos-nocturnos-20261026.md
+// que la empresa da por vencidas y NO se corrigen. Se ignoran SOLO mientras sigan con el mismo
+// total: si alguna cambia, vuelve a avisar. Cada noche se informa cuántas se ignoraron.
+const COMISIONES_IGNORADAS = {
+  '989ac5e7-a093-4290-ae71-8be083924df4': { total: 16.67, nota: 'DES #4179, descuadre de centavos' },
+  'caa27157-b694-4c83-97f4-c4ad2fd5dc85': { total: 0.53, nota: 'DES #4020, descuadre de centavos' },
+  'e29648d0-55d9-4414-b484-fa985654625d': { total: 4.33, nota: 'DES #2121, liberado mayor que el total' },
+  'b245cc04-7f52-4bf7-bbfa-0304f0c6dde5': { total: 170.64, nota: 'DES #1898 anulado con comisión viva' },
+}
+function esIgnorada(d) {
+  const ig = d && COMISIONES_IGNORADAS[d.id]
+  return !!ig && Math.abs(Number(d.total) - ig.total) < 0.005
+}
+const ignoradas = []
+const comRows = comRowsCrudos.map((r) => {
+  const detalle = Array.isArray(r.detalle) ? r.detalle : []
+  const quitar = detalle.filter(esIgnorada)
+  if (quitar.length === 0) return r
+  for (const d of quitar) ignoradas.push(`${r.check_id}: ${COMISIONES_IGNORADAS[d.id].nota}`)
+  return { ...r, n: Math.max(0, Number(r.n) - quitar.length), detalle: detalle.filter((d) => !esIgnorada(d)) }
+})
 const secs = ((Date.now() - started) / 1000).toFixed(1)
 
 console.log(`Auditor de saldos y comisiones — principal (${ref})`)
@@ -225,6 +248,11 @@ if (total > 0) {
 }
 
 // ─── Sección 2: comisiones ───────────────────────────────────────────────────
+if (ignoradas.length > 0) {
+  console.log('')
+  console.log(`ℹ️ ${ignoradas.length} caso(s) viejo(s) de comisiones ignorados (la empresa los da por vencidos, decisión del 2026-11-30):`)
+  for (const t of ignoradas) console.log(`   ${t}`)
+}
 // Hard fails: C1–C5 (corrupción de dinero). Warnings: W1–W3 (cobertura).
 const HARD = new Set(['C1_identidad', 'C2_liberacion', 'C3_duplicados', 'C4_pagos_imposibles', 'C5_huerfanas'])
 const hardFails = comRows.filter(r => HARD.has(r.check_id) && Number(r.n) > 0)
@@ -274,7 +302,8 @@ if (process.env.GITHUB_STEP_SUMMARY) {
       : `- Comisiones (invariantes): ❌ ${hardFails.map(r => `${r.check_id}=${r.n}`).join(', ')}`,
     warnings.length === 0
       ? `- Comisiones (cobertura ${VENTANA_DIAS}d): ✅ sin huecos`
-      : `- Comisiones (cobertura ${VENTANA_DIAS}d): ⚠️ ${warnings.map(r => `${r.check_id}=${r.n}`).join(', ')}`, '']
+      : `- Comisiones (cobertura ${VENTANA_DIAS}d): ⚠️ ${warnings.map(r => `${r.check_id}=${r.n}`).join(', ')}`,
+    ...(ignoradas.length ? [`- Casos viejos ignorados (decisión del dueño 2026-11-30): ${ignoradas.length}`] : []), '']
   if (total > 0) {
     lines.push('| Cliente | Deuda col | Deuda ledger | Δ | Favor col | Favor ledger | Δ |',
       '|---|---|---|---|---|---|---|')
