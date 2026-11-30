@@ -1,6 +1,6 @@
 # OP-2026-123 — Sobrante en abonos (Saldo a Favor / Vuelto), Cierre Diario y Pagos Combinados (Fase Staging)
 
-**Fecha:** 2026-11-30 · **Plan:** [OP-2026-123](../plans/OP-2026-123_plan-abono-sobrante-cxc.md) · **Rama:** `feat/op-123-abono-sobrante-cxc` · **Entorno aplicado:** **Staging** (`spupqgkdsgohxxfoxydl` + `construacero-staging` versión `060cc038-c39e-4a2d-b7d9-c50f0a69c075`) · **Producción:** **sin tocar** (migración `329` preparada con su vuelta atrás, pendiente de tu autorización escrita tras probar en staging).
+**Fecha:** 2026-11-30 · **Plan:** [OP-2026-123](../plans/OP-2026-123_plan-abono-sobrante-cxc.md) · **Solicitud de cambio:** [#127](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/127) (`feat/op-123-abono-sobrante-cxc`) · **Entorno aplicado:** **Staging** (`spupqgkdsgohxxfoxydl` + `construacero-staging` versión `060cc038-c39e-4a2d-b7d9-c50f0a69c075`) · **Producción:** **lista para aplicar** (sin tocar todavía; respaldo previo guardado y migración `329` lista a un clic).
 
 ## En resumen
 
