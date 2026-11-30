@@ -3,6 +3,8 @@ import fs from 'node:fs'
 // ─── Auditor nocturno — PRINCIPAL (SOLO LECTURA) ─────────────────────────────
 // SECCIÓN 1: saldos de clientes (replay del ledger vs columnas).
 // SECCIÓN 2: integridad del ledger de comisiones vs despachos entregados.
+// SECCIÓN 3 (OP-2026-119): "pagos de más" — clientes cuyos pagos superan sus
+// deudas (el sobrante queda escondido y se come la próxima compra a crédito).
 //
 // Regla sección 1: el ledger (cuentas_por_cobrar) es la fuente de verdad. Las
 // columnas saldo_pendiente / saldo_a_favor de clientes deben coincidir con el
@@ -199,11 +201,32 @@ ORDER BY GREATEST(ABS(GREATEST(0, ROUND(cl.saldo_pendiente::numeric,4)) - COALES
                   ABS(GREATEST(0, ROUND(cl.saldo_a_favor::numeric,4)) - COALESCE(r.favor_ok,0))) DESC
 LIMIT 50`
 
+// OP-2026-119: clientes cuyos pagos superan sus deudas (vista v_cxc_pagado_de_mas).
+const SQL_PAGADO_DE_MAS = `
+SELECT v.cliente_id, cl.nombre, v.pagado_de_mas_usd::numeric(14,2) AS monto
+FROM public.v_cxc_pagado_de_mas v JOIN public.clientes cl ON cl.id = v.cliente_id
+ORDER BY v.pagado_de_mas_usd DESC`
+
+// Casos viejos que esperan respuesta de administración/caja (OP-2026-119, grupos C y D).
+// Se ignoran SOLO mientras sigan con el mismo monto: si cambian, vuelven a avisar.
+const PAGADO_DE_MAS_PENDIENTES = {
+  '67533d57-1c90-4296-bd76-27ef791ec765': { monto: 356.00, nota: 'Carlos Escalona — abono de $356 contado dos veces (espera a caja)' },
+  '8d78c17c-d141-4586-b122-d67836314242': { monto: 1051.00, nota: 'Adalberto Rojas — abonos de mayo sin compra a crédito (espera a administración)' },
+  '03fe9433-ed48-480f-9f62-bc0df3a00fb2': { monto: 600.00, nota: 'A_40, C.A — abono de mayo sin compra a crédito (espera a administración)' },
+}
+
 const fmt = (n) => Number(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 // ─── Ejecución ───────────────────────────────────────────────────────────────
 const started = Date.now()
-const [rows, comRowsCrudos] = await Promise.all([q(SQL), q(SQL_COMISIONES)])
+const [rows, comRowsCrudos, pagadoDeMasRows] = await Promise.all([q(SQL), q(SQL_COMISIONES), q(SQL_PAGADO_DE_MAS)])
+const pagadoDeMasPendientes = []
+const pagadoDeMasNuevos = []
+for (const r of pagadoDeMasRows) {
+  const conocido = PAGADO_DE_MAS_PENDIENTES[r.cliente_id]
+  if (conocido && Math.abs(Number(r.monto) - conocido.monto) < 0.005) pagadoDeMasPendientes.push(conocido.nota)
+  else pagadoDeMasNuevos.push(r)
+}
 
 // ─── Casos viejos dados por vencidos (decisión del dueño, 2026-11-30, OP-2026-113) ──
 // Comisiones antiguas documentadas en docs/operaciones/seguimiento-avisos-nocturnos-20261026.md
@@ -245,6 +268,17 @@ if (total > 0) {
     console.log(`  ${r.nombre}: ${fmt(r.deuda_col)}/${fmt(r.deuda_ok)} (Δ ${fmt(r.deuda_delta)}) · ${fmt(r.favor_col)}/${fmt(r.favor_ok)} (Δ ${fmt(r.favor_delta)})`)
   }
   if (total > rows.length) console.log(`  … y ${total - rows.length} más (mostrando top ${rows.length} por magnitud).`)
+}
+
+// ─── Sección 3: pagos de más (OP-2026-119) ──────────────────────────────────
+console.log('')
+console.log(pagadoDeMasNuevos.length === 0
+  ? '✅ PAGOS DE MÁS: 0 clientes nuevos con pagos que superan sus deudas.'
+  : `❌ PAGOS DE MÁS: ${pagadoDeMasNuevos.length} cliente(s) con pagos que superan sus deudas.`)
+for (const r of pagadoDeMasNuevos) console.log(`   ${r.nombre}: $${fmt(r.monto)}`)
+if (pagadoDeMasPendientes.length > 0) {
+  console.log(`ℹ️ ${pagadoDeMasPendientes.length} caso(s) viejo(s) de pagos de más esperando respuesta (OP-2026-119):`)
+  for (const t of pagadoDeMasPendientes) console.log(`   ${t}`)
 }
 
 // ─── Sección 2: comisiones ───────────────────────────────────────────────────
@@ -303,7 +337,11 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     warnings.length === 0
       ? `- Comisiones (cobertura ${VENTANA_DIAS}d): ✅ sin huecos`
       : `- Comisiones (cobertura ${VENTANA_DIAS}d): ⚠️ ${warnings.map(r => `${r.check_id}=${r.n}`).join(', ')}`,
-    ...(ignoradas.length ? [`- Casos viejos ignorados (decisión del dueño 2026-11-30): ${ignoradas.length}`] : []), '']
+    ...(ignoradas.length ? [`- Casos viejos ignorados (decisión del dueño 2026-11-30): ${ignoradas.length}`] : []),
+    pagadoDeMasNuevos.length === 0
+      ? `- Pagos de más: ✅ 0 nuevos${pagadoDeMasPendientes.length ? ` (${pagadoDeMasPendientes.length} viejos esperando respuesta, OP-2026-119)` : ''}`
+      : `- Pagos de más: ❌ **${pagadoDeMasNuevos.length} cliente(s)**: ${pagadoDeMasNuevos.map(r => `${r.nombre} $${fmt(r.monto)}`).join(', ')}`,
+    '']
   if (total > 0) {
     lines.push('| Cliente | Deuda col | Deuda ledger | Δ | Favor col | Favor ledger | Δ |',
       '|---|---|---|---|---|---|---|')
@@ -325,9 +363,9 @@ if (process.env.GITHUB_STEP_SUMMARY) {
 
 // Exit: hard fails de comisiones o divergencias de saldo tumban el run (correo +
 // webhook). Warnings solo se reportan.
-const exitCode = (total > 0 || hardFails.length > 0) ? 1 : 0
+const exitCode = (total > 0 || hardFails.length > 0 || pagadoDeMasNuevos.length > 0) ? 1 : 0
 if (exitCode === 1) {
-  console.log('\n❌ Resultado: FALLO (saldos divergentes o invariantes de comisiones rotos).')
+  console.log('\n❌ Resultado: FALLO (saldos divergentes, invariantes de comisiones rotos o pagos de más nuevos).')
 } else if (warnings.length > 0) {
   console.log('\n⚠️ Resultado: OK con advertencias (revisar reporte).')
 } else {

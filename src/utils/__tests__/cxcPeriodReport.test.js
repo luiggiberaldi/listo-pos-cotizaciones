@@ -71,6 +71,24 @@ describe('construirReportePeriodoCxC', () => {
     expect(reporte.kpis.saldoFinalNeto).toBe(70)
   })
 
+  it('OP-2026-119: "Ajuste de cuenta" cierra deuda sin contar como dinero ni como pago sin clasificar', () => {
+    const reporte = construirReportePeriodoCxC({
+      clientes: [cliente],
+      transacciones: [
+        movimiento('cargo', 'cargo', 195, '2026-09-02T12:00:00-04:00'),
+        movimiento('ajuste', 'abono', 195, '2026-09-03T12:00:00-04:00', { forma_pago_abono: 'Ajuste de cuenta' }),
+      ],
+      rango: rangoSeptiembre,
+      ahora: new Date('2026-10-05T12:00:00-04:00'),
+    })
+
+    expect(reporte.kpis.totalAbonos).toBe(195)
+    expect(reporte.kpis.totalCobrado).toBe(0)
+    expect(reporte.kpis.totalAbonosSinClasificar).toBe(0)
+    expect(reporte.kpis.totalAbonosAjuste).toBe(195)
+    expect(reporte.kpis.saldoFinalNeto).toBe(0)
+  })
+
   it('separa del dinero métodos desconocidos y montos de abonos incompletamente declarados', () => {
     const reporte = construirReportePeriodoCxC({
       clientes: [cliente],
