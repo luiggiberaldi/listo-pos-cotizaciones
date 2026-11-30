@@ -15,14 +15,14 @@ const migStaging = fs.readFileSync(path.resolve(raiz, 'supabase/staging/338_stag
 const migProd = fs.readFileSync(path.resolve(raiz, 'supabase/migrations/329_abono_sobrante_y_pareja.sql'), 'utf8')
 
 describe('OP-2026-123 · Contrato de FichaClienteModal y paridad de migraciones', () => {
-  it('expone pagos combinados, opciones de sobrante, recibo WhatsApp y anulación en pareja', () => {
+  it('expone pagos combinados, opciones de sobrante y anulación en pareja (sin tarjeta de WhatsApp por decisión del dueño)', () => {
     expect(modal).toContain('data-testid="abono-agregar-linea"')
     expect(modal).toContain('data-testid="saldo-favor-agregar-linea"')
     expect(modal).toContain('data-testid="abono-excedente-panel"')
     expect(modal).toContain('data-testid="abono-destino-saldo-favor"')
     expect(modal).toContain('data-testid="abono-destino-vuelto"')
     expect(modal).toContain('data-testid="abono-ajustar-deuda"')
-    expect(modal).toContain('data-testid="recibo-whatsapp-card"')
+    expect(modal).not.toContain('data-testid="recibo-whatsapp-card"')
     expect(modal).toContain('data-testid="anular-pareja-checkbox"')
     expect(modal).toContain('faltaDecisionExcedente')
   })

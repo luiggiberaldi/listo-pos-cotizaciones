@@ -268,18 +268,14 @@ try {
     // Confirmar abono + saldo a favor
     await btnConfirmar.click()
 
-    // Verificar recibo de WhatsApp, encabezados de saldos y etiquetas "Pago dividido"
-    await page.waitForSelector('[data-testid="recibo-whatsapp-card"]', { timeout: 15000 })
+    // Verificar encabezados de saldos y etiquetas "Pago dividido" (sin tarjeta WhatsApp por decisión del dueño)
+    await page.waitForSelector('[data-testid="badge-pago-dividido"]', { timeout: 15000 })
     assert(await page.getByText('Sin deuda pendiente').isVisible(), 'Encabezado cambia a Sin deuda pendiente ($0.00)')
     assert(await page.getByText('Saldo a Favor: $256.02').isVisible(), 'Encabezado muestra Saldo a Favor: $256.02')
-
-    const reciboTxt = await page.locator('[data-testid="recibo-whatsapp-card"]').innerText()
-    assert(reciboTxt.includes('Constructora Los Andes') && reciboTxt.includes('256,02'), 'Tarjeta de comprobante para WhatsApp visible con montos exactos')
-
-    await page.waitForSelector('[data-testid="badge-pago-dividido"]', { timeout: 10000 })
+    assert((await page.locator('[data-testid="recibo-whatsapp-card"]').count()) === 0, 'Recuadro de WhatsApp oculto según decisión del dueño')
     assert((await page.locator('[data-testid="badge-pago-dividido"]').count()) === 2, 'Ambos movimientos muestran etiqueta "Pago dividido"')
 
-    await page.locator('[data-testid="recibo-whatsapp-card"]').scrollIntoViewIfNeeded()
+    await page.locator('[data-testid="badge-pago-dividido"]').first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(SHOT_DIR, 'op123_02_whatsapp_y_pago_dividido.png') })
 
     // Abrir modal de anulación desde cualquiera de las dos filas divididas

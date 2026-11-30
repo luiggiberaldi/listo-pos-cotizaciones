@@ -8,7 +8,7 @@
 - **Qué hace ahora en staging:**
   1. **Manejo inteligente del sobrante en Abonos:** muestra qué despachos se están cubriendo y, si el monto supera la deuda, exige elegir conscientemente entre **Pasar sobrante a Saldo a Favor**, **Se entregó vuelto al cliente** o **Ajustar monto a la deuda exacta**. Si se elige Saldo a Favor, liquida la deuda (\$113,98 → deuda \$0,00) y carga el sobrante (\$256,02) en **un solo paso seguro** sin crear jamás *"pagos de más"* escondidos.
   2. **Cuadre exacto en el Cierre Diario (`finanzas-sync`):** lee línea por línea los abonos combinados y suma en su cartera real el dinero líquido que entra en la ficha como Saldo a Favor, sin contarlo dos veces en devoluciones, excedentes de despachos, cruces ni cuando el cliente gasta ese saldo días después.
-  3. **Pagos combinados, Anulación en pareja y Recibo para WhatsApp:** activa **"+ Agregar otra forma de pago"** en abonos y saldos a favor, enlaza ambas mitades con la etiqueta **"Pago dividido"** para poder **anular el pago completo junto** (bloqueándolo si el cliente ya gastó parte de ese saldo a favor) y muestra el comprobante listo para copiar y pegar en WhatsApp.
+  3. **Pagos combinados y Anulación en pareja:** activa **"+ Agregar otra forma de pago"** en abonos y saldos a favor y enlaza ambas mitades con la etiqueta **"Pago dividido"** para poder **anular el pago completo junto** (bloqueándolo si el cliente ya gastó parte de ese saldo a favor). *(Por decisión del dueño al revisar en vivo en staging, se retiró el recuadro de comprobante por WhatsApp porque no se usará).*
 
 ---
 

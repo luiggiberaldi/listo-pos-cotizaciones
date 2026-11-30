@@ -1,7 +1,7 @@
 // src/components/clientes/FichaClienteModal.jsx
 // Modal ficha del cliente: historial de crédito + formulario de abono
 import { useState, useEffect, useRef } from 'react'
-import { X, CreditCard, ArrowUpCircle, ArrowDownCircle, AlertCircle, RefreshCw, DollarSign, Hash, Phone, FileText, ChevronRight, Handshake, RotateCcw, ShoppingBag, ChevronDown, Briefcase, Repeat, Plus, Copy, Check, Link2 } from 'lucide-react'
+import { X, CreditCard, ArrowUpCircle, ArrowDownCircle, AlertCircle, RefreshCw, DollarSign, Hash, Phone, FileText, ChevronRight, Handshake, RotateCcw, ShoppingBag, ChevronDown, Briefcase, Repeat, Plus, Link2 } from 'lucide-react'
 import { useCuentasCobrar, useRegistrarAbono, useRevertirAbono, useRegistrarSaldoFavor, useRegistrarDevolucionCredito, useCruzarSaldoFavor, useResumenCuentaCliente } from '../../hooks/useCuentasCobrar'
 import { useVentasCliente } from '../../hooks/useClientes'
 import { useConfigNegocio } from '../../hooks/useConfigNegocio'
@@ -9,7 +9,7 @@ import useAuthStore from '../../store/useAuthStore'
 import { fmtUsdSimple as fmtUsd } from '../../utils/format'
 import { rankEntities } from '../../utils/entitySearch'
 import { saldosCorridos, saldoDeLinea } from '../../utils/cxcSaldos'
-import { analizarPagoAbono, construirTextoReciboWhatsApp, normalizarLineasPago, round2 } from '../../utils/abonoSobrante'
+import { analizarPagoAbono, normalizarLineasPago, round2 } from '../../utils/abonoSobrante'
 import EstadoBadge from '../cotizaciones/EstadoBadge'
 import { showToast } from '../ui/Toast'
 import { apiUrl } from '../../services/apiBase'
@@ -234,18 +234,6 @@ function FormAbono({ clienteId, clienteNombre = 'Cliente', saldo, saldoFavorActu
       ? Number(res.r.nuevoSaldoFavor)
       : round2(saldoFavorActual + (esAFavor ? analisis.excedente : 0))
 
-    const reciboTexto = construirTextoReciboWhatsApp({
-      clienteNombre,
-      totalRecibido: totalIngresado,
-      montoAbono,
-      excedente: analisis.excedente,
-      destinoExcedente: tieneExcedente ? destinoExcedente : null,
-      lineas: analisis.lineasLimpias,
-      despachosCubiertos: analisis.despachosCubiertos,
-      deudaRestante: deudaNueva,
-      saldoFavorTotal: favorNuevo,
-    })
-
     claveRef.current = null
     setDuplicado(null)
     setLineas([{ metodo: 'Efectivo $', monto: '', referencia: '' }])
@@ -257,7 +245,6 @@ function FormAbono({ clienteId, clienteNombre = 'Cliente', saldo, saldoFavorActu
       excedenteAFavor: esAFavor ? analisis.excedente : 0,
       nuevoSaldo: deudaNueva,
       nuevoSaldoFavor: favorNuevo,
-      reciboTexto,
     })
   }
 
@@ -1107,12 +1094,9 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
   const [motivoAnular, setMotivoAnular] = useState('')
   const [errorAnular, setErrorAnular] = useState(null)
   const [anularPareja, setAnularPareja] = useState(true)
-  const [ultimoReciboWhatsApp, setUltimoReciboWhatsApp] = useState(null)
-  const [copiadoWhatsApp, setCopiadoWhatsApp] = useState(false)
   const [verAnulados, setVerAnulados] = useState(false)
   const [anulados, setAnulados] = useState(null)
   useEffect(() => { setMotivoAnular(''); setErrorAnular(null); setAnularPareja(true) }, [abonoARevertir])
-  useEffect(() => { setUltimoReciboWhatsApp(null); setCopiadoWhatsApp(false) }, [cliente?.id, isOpen])
   useEffect(() => {
     if (!verAnulados || !cliente?.id) return
     let vivo = true
@@ -1448,48 +1432,6 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
                 </div>
               )}
 
-              {/* OP-2026-123: Comprobante listo para copiar y pegar en WhatsApp */}
-              {ultimoReciboWhatsApp && (
-                <div data-testid="recibo-whatsapp-card" className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-emerald-900">
-                      Comprobante listo para WhatsApp
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        data-testid="recibo-whatsapp-copiar"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(ultimoReciboWhatsApp)
-                            setCopiadoWhatsApp(true)
-                            showToast('Comprobante copiado para WhatsApp', 'success')
-                            setTimeout(() => setCopiadoWhatsApp(false), 3000)
-                          } catch {
-                            showToast('No se pudo copiar automáticamente; selecciona el texto', 'error')
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors"
-                      >
-                        {copiadoWhatsApp ? <Check size={12} /> : <Copy size={12} />}
-                        {copiadoWhatsApp ? 'Copiado' : 'Copiar para WhatsApp'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUltimoReciboWhatsApp(null)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white"
-                        title="Cerrar comprobante"
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  </div>
-                  <pre className="text-[11px] text-slate-700 bg-white border border-emerald-100 rounded-lg p-2.5 whitespace-pre-wrap font-sans leading-relaxed select-all">
-                    {ultimoReciboWhatsApp}
-                  </pre>
-                </div>
-              )}
-
               {/* Formulario según acción seleccionada */}
               {puedeRegistrarAbono && cxcAction === 'abono' && saldo > 0 && (
                 <FormAbono
@@ -1504,10 +1446,6 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
                     setSaldoLocal(prev => resultado?.nuevoSaldo != null ? resultado.nuevoSaldo : Math.max(0, (prev ?? saldo) - montoAbonado))
                     if (excFavor > 0 || resultado?.nuevoSaldoFavor != null) {
                       setSaldoFavorLocal(prev => resultado?.nuevoSaldoFavor != null ? resultado.nuevoSaldoFavor : (prev ?? saldoFavor) + excFavor)
-                    }
-                    if (resultado?.reciboTexto) {
-                      setUltimoReciboWhatsApp(resultado.reciboTexto)
-                      setCopiadoWhatsApp(false)
                     }
                     refetch()
                   }}
@@ -1971,7 +1909,6 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
                       } else if (mov.tipo === 'abono') {
                         setSaldoLocal(prev => (prev ?? Number(cliente.saldo_pendiente || 0)) + Number(mov.monto_usd))
                       }
-                      setUltimoReciboWhatsApp(null)
                       setAbonoARevertir(null)
                     } catch (e) {
                       setErrorAnular(e?.message || 'No se pudo anular el movimiento')
