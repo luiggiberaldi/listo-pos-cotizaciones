@@ -46,8 +46,8 @@ Otros ajustes: el guardarraíl de stock negativo mira los 2 productos; se corrig
 
 **Verificado en vivo:** corrida manual en GitHub Actions sobre esta rama (`#46355776018`): **128/128 pasos, 0 fallidos, 69 s**, todo en staging.
 
-**Pendiente:** la edición profunda de un despacho sigue sin paso propio en el Probador (la cubre `audit-despacho-edicion-profunda.mjs`, que corre aparte); queda como mejora futura.
-**Estado de publicación:** rama `docs/op-117-auditoria-e2e-inventario`, sin solicitud de cambio todavía.
+**Resuelto en la parte 3:** la edición profunda ya tiene pasos propios en el Probador.
+**Estado de publicación:** publicada en main con la solicitud #125 (commit efccfb0c).
 
 ## Parte 3 — Edición profunda en el Probador y revisión del Auditor de saldos
 
@@ -65,4 +65,4 @@ Detalles que salieron al probar: (1) hay que usar el **Jefe de prueba**, porque 
 **Auditor de saldos — por qué fallaba cada día.** No era inventario: los saldos de clientes cuadraban (0 divergentes). Fallaba por **4 comisiones viejas** (#4179, #4020, #2121, #1898) que la empresa da por vencidas. El caso [OP-2026-118](OP-2026-118_auditor-ignora-4-comisiones-vencidas.md) ya las deja de contar y se publicó hoy. Se corrió el Auditor a mano sobre `main` (`#46356528518`): **terminó en verde**. Queda por confirmar que la corrida programada de las 10:00 a. m. (hora Venezuela) de hoy también salga verde.
 
 **Probadores afectados (regla OP-105):** el Probador nocturno (1:00 a. m.) pasa de 123 a 133 pasos; el Auditor de saldos no cambió en este caso.
-**Pendiente:** publicar la rama (sin solicitud de cambio todavía; el Probador nocturno real seguirá con la versión vieja hasta que se publique).
+**Publicado:** solicitud #125, commit efccfb0c. Desde la siguiente corrida de la 1:00 a. m. el Probador usa los 133 pasos. Pendiente de verificar: la primera corrida programada tras publicar y la corrida programada del Auditor de saldos.
