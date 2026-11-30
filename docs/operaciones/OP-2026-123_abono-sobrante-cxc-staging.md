@@ -1,6 +1,6 @@
-# OP-2026-123 — Sobrante en abonos (Saldo a Favor / Vuelto), Cierre Diario y Pagos Combinados (Fase Staging)
+# OP-2026-123 — Sobrante en abonos (Saldo a Favor / Vuelto), Cierre Diario y Pagos Combinados
 
-**Fecha:** 2026-11-30 · **Plan:** [OP-2026-123](../plans/OP-2026-123_plan-abono-sobrante-cxc.md) · **Solicitud de cambio:** [#127](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/127) (`feat/op-123-abono-sobrante-cxc`) · **Entorno aplicado:** **Staging** (`spupqgkdsgohxxfoxydl` + `construacero-staging` versión `060cc038-c39e-4a2d-b7d9-c50f0a69c075`) · **Producción:** **lista para aplicar** (sin tocar todavía; respaldo previo guardado y migración `329` lista a un clic).
+**Fecha:** 2026-11-30 · **Plan:** [OP-2026-123](../plans/OP-2026-123_plan-abono-sobrante-cxc.md) · **Solicitud de cambio:** [#127](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/127) · **Estado:** **Publicado en producción el 2026-11-30** (`oyfyuszgjwcepjpngclv` migración `329` aplicada con `0` centavos alterados + `spupqgkdsgohxxfoxydl` migración `338` en staging).
 
 ## En resumen
 
@@ -49,13 +49,11 @@
 
 ---
 
-## Paquete listo para paso a Producción (chequeo previo completado)
+## Publicación en Producción (2026-11-30)
 
-- **Producción sigue intacta (`oyfyuszgjwcepjpngclv`):** verificada en modo **solo lectura**; el Auditor de saldos y comisiones (`scripts/auditor-saldos-main.mjs`) dio **"todo consistente"** (`0` saldos divergentes, `0` pagos de más nuevos, comisiones íntegras).
-- **Respaldo previo guardado fuera de GitHub:** instantánea de saldos, totales (`1.329` clientes · deuda `\$81.372,52` · saldo a favor `\$680,77` · `1.078` movimientos CxC) y definiciones originales de funciones y disparadores guardada en `construacero-backups/op-2026-123-prod-precheck/`.
-- **Paridad verificada al 100 % con el esquema real de producción:** comprobado que `public.cxc_num`, los 5 disparadores de `cuentas_por_cobrar` (`trg_archivar_cxc_borrado`, `trg_auditoria_camara`, `trg_set_cuenta_id_cuentas_por_cobrar`, `trg_sync_saldo_pendiente`, `trg_sync_saldo_pendiente_delete`) y la firma actual de `cxc_registrar_abono_atomico` coinciden línea por línea con `supabase/migrations/329_abono_sobrante_y_pareja.sql` y su reversa `329_abono_sobrante_y_pareja_rollback.sql`.
-- **Staging limpio:** eliminada la cuenta demostrativa temporal (`demo-op123@construacero.staging`) dejando `0` filas residuales.
-- **Secuencia exacta de publicación (lista para ejecutar en menos de 1 minuto cuando digas *"pásalo a producción"*):**
-  1. Aplicar `329_abono_sobrante_y_pareja.sql` con guardas automáticas de centavos (`node scripts/aplicar-op123-produccion.mjs --confirmar-produccion=OP-2026-123`).
-  2. Fusionar la solicitud de cambio en `main` (dispara automáticamente `deploy-worker.yml` en Cloudflare Workers con el nuevo frontend y servidor).
-  3. Correr `node scripts/auditor-saldos-main.mjs` en solo lectura para confirmar cuadre total, anotar el commit final en `REGISTRO.md` y retirar la carpeta de trabajo `construacero-op-123`.
+- **Respaldo previo guardado fuera de GitHub:** instantánea pre-aplicación guardada en `construacero-backups/op-2026-123-prod-precheck/snapshot-pre-apply-2026-11-30T18-17-28-317Z.json`.
+- **Migración `329_abono_sobrante_y_pareja.sql` aplicada y verificada al centavo (`oyfyuszgjwcepjpngclv`):**
+  - Antes: `1.329` clientes · deuda `\$81.372,52` · saldo a favor `\$680,77` · `1.078` filas CxC · `3` pagos de más viejos (`\$2.007,00`).
+  - Después: `1.329` clientes · deuda `\$81.372,52` · saldo a favor `\$680,77` · `1.078` filas CxC · `3` pagos de más viejos (`\$2.007,00`) · `0` sobrecargas de `cxc_registrar_abono_atomico` · `pago_grupo_id = true` · `cxc_anular_pago_dividido = true`.
+- **Solicitud de cambio [#127](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/127) fusionada en `main`:** dispara el despliegue automático de Cloudflare Workers (`listo-pos-cotizaciones`).
+- **Staging limpio:** eliminada la cuenta demostrativa temporal (`demo-op123@construacero.staging`) con `0` residuos.
