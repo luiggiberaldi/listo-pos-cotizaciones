@@ -1,7 +1,7 @@
 # OP-2026-113 — Fase 9: guion del día de producción
 
 **Fecha de preparación:** 2026-11-29 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Informe de las fases 0–7:** [ejecución](OP-2026-113_propiedad-clientes-ejecucion.md) · **Ensayo:** [Fase 8](OP-2026-113_fase8-ensayo-general.md)
-**Estado:** ✅ **Pasos 1–4 hechos en producción el 2026-11-29** (con el "sí" escrito del dueño, 11:10–11:15 p. m.), todo con interruptores apagados. Paso 5 (comprobación en pantalla): ver la bitácora al final. Etapas de encendido (paso 6): **pendientes**, cada una necesita un "sí" nuevo.
+**Estado:** ✅ **Pasos 1–5 hechos en producción (2026-11-29/30)** (con el "sí" escrito del dueño, 11:10–11:15 p. m.), todo con interruptores apagados. Etapas de encendido (paso 6): **pendientes**, cada una necesita un "sí" nuevo.
 
 ## En resumen
 
@@ -151,5 +151,5 @@ Después de cada etapa: repetir la foto. Con la reasignación encendida es **nor
 | 11:13 p. m. | Cuadre después de la base | **Idéntico** (clientes, inactivos, comisiones, suma, distintas al dueño 29, reasignaciones 54, ambas huellas). Fecha de actualización de los clientes intacta |
 | 11:13 p. m. | Ventana Revisión (datos) | 3 comisiones a nombre de otro vendedor ($2,13 — caso aparte D4), 89 parejas de posibles duplicados, 130 tipos cruzados, 6 clientes con teléfono de un trabajador |
 | 11:14 p. m. | 4. Publicación | PR [#111](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/111) fusionada (commit `0139eeb0`). Servidor publicado: versión **`1db468f2-9763-4c99-80c9-4a01ac5c0060`** (anterior, para volver atrás: **`ccb2c360-72f1-435f-b2e4-cce1aabae14b`**). Vercel en verde. Interruptores confirmados en el registro: `false` / `apagado` / `false`. Rutas nuevas responden 401 sin sesión (existen) |
-| — | 5. Comprobación en pantalla | ⏳ Pendiente: la hace el dueño (Claude no entra a producción con usuario y contraseña) |
+| 12:07 a. m. (30/11) | 5. Comprobación en pantalla | ✅ El dueño confirmó "todo bien": pantalla Clientes carga y muestra Revisión. Cliente de prueba "Prueba" (V999.999.999) creado por el jefe: en la base quedó `creado_por` = el jefe, `creado_por_nombre` = su nombre, `dueno_original_fuente = registro`, y en Auditoría "Cliente \"Prueba\" registrado" (`CREAR_CLIENTE`). El servidor consultó parecidos (modo apagado, sin aviso), como se esperaba. Pendiente: desactivar ese cliente de prueba |
 | 30/11 | Cambio pedido por el dueño al ver la pantalla | El botón **Revisión** y la ruta `/api/clientes/revision` quedan **solo para el desarrollador** (antes: administración, jefe y desarrollador). Pruebas 1.414/1.414. Staging no se cambió (sigue mostrándolo a administración y jefe) |
