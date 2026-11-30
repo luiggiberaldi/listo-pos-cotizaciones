@@ -281,7 +281,7 @@ async function verificarUI() {
     await page.click('a[href="/reportes"]')
     await page.waitForSelector('button:has-text("Por cobrar")', { timeout: 20000 })
     await page.click('button:has-text("Por cobrar")')
-    await page.waitForSelector('text=Cuadre contable', { timeout: 30000 })
+    await page.waitForSelector('text=Te deben', { timeout: 30000 })
     await page.waitForTimeout(800)
 
     const texto = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
@@ -297,14 +297,10 @@ async function verificarUI() {
     for (const vieja of ['Notas a crédito', 'Pagos aplicados', 'Saldo a favor actual', 'te deben $']) {
       assert(!texto.includes(vieja), `Ya no se muestra "${vieja}"`)
     }
-    assert(texto.includes('✓ Cuadra con el saldo de cada cliente'), 'Cuadre plegado con su estado visible: cuadra')
-    assert(!texto.includes('deuda al final $230.00'), 'El detalle del cuadre está plegado (no estorba)')
-    await page.click('summary:has-text("Cuadre contable")')
-    const textoCuadre = (await page.locator('body').innerText()).replace(/\u00a0/g, ' ')
-    assert(textoCuadre.includes('Deuda al inicio $110.00'), 'Cuadre: deuda al inicio $110.00 (nota vieja $120 − pago $10)')
-    assert(textoCuadre.includes('notas $150.00'), 'Cuadre: notas $150.00 ($100 + $50 en los últimos 30 días)')
-    assert(textoCuadre.includes('pagos $30.00'), 'Cuadre: pagos $30.00')
-    assert(textoCuadre.includes('deuda al final $230.00'), 'Cuadre: deuda al final $230.00')
+    // OP-2026-120: el recuadro "Cuadre contable" ya no está en el resumen (solo aparece un aviso rojo si algo no cuadra).
+    for (const quitado of ['Cuadre contable', 'Cuadra con el saldo de cada cliente', 'Deuda al inicio', 'Revisar: algo no cuadra']) {
+      assert(!texto.includes(quitado), `Ya no se muestra "${quitado}" (todo cuadra en staging)`)
+    }
     // Fase 3: solo dos vistas (Resumen y Clientes).
     assert(texto.includes('Clientes (1)'), 'Vista Clientes muestra 1 cliente')
     for (const vieja of ['Alertas (', 'Movimientos (', 'Proveedores (']) {

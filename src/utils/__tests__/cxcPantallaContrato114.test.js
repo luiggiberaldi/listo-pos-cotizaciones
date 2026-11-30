@@ -94,14 +94,17 @@ describe('H3 · Fase 2 (activas)', () => {
     expect(tab).toContain('aria-label="Antigüedad de la deuda"')
   })
 
-  it('P6 · el cuadre contable está plegado y se abre solo si algo no cuadra', () => {
-    expect(tab).toContain('<details open={cuadreConProblema}')
+  it('P6 · (OP-2026-120) sin recuadro "Cuadre contable"; solo aviso rojo si algo no cuadra', () => {
+    expect(tab).not.toContain('Cuadre contable ·')
+    expect(tab).toContain('{cuadreConProblema && (')
     expect(tab).toContain('cxcData?.revisionesSaldoActual?.length > 0')
     expect(tab).toContain('kpis.totalAbonosSinClasificar > 0')
   })
 
-  it('P11 · saldo a favor y pagos de más solo como línea, si hay montos', () => {
-    expect(tab).toContain('(r.saldoAFavor > 0 || r.pagadoDeMas > 0)')
+  it('P11 · (OP-2026-120) saldo a favor como línea si hay monto; sin "Pagos de más sin deuda"', () => {
+    expect(tab).toContain('{r.saldoAFavor > 0 && (')
+    expect(tab).not.toContain('Pagos de más sin deuda:')
+    expect(tab).not.toContain('cxc-pagado-de-mas')
   })
 })
 
