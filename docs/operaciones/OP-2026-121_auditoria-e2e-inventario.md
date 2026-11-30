@@ -48,3 +48,21 @@ Otros ajustes: el guardarraíl de stock negativo mira los 2 productos; se corrig
 
 **Pendiente:** la edición profunda de un despacho sigue sin paso propio en el Probador (la cubre `audit-despacho-edicion-profunda.mjs`, que corre aparte); queda como mejora futura.
 **Estado de publicación:** rama `docs/op-117-auditoria-e2e-inventario`, sin solicitud de cambio todavía.
+
+## Parte 3 — Edición profunda en el Probador y revisión del Auditor de saldos
+
+**Edición profunda de un despacho (hecho).** Se agregaron 5 pasos más (53.7 a 53.11) al Probador nocturno:
+
+| Paso | Qué comprueba |
+|---|---|
+| 53.7 | Se rechazan (400) las líneas duplicadas, la cantidad 0, la lista vacía y editar un despacho ya entregado; ninguno mueve stock |
+| 53.8–53.9 | Despacho aprobado: subir de 5 a 7 unidades baja el stock 2, el total pasa de $175 a $225 y el Kardex sigue continuo |
+| 53.10–53.11 | Volver de 7 a 5: el stock y el total regresan al original (efecto neto cero) y el Kardex sigue continuo |
+
+Detalles que salieron al probar: (1) hay que usar el **Jefe de prueba**, porque el "desarrollador virtual" del Probador no existe como usuario y la base lo rechaza; (2) la copia del Worker que usa staging no tiene el mensaje claro de "líneas duplicadas" de producción (rechaza igual, pero con un mensaje genérico), por eso en los rechazos solo se exige el código 400.
+**Verificado en vivo:** corrida manual en GitHub Actions sobre esta rama (`#46357224096`): **133/133 pasos, 0 fallidos**, y las pruebas de código del mismo flujo también en verde.
+
+**Auditor de saldos — por qué fallaba cada día.** No era inventario: los saldos de clientes cuadraban (0 divergentes). Fallaba por **4 comisiones viejas** (#4179, #4020, #2121, #1898) que la empresa da por vencidas. El caso [OP-2026-118](OP-2026-118_auditor-ignora-4-comisiones-vencidas.md) ya las deja de contar y se publicó hoy. Se corrió el Auditor a mano sobre `main` (`#46356528518`): **terminó en verde**. Queda por confirmar que la corrida programada de las 10:00 a. m. (hora Venezuela) de hoy también salga verde.
+
+**Probadores afectados (regla OP-105):** el Probador nocturno (1:00 a. m.) pasa de 123 a 133 pasos; el Auditor de saldos no cambió en este caso.
+**Pendiente:** publicar la rama (sin solicitud de cambio todavía; el Probador nocturno real seguirá con la versión vieja hasta que se publique).

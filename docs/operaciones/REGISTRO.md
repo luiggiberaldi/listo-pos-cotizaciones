@@ -141,6 +141,7 @@
 | OP-2026-118 | 2026-11-30 | El auditor nocturno de saldos y comisiones deja de avisar por 4 comisiones viejas (#4179, #4020, #2121, #1898) que la empresa da por vencidas (decisión del dueño); solo mientras no cambien de monto | **Publicado** ([#116](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/116)); probado contra producción en solo lectura: "todo consistente" | [OP-2026-118_auditor-ignora-4-comisiones-vencidas.md](OP-2026-118_auditor-ignora-4-comisiones-vencidas.md) |
 | OP-2026-119 | 2026-11-30 | Auditoría y limpieza de los "pagos de más" (16 clientes en $0 con $4.969,71 escondidos) + alarma nocturna | **Publicado y aplicado el 2026-11-30.** Pagos de más: 16 clientes / $4.969,71 → 3 / $2.007 (Carlos Escalona, Adalberto Rojas y A_40 esperan respuesta). Los 16 siguen en deuda $0 y ningún saldo a favor cambió; Encendo ($195) y El Gran Adonay ($0,34) cerrados con "Ajuste de cuenta" por error del sistema ($195,34 sin cobrar). Auditor nocturno con sección de pagos de más: "todo consistente". Migración 328 aplicada; respaldo en construacero-backups | [#121](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/121) · unión `05db1ddb` | [OP-2026-119_auditoria-pagos-de-mas.md](OP-2026-119_auditoria-pagos-de-mas.md) |
 | OP-2026-120 | 2026-11-30 | Por cobrar: quitar los recuadros "Cuadre contable" (queda aviso rojo solo si algo no cuadra) y "Pagos de más sin deuda" (antes numerado OP-2026-118, renumerado porque ese número lo tomó otro caso) | **Reservado.** Hecho y probado en la rama `feat/op-118-quitar-cuadre`, sin publicar | — | (se agrega al publicar) |
+| OP-2026-121 | 2026-11-30 | Auditoría de inventario y e2e (solo lectura) + Probador nocturno ampliado con 10 pasos (ficha sin pisar stock, conteo físico, revertir Kardex, edición profunda de despacho) + revisión del Auditor de saldos | **Probador 133/133 en vivo (rama sin publicar)**; Auditor en verde tras OP-118 | — | [OP-2026-121_auditoria-e2e-inventario.md](OP-2026-121_auditoria-e2e-inventario.md) |
 
 **Nota:** los casos OP-2026-001 a 008 y 010 dicen "Ver documento" porque su estado se confirma leyendo el documento. Se completarán en la próxima revisión.
 
@@ -156,7 +157,7 @@ Carpetas de referencia:
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-121**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-122**).
 2. Crear el documento con el nombre `OP-AAAA-NNN_tema.md` y una sección "En resumen" al inicio.
 3. Agregar una fila a la tabla de arriba con el número, la fecha, el estado y el enlace.
 4. Si el caso se publica, poner el número de la solicitud de cambio y el commit en la fila.
