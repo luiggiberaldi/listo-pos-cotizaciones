@@ -337,6 +337,8 @@ En staging hay **4 comisiones anotadas en una empresa distinta a la de su despac
 | Herramientas | `scripts/backup-release17-produccion.mjs` acepta `--tablas=` (por defecto, igual que antes); `construacero-staging/scripts/cuadre-op113.mjs --sql` ya no exige el archivo de claves de staging |
 | Restaurar respaldo en producción | Verificado: el servidor manda `X-Audit-Skip: 1`, que los disparadores nuevos reconocen; restaurar no choca con "creado por no se puede cambiar" |
 
+**Cambio posterior (2026-11-30, pedido del dueño):** en producción, la ventana **Revisión** es solo para el desarrollador (botón y ruta del servidor). Staging sigue como estaba.
+
 **Ojo para el día de producción:**
 1. El código nuevo usa las columnas nuevas aunque los interruptores estén apagados: **primero la base, después el código**; para deshacer, al revés.
 2. En producción, **fusionar a `main` publica solo** el servidor y la página. Por eso las migraciones van antes de fusionar, y cada encendido de interruptor es una solicitud de cambio pequeña.

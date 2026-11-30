@@ -86,7 +86,7 @@ Los interruptores siguen apagados (`REASIGNAR_MUEVE_COMISIONES="false"`, `CLIENT
 ## 5. Comprobación en vivo con todo apagado 🟢
 
 Con un usuario de administración o jefe:
-- Abrir **Clientes**: la pantalla carga (falla N51 de staging ya corregida y con prueba). Botón **Revisión** visible para jefe/administración; abre con 3 pestañas. Esperado en la pestaña "Datos a corregir": unos **130 clientes con tipo cruzado** + los que tengan teléfono de un trabajador.
+- Abrir **Clientes**: la pantalla carga (falla N51 de staging ya corregida y con prueba). Botón **Revisión** visible solo para el desarrollador (desde 2026-11-30); abre con 3 pestañas. Esperado en la pestaña "Datos a corregir": unos **130 clientes con tipo cruzado** + los que tengan teléfono de un trabajador.
 - Crear un cliente de prueba claramente marcado ("PRUEBA OP113 — BORRAR") y comprobar en la base que tiene `creado_por` con el operador y `dueno_original_fuente = 'registro'`; en Auditoría aparece "Registró un nuevo cliente". Desactivarlo después.
 - Intentar crear otro con el mismo RIF escrito con puntos o guiones → mensaje "Ya existe un cliente con ese RIF/cédula: … asignado a …".
 - Un vendedor **no** puede crear un cliente a nombre de otro vendedor (queda a su nombre).
@@ -152,3 +152,4 @@ Después de cada etapa: repetir la foto. Con la reasignación encendida es **nor
 | 11:13 p. m. | Ventana Revisión (datos) | 3 comisiones a nombre de otro vendedor ($2,13 — caso aparte D4), 89 parejas de posibles duplicados, 130 tipos cruzados, 6 clientes con teléfono de un trabajador |
 | 11:14 p. m. | 4. Publicación | PR [#111](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/111) fusionada (commit `0139eeb0`). Servidor publicado: versión **`1db468f2-9763-4c99-80c9-4a01ac5c0060`** (anterior, para volver atrás: **`ccb2c360-72f1-435f-b2e4-cce1aabae14b`**). Vercel en verde. Interruptores confirmados en el registro: `false` / `apagado` / `false`. Rutas nuevas responden 401 sin sesión (existen) |
 | — | 5. Comprobación en pantalla | ⏳ Pendiente: la hace el dueño (Claude no entra a producción con usuario y contraseña) |
+| 30/11 | Cambio pedido por el dueño al ver la pantalla | El botón **Revisión** y la ruta `/api/clientes/revision` quedan **solo para el desarrollador** (antes: administración, jefe y desarrollador). Pruebas 1.414/1.414. Staging no se cambió (sigue mostrándolo a administración y jefe) |

@@ -107,7 +107,7 @@ export async function handleBuscarParecidos(request, env) {
   }, 200, request);
 }
 
-// OP-2026-113 Fase 7: listados de revisión para administración y jefe (solo lectura).
+// OP-2026-113 Fase 7: listados de revisión (solo lectura). Desde 2026-11-30, solo para el desarrollador.
 // Lee tres vistas de la base (migración 337), siempre filtradas por la empresa de quien consulta.
 const VISTAS_REVISION = {
   comisiones: 'v_comisiones_distintas_dueno?select=comision_id,despacho_numero,cliente_id,cliente_nombre,dueno_nombre,vendedor_comision_nombre,estado,monto,tiene_pago,creado_en&order=creado_en.desc',
@@ -118,8 +118,9 @@ export async function handleRevisionClientes(request, env) {
   const v = await validateOperator(request, env);
   if (v.error) return v.error;
   const { user, operador, headers } = v;
-  if (!ROLES_REASIGNAN.includes(operador.rol)) {
-    return jsonError('Solo administración, jefe o desarrollador pueden ver los listados de revisión', 403, request);
+  // Pedido del dueño (2026-11-30): los listados de revisión son solo para el desarrollador.
+  if (operador.rol !== 'desarrollador') {
+    return jsonError('Solo el desarrollador puede ver los listados de revisión', 403, request);
   }
   const partes = await Promise.all(Object.entries(VISTAS_REVISION).map(async ([clave, ruta]) => {
     const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${ruta}&cuenta_id=eq.${user.id}&limit=2000`, { headers });
