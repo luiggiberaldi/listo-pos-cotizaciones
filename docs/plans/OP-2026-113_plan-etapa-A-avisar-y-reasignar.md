@@ -111,5 +111,8 @@ No se hará una reasignación "de prueba" con comisiones reales: moverían diner
 |---|---|---|
 | 12:22 a. m. (30/11) | Foto de antes | 1.326 clientes, 1.845 comisiones, suma $24.603,71, 1.845 sin pagar, 54 reasignaciones, 0 marcados, huella de comisiones `efa55fd7…` |
 | 12:25 a. m. | Encendido | PR [#117](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/117), unión `dcdf7006`. Servidor **`eb10a160-25fd-4259-a5aa-eee3bd27a812`** (anterior: `1f54393c`). Registro de publicación: `REASIGNAR_MUEVE_COMISIONES="true"`, `CLIENTES_ANTIDUPLICADO_MODO="avisar"`, `TIPO_DOCUMENTO_ESTRICTO="false"` |
-| — | Requisitos R3 (avisar al equipo) y R4 (desactivar los 2 "Prueba") | ⏳ Pendientes del dueño |
-| — | Comprobación V1–V4 | ⏳ Pendiente |
+| 12:25 a. m. | Comprobación del dueño ("todo bien") | Creó "Pruebas" (V999.999.998). **No salió aviso, y era lo correcto**: "Pruebas" ≠ "Prueba" para el sistema, las cédulas no coinciden y el teléfono +584120000000 es de relleno. Se guardó sin marca. Los 3 clientes de prueba se **borraron** (sin ventas; quedan en la cámara de Auditoría) |
+| 12:27 a. m. | Revisión en la base | Comisiones 1.845, suma $24.603,71, huella `efa55fd7…` y 54 reasignaciones: **sin cambios** |
+| — | R4 (clientes de prueba) | ✅ Resuelto (borrados) |
+| — | Aviso amarillo en pantalla (V1–V2) y reasignación con motivo (V3) | ⏳ **No probados todavía en producción** (sí en staging). Prueba sugerida sin guardar nada: escribir el nombre de un cliente que ya existe en "Nuevo cliente", ver el aviso y pulsar "Revisar" |
+| — | R3 (avisar al equipo) | ⏳ Pendiente del dueño |
