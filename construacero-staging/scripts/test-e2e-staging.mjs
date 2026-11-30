@@ -248,6 +248,11 @@ const STEPS = [
   ['assert_vr_reverted', '53.4. Assert: reversión de entrega SIN reingreso (Release 17) y finanzas eliminadas'],
   ['replay_vr_reversal', '53.5. Replay de reversión no duplica el rollback'],
   ['assert_vr_reversal_replay', '53.6. Assert: replay no reingresa ni recrea finanzas'],
+  ['deep_edit_rechazos', '53.7. Edición profunda: se rechazan líneas duplicadas, cantidad 0, lista vacía y despacho entregado'],
+  ['deep_edit_subir', '53.8. Edición profunda de despacho aprobado: cantidad 5→7'],
+  ['assert_deep_edit_subir', '53.9. Assert: el stock baja 2, el total sube a $225 y el Kardex sigue continuo'],
+  ['deep_edit_bajar', '53.10. Edición profunda de despacho aprobado: cantidad 7→5 (vuelve al original)'],
+  ['assert_deep_edit_bajar', '53.11. Assert: el stock vuelve a 105, el total a $175 y el Kardex sigue continuo'],
   ['assert_transportista_report', '54. Assert: transportista local aparece en reporte'],
   ['assert_stock_post_vr', '55. Assert: stock=105 después de reversión (sin reingreso)'],
   ['anular_despacho', '56. Anular despacho de venta rápida'],
@@ -1674,6 +1679,63 @@ StagingE2ERunner.prototype.execute = async function executeDeterministic() {
     const commissions = await this.db(this.supabase.from('comisiones').select('id').eq('despachoid', d.ventaRapidaDespachoId), 'comisión replay reversión VR')
     assert(movements?.length === 0, 0, movements?.length, 'sin Kardex por reversión de entrega (sin reingreso)')
     assert(commissions?.length === 0, 0, commissions?.length, 'sin comisión recreada por replay de reversión')
+  }
+  // ── Edición profunda de un despacho aprobado (OP-2026-121) ──
+  // Usa el despacho de venta rápida, que en este punto está "despachada" (5u ya egresadas, stock 105).
+  // Sube a 7u y vuelve a 5u: efecto neto cero, así los pasos siguientes (anular → stock 110) no cambian.
+  const deepEditItems = async (cantidad) => {
+    const rows = await this.db(this.supabase.from('notas_despacho_items').select('producto_id,codigo_snap,nombre_snap,unidad_snap,cantidad,precio_unit_usd,descuento_pct,orden,origen,es_prestamo').eq('despacho_id', d.ventaRapidaDespachoId).order('orden', { ascending: true }), 'ítems del despacho VR')
+    assert(rows?.length === 1, 1, rows?.length, 'el despacho VR tiene una sola línea')
+    return rows.map(r => ({ ...r, cantidad, precio_unit_usd: Number(r.precio_unit_usd), descuento_pct: Number(r.descuento_pct || 0), es_prestamo: r.es_prestamo === true }))
+  }
+  const assertKardexAlineado = async (label) => {
+    const rows = await this.db(this.supabase.from('inventario_movimientos').select('tipo,cantidad,stock_anterior,stock_nuevo,creado_en,numero').eq('producto_id', d.productoId).order('creado_en', { ascending: true }).order('numero', { ascending: true }), `Kardex ${label}`)
+    let previous = null
+    for (const row of rows || []) {
+      const expected = round2(Number(row.stock_anterior) + (row.tipo === 'ingreso' ? Number(row.cantidad) : -Number(row.cantidad)))
+      assert(Math.abs(expected - Number(row.stock_nuevo)) <= 0.01, expected, row.stock_nuevo, `${label}: cuenta del movimiento`)
+      if (previous) assert(Math.abs(Number(previous.stock_nuevo) - Number(row.stock_anterior)) <= 0.01, previous.stock_nuevo, row.stock_anterior, `${label}: salto entre movimientos`)
+      previous = row
+    }
+    const product = await dbSingle('productos', 'stock_actual', d.productoId)
+    assert(previous && Math.abs(Number(product.stock_actual) - Number(previous.stock_nuevo)) <= 0.01, previous?.stock_nuevo, product.stock_actual, `${label}: stock actual = último movimiento`)
+  }
+  f.deep_edit_rechazos = async () => {
+    const [linea] = await deepEditItems(5)
+    const stockAntes = await this.productStock()
+    const editar = (items, despachoId = d.ventaRapidaDespachoId) => () => this.api('/api/despachos/editar-items', 'POST', { despachoId, items })
+    await expectApiError(editar([linea, { ...linea }]), 400, /duplicad/i, 'líneas duplicadas')
+    await expectApiError(editar([{ ...linea, cantidad: 0 }]), 400, /cantidad/i, 'cantidad cero')
+    await expectApiError(editar([]), 400, /vac/i, 'lista vacía')
+    // El despacho principal ya está entregado: la edición profunda solo vale para pendientes o aprobados.
+    await expectApiError(editar([{ ...linea, producto_id: d.productoId }], d.despachoId), 400, /pendientes o aprobados/i, 'despacho entregado')
+    const stockDespues = await this.productStock()
+    assert(stockDespues === stockAntes, stockAntes, stockDespues, 'los rechazos no movieron stock')
+  }
+  f.deep_edit_subir = async () => {
+    d.deepEditStockAntes = await this.productStock()
+    const items = await deepEditItems(7)
+    const result = await this.api('/api/despachos/editar-items', 'POST', { despachoId: d.ventaRapidaDespachoId, items })
+    assert(result.ok === true, 'ok', result, 'edición profunda aceptada')
+  }
+  f.assert_deep_edit_subir = async () => {
+    const stock = await this.productStock()
+    assert(stock === d.deepEditStockAntes - 2, d.deepEditStockAntes - 2, stock, 'stock tras subir de 5 a 7 (egresan 2 más)')
+    const row = await dbSingle('notas_despacho', 'estado,total_usd', d.ventaRapidaDespachoId)
+    assert(row.estado === 'despachada' && Number(row.total_usd) === 225, 'despachada / $225', row, 'total del despacho tras la edición')
+    await assertKardexAlineado('tras subir')
+  }
+  f.deep_edit_bajar = async () => {
+    const items = await deepEditItems(5)
+    const result = await this.api('/api/despachos/editar-items', 'POST', { despachoId: d.ventaRapidaDespachoId, items })
+    assert(result.ok === true, 'ok', result, 'edición profunda de vuelta aceptada')
+  }
+  f.assert_deep_edit_bajar = async () => {
+    const stock = await this.productStock()
+    assert(stock === d.deepEditStockAntes, d.deepEditStockAntes, stock, 'stock tras volver de 7 a 5')
+    const row = await dbSingle('notas_despacho', 'estado,total_usd', d.ventaRapidaDespachoId)
+    assert(row.estado === 'despachada' && Number(row.total_usd) === 175, 'despachada / $175', row, 'total vuelve al original')
+    await assertKardexAlineado('tras bajar')
   }
   f.assert_transportista_report = async () => { const result = await this.api('/api/transportistas/reporte'); const row = (result.items || []).find(item => item.id === d.transportistaTestId); assert(!!row, row, 'transportista reporte'); assert(row.es_local === true && Number(row.despachos) >= 1 && Number(row.despachos_comisionables) >= 1 && Number(row.flete_total_usd) >= 50 && Number(row.saldo_usd) >= d.transportistaNeto - 0.01 && Number(row.flete_nomina_usd || 0) === 0, row, 'reporte transportista externo') }
   f.assert_stock_post_vr = () => assertStock(105, 'stock VR después de reversión (sin reingreso)')
