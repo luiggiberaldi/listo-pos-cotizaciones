@@ -98,7 +98,7 @@ Encender un interruptor = cambiar su valor en `wrangler.toml` en una solicitud d
 
 | Etapa | Cuándo | Cambio | Qué notará el equipo | Qué vigilar |
 |---|---|---|---|---|
-| A | Día 1 | `REASIGNAR_MUEVE_COMISIONES = "true"` y `CLIENTES_ANTIDUPLICADO_MODO = "avisar"` | Al reasignar: piden **motivo** y preguntan si pasar las comisiones sin pagar (decisión D1). Al crear: aviso amarillo si se parece a otro cliente (no bloquea; queda marcado para Revisión) | Que las reasignaciones guarden el historial; suma total de comisiones igual antes y después; ventana Revisión con los marcados |
+| A ([plan detallado](../plans/OP-2026-113_plan-etapa-A-avisar-y-reasignar.md)) | Día 1 | `REASIGNAR_MUEVE_COMISIONES = "true"` y `CLIENTES_ANTIDUPLICADO_MODO = "avisar"` | Al reasignar: piden **motivo** y preguntan si pasar las comisiones sin pagar (decisión D1). Al crear: aviso amarillo si se parece a otro cliente (no bloquea; queda marcado para Revisión) | Que las reasignaciones guarden el historial; suma total de comisiones igual antes y después; ventana Revisión con los marcados |
 | B | 1–3 días después, **avisando antes al equipo** | `TIPO_DOCUMENTO_ESTRICTO = "true"` | Natural solo con V/E/P, Jurídico solo con J/G/C. **Los 130 clientes con tipo cruzado pedirán corrección cuando alguien los edite** | Quejas al editar clientes viejos; administración puede ir limpiándolos desde Revisión (decisión D5) |
 | C | Tras 3–5 días sin quejas en "avisar" | `CLIENTES_ANTIDUPLICADO_MODO = "bloquear"` | Un vendedor ya no puede crear un cliente con el mismo teléfono o documento que otro, ni con el teléfono de un trabajador; administración/jefe sí (queda marcado) | Vendedores bloqueados por error (p. ej. teléfonos compartidos legítimos → agregarlos a la lista de relleno) |
 
