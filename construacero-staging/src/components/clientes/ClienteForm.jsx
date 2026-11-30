@@ -1,7 +1,7 @@
 // src/components/clientes/ClienteForm.jsx
 // Formulario para crear o editar un cliente
 // Usado dentro de un Modal — recibe onSuccess para cerrar tras guardar
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { User, Hash, Phone, Mail, MapPin, StickyNote, Loader2, Tag, Building, Briefcase } from 'lucide-react'
 import { useCrearCliente, useActualizarCliente } from '../../hooks/useClientes'
 import { authFetch } from '../../services/authFetch'
@@ -35,8 +35,8 @@ const inputClass = `
 
 // ─── Valores iniciales vacíos ─────────────────────────────────────────────────
 const TIPOS_CLIENTE = [
-  { valor: 'natural',   label: 'Natural' },
-  { valor: 'juridico',  label: 'Jurídico' },
+  { valor: 'natural',   label: 'Natural (persona)' },
+  { valor: 'juridico',  label: 'Jurídico (empresa)' },
 ]
 
 const VACIO = {
@@ -52,13 +52,23 @@ const VACIO = {
   categoria:    '',
 }
 
-const PREFIJOS_RIF = ['V', 'J', 'E', 'G', 'P']
+const PREFIJOS_RIF = ['V', 'J', 'E', 'G', 'P', 'C']
+
+// OP-2026-113 Fase 6: cada tipo de cliente solo usa sus letras de documento.
+// Persona (Natural): V cédula, E extranjero, P pasaporte. Empresa (Jurídico): J, G gobierno, C comunal.
+const PREFIJOS_POR_TIPO = {
+  natural:  ['V', 'E', 'P'],
+  juridico: ['J', 'G', 'C'],
+  personal: ['V', 'E', 'P'],
+}
+const tipoDeLetra = letra => (PREFIJOS_POR_TIPO.juridico.includes(letra) ? 'juridico' : 'natural')
+const NOMBRE_TIPO = { natural: 'Natural (persona)', juridico: 'Jurídico (empresa)', personal: 'Personal de la empresa' }
 
 /** Separa "V24.457.713" o "J-30123456-7" en { prefijo, numero } */
 function parsearRif(rif) {
   if (!rif) return { prefijo: 'V', numero: '' }
   const limpio = rif.trim().toUpperCase()
-  const match = limpio.match(/^([VJEGP])-?(.*)$/)
+  const match = limpio.match(/^([VJEGPC])-?(.*)$/)
   if (match) return { prefijo: match[1], numero: match[2].replace(/\./g, '') }
   return { prefijo: 'V', numero: limpio.replace(/\./g, '') }
 }
@@ -107,11 +117,31 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
   const [rifPrefijo, setRifPrefijo] = useState('V')
   const [errores, setErrores] = useState({})
   const [errorGeneral, setErrorGeneral] = useState('')
+  // OP-2026-113 Fase 5: clientes parecidos (aviso amarillo, no bloquea)
+  const [parecidos, setParecidos] = useState(null)
+  // Los botones quedan fijos abajo y tapaban el aviso: al aparecer, se lleva a la vista (revisión en pantalla, Fase 8).
+  const avisoParecidosRef = useRef(null)
+  useEffect(() => {
+    if (parecidos?.length) avisoParecidosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [parecidos])
 
   const crearCliente    = useCrearCliente()
   const actualizarCliente = useActualizarCliente()
   const mutation = esEdicion ? actualizarCliente : crearCliente
   const cargando = mutation.isPending
+
+  // OP-2026-113 Fase 6: letras permitidas para el tipo elegido. Si un cliente viejo tiene una letra
+  // de otro tipo, se sigue mostrando (marcada) y se ofrece corregir el tipo con un clic.
+  const letrasDelTipo = PREFIJOS_POR_TIPO[campos.tipo_cliente] || PREFIJOS_RIF
+  const documentoCruzado = !!campos.rif_cedula && !letrasDelTipo.includes(rifPrefijo)
+  const prefijosVisibles = documentoCruzado ? [...letrasDelTipo, rifPrefijo] : letrasDelTipo
+  function cambiarTipo(val) {
+    setCampos(prev => ({ ...prev, tipo_cliente: val }))
+    const permitidas = PREFIJOS_POR_TIPO[val]
+    if (permitidas && !permitidas.includes(rifPrefijo)) setRifPrefijo(permitidas[0])
+    if (errores.tipo_cliente) setErrores(prev => ({ ...prev, tipo_cliente: '' }))
+    if (errorGeneral) setErrorGeneral('')
+  }
 
   // Cargar datos del cliente al editar o forzar tipo de cliente
   useEffect(() => {
@@ -145,6 +175,7 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
     // Limpiar error del campo al escribir
     if (errores[name]) setErrores(prev => ({ ...prev, [name]: '' }))
     if (errorGeneral) setErrorGeneral('')
+    if (parecidos) setParecidos(null)
   }
 
   function validar() {
@@ -196,8 +227,8 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
     return errs
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault()
+  async function handleSubmit(e, { saltarParecidos = false } = {}) {
+    e?.preventDefault?.()
     const errs = validar()
     if (Object.keys(errs).length) { setErrores(errs); return }
 
@@ -236,13 +267,34 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
         if (res.ok) {
           const result = await res.json()
           if (result.existe) {
-            const msg = `Ya existe un cliente con ese RIF/Cédula: "${result.nombre}" — asignado a ${result.vendedor}`
+            // OP-2026-113: el servidor compara el RIF normalizado (sin guiones/puntos/espacios) e incluye inactivos.
+            const msg = `Ya existe un cliente con ese RIF/Cédula: "${result.nombre}" — asignado a ${result.vendedor}` +
+              (result.activo === false ? " (está inactivo: reactívalo en lugar de crear uno nuevo)" : "")
             setErrorGeneral(msg)
             showToast.error(msg)
             return
           }
         }
       }
+
+      // OP-2026-113 Fase 5: ¿se parece a otro cliente (nombre, teléfono o documento)? Solo avisa.
+      if (!saltarParecidos && camposFinales.tipo_cliente !== 'personal') {
+        try {
+          const resP = await authFetch('/api/clientes/parecidos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nombre: camposFinales.nombre, telefono: camposFinales.telefono, rif_cedula: camposFinales.rif_cedula,
+              tipo_cliente: camposFinales.tipo_cliente, exclude: esEdicion ? cliente.id : undefined,
+            }),
+          })
+          if (resP.ok) {
+            const dataP = await resP.json()
+            if (dataP.parecidos?.length) { setParecidos(dataP.parecidos); return }
+          }
+        } catch { /* el aviso nunca impide guardar */ }
+      }
+      setParecidos(null)
 
       let resultado
       if (esEdicion) {
@@ -293,7 +345,7 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
           <CustomSelect
             options={TIPOS_CLIENTE.map(t => ({ value: t.valor, label: t.label }))}
             value={campos.tipo_cliente}
-            onChange={val => { setCampos(prev => ({ ...prev, tipo_cliente: val })); if (val === 'natural' && rifPrefijo === 'J') setRifPrefijo('V'); if (val === 'juridico' && rifPrefijo === 'V') setRifPrefijo('J'); if (errores.tipo_cliente) setErrores(prev => ({ ...prev, tipo_cliente: '' })); if (errorGeneral) setErrorGeneral('') }}
+            onChange={cambiarTipo}
             placeholder="Seleccionar tipo..."
             icon={Tag}
             disabled={cargando}
@@ -305,14 +357,16 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
       {/* RIF / Cédula */}
       <Campo label="RIF / Cédula *" icono={Hash} error={errores.rif_cedula}>
         <div className="flex gap-1.5 mb-2">
-          {PREFIJOS_RIF.map(p => (
+          {prefijosVisibles.map(p => (
             <button
               key={p}
               type="button"
               disabled={cargando}
               onClick={() => { setRifPrefijo(p); if (errores.rif_cedula) setErrores(prev => ({ ...prev, rif_cedula: '' })) }}
               className={`px-3 py-1.5 rounded-lg text-sm font-bold transition-all ${
-                rifPrefijo === p
+                rifPrefijo === p && !letrasDelTipo.includes(p)
+                  ? 'bg-amber-500 text-white shadow-sm scale-105'
+                  : rifPrefijo === p
                   ? 'bg-primary text-white shadow-sm scale-105'
                   : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
               } disabled:opacity-50`}
@@ -352,6 +406,24 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
             inputMode="numeric"
           />
         </div>
+        {documentoCruzado && (
+          <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="aviso-documento-cruzado">
+            <p>
+              El documento empieza con <b>{rifPrefijo}</b>, que es de {tipoDeLetra(rifPrefijo) === 'juridico' ? 'empresa' : 'persona'},
+              pero el tipo es <b>{NOMBRE_TIPO[campos.tipo_cliente] || campos.tipo_cliente}</b>. Corrige el tipo o la letra del documento antes de guardar.
+            </p>
+            {!forzarTipoCliente && (
+              <button
+                type="button"
+                disabled={cargando}
+                onClick={() => cambiarTipo(tipoDeLetra(rifPrefijo))}
+                className="mt-1.5 rounded-lg bg-amber-500 px-2.5 py-1 font-bold text-white hover:bg-amber-600 disabled:opacity-50"
+              >
+                Cambiar tipo a {NOMBRE_TIPO[tipoDeLetra(rifPrefijo)]}
+              </button>
+            )}
+          </div>
+        )}
       </Campo>
 
       {/* Papel / Rol de personal (Sólo si es tipo_cliente === 'personal') */}
@@ -477,6 +549,37 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
           disabled={cargando}
         />
       </Campo>
+
+      {/* OP-2026-113 Fase 5: aviso amarillo de cliente parecido */}
+      {parecidos?.length > 0 && (
+        <div ref={avisoParecidosRef} className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-sm text-amber-900 space-y-2" role="alert">
+          <p className="font-semibold">Revisa antes de guardar:</p>
+          <ul className="space-y-1">
+            {parecidos.map(p => (p.motivos || []).includes('telefono_trabajador')
+              ? (
+                <li key={`trab-${p.id || p.nombre}`}>
+                  El teléfono es de un trabajador: <span className="font-semibold">{p.nombre}</span>. Usa el teléfono del cliente.
+                </li>
+              ) : (
+                <li key={p.id}>
+                  Se parece a <span className="font-semibold">{p.nombre}</span> — de {p.vendedor}
+                  <span className="text-amber-700"> ({p.motivo_texto}{p.activo ? '' : ', inactivo'})</span>
+                </li>
+              ))}
+          </ul>
+          <p className="text-xs text-amber-700">Revisa que no sea el mismo cliente. Si lo es, pide a administración que te lo asigne en lugar de crear otro.</p>
+          <div className="flex gap-2 pt-1">
+            <button type="button" onClick={() => setParecidos(null)} disabled={cargando}
+              className="flex-1 py-2 rounded-lg border border-amber-300 bg-white text-amber-800 font-semibold hover:bg-amber-100">
+              Revisar
+            </button>
+            <button type="button" onClick={() => handleSubmit(null, { saltarParecidos: true })} disabled={cargando}
+              className="flex-1 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold">
+              {esEdicion ? 'Guardar de todos modos' : 'Crear de todos modos'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Error general — abajo cerca del botón de acción para mejor visibilidad */}
       {errorGeneral && (

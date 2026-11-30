@@ -5,6 +5,138 @@ import { verifyAuth, validateOperator } from '../lib/auth.js'
 import { registrarAuditoria } from '../lib/audit.js'
 import { recalcularSaldoPendienteCliente } from '../lib/cxcUtils.js'
 
+// ─── OP-2026-113 Fase 4: RIF/cédula normalizado ──────────────────────────────
+// Misma regla que la función de la base op113_normalizar_rif: mayúsculas, solo letras y números.
+export function normalizarRif(rif) {
+  const n = String(rif ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return n || null;
+}
+
+/** Busca un cliente de la empresa con el mismo RIF normalizado (activo o inactivo). */
+async function buscarRifExistente(env, headers, cuentaId, rif, excluirId = null) {
+  const norm = normalizarRif(rif);
+  if (!norm) return null;
+  let url = `${env.SUPABASE_URL}/rest/v1/clientes?rif_normalizado=eq.${encodeURIComponent(norm)}&cuenta_id=eq.${cuentaId}` +
+    `&select=id,nombre,activo,vendedor:usuarios!clientes_vendedor_id_fkey(nombre)&limit=1`;
+  if (excluirId) url += `&id=neq.${encodeURIComponent(excluirId)}`;
+  const res = await fetch(url, { headers });
+  if (!res.ok) return null;
+  const [c] = await res.json();
+  return c || null;
+}
+
+/** Mensaje del 409: solo nombre del cliente y de su dueño (nada más). */
+function mensajeRifDuplicado(c) {
+  const dueno = c?.vendedor?.nombre || 'sin vendedor';
+  return `Ya existe un cliente con ese RIF/cédula: "${c?.nombre || '—'}" — asignado a ${dueno}` +
+    (c && c.activo === false ? ' (está inactivo: reactívalo en lugar de crear uno nuevo)' : '');
+}
+const esRifDuplicadoDeBase = (txt) => /23505|clientes_cuenta_rif_normalizado_uniq/.test(String(txt || ''));
+
+// ─── OP-2026-113 Fase 5: clientes parecidos (nombre, teléfono, documento) ───────
+// Interruptor CLIENTES_ANTIDUPLICADO_MODO: 'apagado' (por defecto) | 'avisar' | 'bloquear'.
+//   avisar   → la pantalla avisa en amarillo; si se guarda igual, el cliente queda marcado posible_duplicado_de.
+//   bloquear → además, un vendedor no puede crear un cliente con el MISMO teléfono o documento que otro;
+//              administración, jefe y desarrollador sí (quedan marcados). Parecido solo por nombre nunca bloquea.
+// OP-2026-113 Fase 6: el tipo de cliente se ata a la letra del documento.
+// Natural (persona): V, E, P. Jurídico (empresa): J, G, C. "personal" y otros tipos no se revisan.
+const LETRAS_POR_TIPO = { natural: ['V', 'E', 'P'], juridico: ['J', 'G', 'C'] };
+export function tipoDocumentoEstricto(env) {
+  return String(env?.TIPO_DOCUMENTO_ESTRICTO || '').trim().toLowerCase() === 'true';
+}
+/** Devuelve el mensaje de error si el documento no corresponde al tipo, o null si está bien (o no aplica). */
+export function errorTipoDocumento(tipo, rif) {
+  const letras = LETRAS_POR_TIPO[tipo];
+  const norm = normalizarRif(rif);
+  if (!letras || !norm) return null;
+  const letra = norm[0];
+  if (letras.includes(letra)) return null;
+  const nombreTipo = tipo === 'juridico' ? 'Jurídico (empresa)' : 'Natural (persona)';
+  if (LETRAS_POR_TIPO.natural.includes(letra) || LETRAS_POR_TIPO.juridico.includes(letra)) {
+    const otro = LETRAS_POR_TIPO.juridico.includes(letra) ? 'Jurídico (empresa)' : 'Natural (persona)';
+    return `El documento empieza con ${letra}, que es de ${otro.includes('empresa') ? 'empresa' : 'persona'}, pero el tipo es ${nombreTipo}. ` +
+      `Cambia el tipo a ${otro} o corrige la letra del documento (${nombreTipo} usa ${letras.join(', ')}).`;
+  }
+  return `El documento de un cliente ${nombreTipo} debe empezar con ${letras.join(', ')}.`;
+}
+
+export function modoAntiduplicado(env) {
+  const m = String(env?.CLIENTES_ANTIDUPLICADO_MODO || '').trim().toLowerCase();
+  return m === 'avisar' || m === 'bloquear' ? m : 'apagado';
+}
+const MOTIVO_PARECIDO = { documento: 'mismo documento', telefono: 'mismo teléfono', nombre: 'mismo nombre', telefono_trabajador: 'teléfono de un trabajador' };
+const textoMotivos = (motivos = []) => motivos.map(m => MOTIVO_PARECIDO[m] || m).join(', ');
+
+/** Llama a buscar_clientes_parecidos. Si falla, devuelve [] (nunca impide guardar por un error del aviso). */
+async function buscarParecidos(env, headers, cuentaId, { nombre, telefono, rif, excluir = null }) {
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/buscar_clientes_parecidos`, {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_cuenta_id: cuentaId, p_nombre: nombre || null, p_telefono: telefono || null, p_rif: rif || null, p_excluir: excluir || null, p_limite: 5 }),
+    });
+    if (!res.ok) return [];
+    const filas = await res.json();
+    return Array.isArray(filas) ? filas : [];
+  } catch { return []; }
+}
+
+/** POST /api/clientes/parecidos — para el aviso amarillo del formulario (no guarda nada). */
+export async function handleBuscarParecidos(request, env) {
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, headers } = v;
+  let body;
+  try { body = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
+  const modo = modoAntiduplicado(env);
+  const { nombre, telefono, rif_cedula, exclude, tipo_cliente } = body || {};
+  if (exclude && !isValidUuid(exclude)) return jsonError('ID inválido', 400, request);
+  if (modo === 'apagado' || tipo_cliente === 'personal') return json({ modo, parecidos: [] }, 200, request);
+  const filas = await buscarParecidos(env, headers, user.id, { nombre, telefono, rif: rif_cedula, excluir: exclude });
+  return json({
+    modo,
+    parecidos: filas.map(p => ({
+      id: p.cliente_id, nombre: p.nombre, vendedor: p.vendedor_nombre || 'Sin vendedor',
+      activo: p.activo !== false, motivos: p.motivos || [], motivo_texto: textoMotivos(p.motivos),
+    })),
+  }, 200, request);
+}
+
+// OP-2026-113 Fase 7: listados de revisión para administración y jefe (solo lectura).
+// Lee tres vistas de la base (migración 337), siempre filtradas por la empresa de quien consulta.
+const VISTAS_REVISION = {
+  comisiones: 'v_comisiones_distintas_dueno?select=comision_id,despacho_numero,cliente_id,cliente_nombre,dueno_nombre,vendedor_comision_nombre,estado,monto,tiene_pago,creado_en&order=creado_en.desc',
+  duplicados: 'v_clientes_posibles_duplicados?select=motivos,marcado,cliente_a_id,cliente_a_nombre,cliente_a_rif,cliente_a_telefono,cliente_a_vendedor,cliente_a_activo,cliente_b_id,cliente_b_nombre,cliente_b_rif,cliente_b_telefono,cliente_b_vendedor,cliente_b_activo&order=marcado.desc,cliente_a_nombre.asc',
+  corregir: 'v_clientes_datos_a_corregir?select=cliente_id,cliente_nombre,rif_cedula,telefono,tipo_cliente,vendedor_nombre,activo,problema,detalle&order=problema.asc,cliente_nombre.asc',
+};
+export async function handleRevisionClientes(request, env) {
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador, headers } = v;
+  if (!ROLES_REASIGNAN.includes(operador.rol)) {
+    return jsonError('Solo administración, jefe o desarrollador pueden ver los listados de revisión', 403, request);
+  }
+  const partes = await Promise.all(Object.entries(VISTAS_REVISION).map(async ([clave, ruta]) => {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${ruta}&cuenta_id=eq.${user.id}&limit=2000`, { headers });
+    if (!res.ok) throw new Error(`${clave}: ${(await res.text()).slice(0, 200)}`);
+    return [clave, await res.json()];
+  })).catch(e => ({ error: e.message }));
+  if (partes.error) return jsonError(`No se pudieron leer los listados de revisión (${partes.error})`, 500, request);
+  const datos = Object.fromEntries(partes);
+  const comisiones = datos.comisiones.map(r => ({ ...r, monto: Number(r.monto) || 0 }));
+  return json({
+    resumen: {
+      comisiones: comisiones.length,
+      comisiones_monto: Math.round(comisiones.reduce((s, r) => s + r.monto, 0) * 100) / 100,
+      duplicados: datos.duplicados.length,
+      tipo_cruzado: datos.corregir.filter(r => r.problema === 'tipo_cruzado').length,
+      telefono_trabajador: datos.corregir.filter(r => r.problema === 'telefono_trabajador').length,
+    },
+    comisiones,
+    duplicados: datos.duplicados,
+    corregir: datos.corregir,
+  }, 200, request);
+}
+
 export async function handleCheckRif(request, env) {
   const user = await verifyAuth(request, env);
   if (!user?.id) return jsonError('No autenticado', 401, request);
@@ -12,27 +144,20 @@ export async function handleCheckRif(request, env) {
   const url = new URL(request.url);
   const rif = url.searchParams.get('rif');
   const exclude = url.searchParams.get('exclude');
-  if (!rif) return json({ existe: false }, 200, request);
+  if (!rif || !normalizarRif(rif)) return json({ existe: false }, 200, request);
+  if (exclude && !isValidUuid(exclude)) return jsonError('ID inválido', 400, request);
 
-  let queryUrl = `${env.SUPABASE_URL}/rest/v1/clientes?rif_cedula=eq.${encodeURIComponent(rif)}&activo=eq.true&cuenta_id=eq.${user.id}&select=id,nombre,vendedor:usuarios!clientes_vendedor_id_fkey(nombre)&limit=1`;
-  if (exclude) queryUrl += `&id=neq.${encodeURIComponent(exclude)}`;
+  const c = await buscarRifExistente(env, {
+    apikey: env.SUPABASE_SERVICE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+  }, user.id, rif, exclude);
+  if (!c) return json({ existe: false }, 200, request);
 
-  const res = await fetch(queryUrl, {
-    headers: {
-      apikey: env.SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
-    },
-  });
-  if (!res.ok) return json({ existe: false }, 200, request);
-
-  const data = await res.json();
-  if (data.length === 0) return json({ existe: false }, 200, request);
-
-  const c = data[0];
   return json({
     existe: true,
     nombre: c.nombre,
     vendedor: c.vendedor?.nombre || 'Sin vendedor',
+    activo: c.activo !== false,
   }, 200, request);
 }
 
@@ -134,10 +259,133 @@ export async function handleClientesLookup(request, env) {
   });
 }
 
+// ─── OP-2026-113 Fase 3: reasignación atómica ───────────────────────────────
+// Interruptor REASIGNAR_MUEVE_COMISIONES: 'true' = usa las funciones atómicas de la base
+// (migración 334); cualquier otro valor = comportamiento anterior (vuelta atrás en segundos).
+export function reasignacionAtomicaActiva(env) {
+  return String(env?.REASIGNAR_MUEVE_COMISIONES || '').trim().toLowerCase() === 'true';
+}
+const ROLES_REASIGNAN = ['administracion', 'jefe', 'desarrollador'];
+const motivoValido = (m) => typeof m === 'string' && m.replace(/\s/g, '').length >= 10;
+
+/** Traduce los errores OP113_* de la base a respuestas claras para la pantalla. */
+async function errorRpcReasignacion(res, request) {
+  const txt = await res.text();
+  let msg = txt;
+  try { msg = JSON.parse(txt).message || txt; } catch { /* texto plano */ }
+  if (msg.includes('OP113_CLIENTE_NO_ENCONTRADO')) return jsonError('Cliente no encontrado o inactivo', 404, request);
+  if (msg.includes('OP113_MISMO_VENDEDOR')) return jsonError('El cliente ya pertenece a ese vendedor', 400, request);
+  if (msg.includes('OP113_MOTIVO_CORTO')) return jsonError('El motivo debe tener al menos 10 letras', 400, request);
+  if (msg.includes('OP113_DESTINO_INVALIDO')) return jsonError('Vendedor destino no encontrado, inactivo o de otra empresa', 400, request);
+  if (msg.includes('OP113_COMISIONES_CAMBIARON')) return jsonError('Las comisiones cambiaron mientras se reasignaba. Intenta de nuevo.', 409, request);
+  return jsonError(`Error al reasignar: ${msg}`, 500, request);
+}
+
+async function rpc(env, headers, nombre, args) {
+  return fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${nombre}`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(args),
+  });
+}
+
+/** GET /api/clientes/reasignar/preview?clienteId=…&nuevoVendedorId=… — cuántas comisiones sin pagar pasarían. */
+export async function handlePreviewReasignacion(request, env) {
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador, headers } = v;
+  if (!ROLES_REASIGNAN.includes(operador.rol)) {
+    return jsonError('Solo administración, jefe o desarrollador pueden reasignar clientes', 403, request);
+  }
+  const url = new URL(request.url);
+  const clienteId = url.searchParams.get('clienteId');
+  const nuevoVendedorId = url.searchParams.get('nuevoVendedorId');
+  if (!isValidUuid(clienteId) || (nuevoVendedorId && !isValidUuid(nuevoVendedorId))) return jsonError('IDs inválidos', 400, request);
+  if (!reasignacionAtomicaActiva(env)) return json({ disponible: false }, 200, request);
+  const res = await rpc(env, headers, 'preview_reasignacion_cliente', {
+    p_cuenta_id: user.id, p_cliente_id: clienteId, p_nuevo_vendedor: nuevoVendedorId || null,
+  });
+  if (!res.ok) return errorRpcReasignacion(res, request);
+  return json({ disponible: true, ...(await res.json()) }, 200, request);
+}
+
+async function reasignarClienteAtomico(request, env, v, body) {
+  const { user, operador, headers, ip } = v;
+  if (!ROLES_REASIGNAN.includes(operador.rol)) {
+    return jsonError('Solo administración, jefe o desarrollador pueden reasignar clientes', 403, request);
+  }
+  const { clienteId, nuevoVendedorId, motivo } = body;
+  if (!clienteId || !nuevoVendedorId) return jsonError('Faltan campos', 400, request);
+  if (!isValidUuid(clienteId) || !isValidUuid(nuevoVendedorId)) return jsonError('IDs inválidos', 400, request);
+  if (!motivoValido(motivo)) return jsonError('El motivo es obligatorio (al menos 10 letras)', 400, request);
+  const moverComisiones = body.moverComisiones !== false; // por defecto se pasan (D1: la pantalla siempre pregunta)
+
+  const res = await rpc(env, headers, 'reasignar_cliente_atomico', {
+    p_cuenta_id: user.id, p_cliente_id: clienteId, p_nuevo_vendedor: nuevoVendedorId,
+    p_motivo: motivo.trim(), p_mover_comisiones: moverComisiones, p_operador_id: user.operator_id || null,
+  });
+  if (!res.ok) return errorRpcReasignacion(res, request);
+  const r = await res.json();
+
+  await registrarAuditoria(env, headers, {
+    usuarioId: user.operator_id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+    categoria: 'REASIGNACION', accion: 'REASIGNAR_CLIENTE',
+    descripcion: `Cliente "${r.nombre}" reasignado. Motivo: ${motivo.trim()}. ` +
+      (moverComisiones
+        ? `${r.comisiones_movidas.length} comisión(es) sin pagar pasaron al nuevo dueño ($${r.monto_movido})`
+        : 'Las comisiones se quedaron con el vendedor anterior'),
+    entidadTipo: 'cliente', entidadId: clienteId,
+    meta: {
+      vendedor_origen: r.vendedor_origen, vendedor_destino: r.vendedor_destino, motivo: motivo.trim(),
+      mover_comisiones: moverComisiones, comisiones_movidas: r.comisiones_movidas, monto_movido: r.monto_movido,
+      comisiones_no_movidas: r.comisiones_no_movidas, liberaciones_movidas: r.liberaciones_movidas,
+    }, ip,
+  });
+  return json({ ok: true, ...r }, 200, request);
+}
+
+async function reasignarBulkAtomico(request, env, v, body) {
+  const { user, operador, headers, ip } = v;
+  if (!ROLES_REASIGNAN.includes(operador.rol)) {
+    return jsonError('Solo administración, jefe o desarrollador pueden reasignar clientes', 403, request);
+  }
+  const { vendedorOrigenId, vendedorDestinoId, motivo } = body;
+  if (!vendedorOrigenId || !vendedorDestinoId) return jsonError('Faltan campos: vendedorOrigenId, vendedorDestinoId', 400, request);
+  if (!isValidUuid(vendedorOrigenId) || !isValidUuid(vendedorDestinoId)) return jsonError('IDs inválidos', 400, request);
+  if (vendedorOrigenId === vendedorDestinoId) return jsonError('El origen y destino no pueden ser el mismo usuario', 400, request);
+  if (!motivoValido(motivo)) return jsonError('El motivo es obligatorio (al menos 10 letras)', 400, request);
+  const moverComisiones = body.moverComisiones !== false;
+
+  const res = await rpc(env, headers, 'reasignar_clientes_bulk_atomico', {
+    p_cuenta_id: user.id, p_vendedor_origen: vendedorOrigenId, p_vendedor_destino: vendedorDestinoId,
+    p_motivo: motivo.trim(), p_mover_comisiones: moverComisiones, p_operador_id: user.operator_id || null,
+  });
+  if (!res.ok) return errorRpcReasignacion(res, request);
+  const r = await res.json();
+
+  await registrarAuditoria(env, headers, {
+    usuarioId: user.operator_id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+    categoria: 'REASIGNACION', accion: 'REASIGNAR_CLIENTES_BULK',
+    descripcion: `${r.reasignados} clientes reasignados de vendedor ${vendedorOrigenId} a ${vendedorDestinoId}. Motivo: ${motivo.trim()}. ` +
+      (moverComisiones ? `${r.comisiones_movidas} comisión(es) sin pagar movidas ($${r.monto_movido})` : 'Comisiones sin mover'),
+    entidadTipo: 'usuario', entidadId: vendedorOrigenId,
+    meta: {
+      vendedor_origen: vendedorOrigenId, vendedor_destino: vendedorDestinoId, total: r.reasignados, motivo: motivo.trim(),
+      mover_comisiones: moverComisiones, comisiones_movidas: r.comisiones_movidas, monto_movido: r.monto_movido,
+      comisiones_no_movidas: r.comisiones_no_movidas, detalle: r.detalle,
+    }, ip,
+  });
+  return json({ ok: true, ...r }, 200, request);
+}
+
 export async function handleReasignarCliente(request, env) {
   const v = await validateOperator(request, env);
   if (v.error) return v.error;
   const { user, operador, headers, ip } = v;
+
+  if (reasignacionAtomicaActiva(env)) {
+    let bodyAtomico;
+    try { bodyAtomico = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
+    return reasignarClienteAtomico(request, env, v, bodyAtomico);
+  }
 
   // ── Solo supervisores y administración pueden reasignar clientes ────────────
   const rolesPermitidos = ['supervisor', 'administracion', 'jefe', 'desarrollador'];
@@ -324,17 +572,51 @@ export async function handleCrearCliente(request, env) {
 
   const esExterno = !!operador.es_externo;
 
-  // Verificar duplicado de RIF si se proporciona
+  // OP-2026-113 Fase 6: tipo de cliente según la letra del documento (interruptor TIPO_DOCUMENTO_ESTRICTO).
+  if (tipoDocumentoEstricto(env)) {
+    const errTipo = errorTipoDocumento(tipo_cliente || 'natural', rif_cedula);
+    if (errTipo) return jsonError(errTipo, 400, request);
+  }
+
+  // OP-2026-113 Fase 4: duplicado por RIF normalizado (activo o inactivo). La base también lo bloquea.
   if (rif_cedula?.trim()) {
-    const checkUrl = `${env.SUPABASE_URL}/rest/v1/clientes?rif_cedula=eq.${encodeURIComponent(rif_cedula.trim())}&activo=eq.true&cuenta_id=eq.${user.id}&select=id&limit=1`;
-    const checkRes = await fetch(checkUrl, { headers });
-    if (checkRes.ok) {
-      const existing = await checkRes.json();
-      if (existing.length > 0) return jsonError('Ya existe un cliente con ese RIF/cédula', 409, request);
+    const existente = await buscarRifExistente(env, headers, user.id, rif_cedula);
+    if (existente) return jsonError(mensajeRifDuplicado(existente), 409, request);
+  }
+
+  // OP-2026-113 Fase 5: clientes parecidos (no bloquea en modo "avisar"; marca para revisión).
+  let posibleDuplicadoDe = null;
+  let telefonoTrabajador = null;
+  const modoDup = modoAntiduplicado(env);
+  if (modoDup !== 'apagado' && tipo_cliente !== 'personal') {
+    const parecidos = await buscarParecidos(env, headers, user.id, { nombre, telefono, rif: rif_cedula });
+    // El teléfono de un trabajador puesto a un cliente es un error de carga, no un duplicado.
+    telefonoTrabajador = parecidos.find(p => (p.motivos || []).includes('telefono_trabajador'))?.nombre || null;
+    const duplicados = parecidos.filter(p => !(p.motivos || []).includes('telefono_trabajador'));
+    const puedeForzar = ['administracion', 'jefe', 'desarrollador'].includes(operador.rol);
+    if (modoDup === 'bloquear' && telefonoTrabajador && !puedeForzar) {
+      return jsonError(`Ese teléfono es de un trabajador (${telefonoTrabajador}). Usa el teléfono del cliente.`, 409, request);
+    }
+    if (duplicados.length) {
+      const fuerte = duplicados.find(p => (p.motivos || []).some(m => m === 'documento' || m === 'telefono'));
+      if (modoDup === 'bloquear' && fuerte && !puedeForzar) {
+        return jsonError(
+          `Se parece a "${fuerte.nombre}" — asignado a ${fuerte.vendedor_nombre || 'sin vendedor'} (${textoMotivos(fuerte.motivos)}). Pide a administración que lo revise.`,
+          409, request);
+      }
+      posibleDuplicadoDe = duplicados[0].cliente_id;
     }
   }
 
-  let finalVendedorId = esExterno ? operador.id : (vendedor_id || operador.id);
+  // OP-2026-113 Fase 2: el cliente es de quien lo crea. Solo administración, jefe y
+  // desarrollador pueden crearlo directamente a nombre de otro vendedor; para el resto,
+  // el vendedor_id que venga en la petición se ignora.
+  const ROLES_ASIGNAN_DUENO = ['administracion', 'jefe', 'desarrollador'];
+  const puedeAsignarDueno = !esExterno && ROLES_ASIGNAN_DUENO.includes(operador.rol);
+  if (puedeAsignarDueno && vendedor_id && !isValidUuid(vendedor_id)) {
+    return jsonError('Vendedor inválido', 400, request);
+  }
+  let finalVendedorId = (puedeAsignarDueno && vendedor_id) ? vendedor_id : operador.id;
   if (tipo_cliente === 'personal') {
     const empRes = await fetch(`${env.SUPABASE_URL}/rest/v1/usuarios?nombre=ilike.EMPRESA&activo=eq.true&select=id`, { headers });
     if (empRes.ok) {
@@ -359,7 +641,11 @@ export async function handleCrearCliente(request, env) {
     vendedor_id: finalVendedorId,
     cuenta_id: user.id,
     activo: true,
+    // OP-2026-113 Fase 1: prueba de quién creó el cliente (la base impide cambiarlo después).
+    creado_por: operador.id || null,
+    creado_por_nombre: operador.nombre || null,
   };
+  if (posibleDuplicadoDe) payload.posible_duplicado_de = posibleDuplicadoDe;
 
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/clientes`, {
     method: 'POST',
@@ -369,10 +655,25 @@ export async function handleCrearCliente(request, env) {
 
   if (!res.ok) {
     const err = await res.text();
+    if (esRifDuplicadoDeBase(err)) {
+      // Dos altas casi simultáneas: la base frenó la segunda.
+      return jsonError(mensajeRifDuplicado(await buscarRifExistente(env, headers, user.id, rif_cedula)), 409, request);
+    }
     return jsonError(`Error al crear cliente: ${err}`, res.status, request);
   }
 
   const [data] = await res.json();
+
+  // OP-2026-113 Fase 1: anotación en la bitácora (regla OP-2026-110: siempre con await).
+  await registrarAuditoria(env, headers, {
+    usuarioId: operador.id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+    categoria: 'CLIENTE', accion: 'CREAR_CLIENTE',
+    descripcion: `Cliente "${payload.nombre}" registrado${finalVendedorId !== operador.id ? ' a nombre de otro vendedor' : ''}`,
+    entidadTipo: 'cliente', entidadId: data?.id || null,
+    meta: { vendedor_id: finalVendedorId, creado_por: operador.id || null, tipo_cliente: payload.tipo_cliente, posible_duplicado_de: posibleDuplicadoDe, telefono_trabajador: telefonoTrabajador },
+    ip: v.ip,
+  });
+
   return json(data, 201, request);
 }
 
@@ -390,17 +691,17 @@ export async function handleActualizarCliente(request, env) {
 
   const esExterno = !!operador.es_externo;
 
-  // Verificar duplicado de RIF excluyendo este cliente
+  // OP-2026-113 Fase 6: un cliente viejo con tipo y documento cruzados se corrige al editarlo.
+  if (tipoDocumentoEstricto(env)) {
+    const errTipo = errorTipoDocumento(tipo_cliente || 'natural', rif_cedula);
+    if (errTipo) return jsonError(errTipo, 400, request);
+  }
+
+  // OP-2026-113 Fase 4: duplicado por RIF normalizado, excluyendo este cliente (la unicidad es de toda la
+  // empresa, también para vendedores externos; el mensaje solo dice nombre del cliente y de su dueño).
   if (rif_cedula?.trim()) {
-    let checkUrl = `${env.SUPABASE_URL}/rest/v1/clientes?rif_cedula=eq.${encodeURIComponent(rif_cedula.trim())}&activo=eq.true&cuenta_id=eq.${user.id}&id=neq.${id}&select=id&limit=1`;
-    if (esExterno) {
-      checkUrl += `&vendedor_id=eq.${operador.id}`;
-    }
-    const checkRes = await fetch(checkUrl, { headers });
-    if (checkRes.ok) {
-      const existing = await checkRes.json();
-      if (existing.length > 0) return jsonError('Ya existe un cliente con ese RIF/cédula', 409, request);
-    }
+    const existente = await buscarRifExistente(env, headers, user.id, rif_cedula, id);
+    if (existente) return jsonError(mensajeRifDuplicado(existente), 409, request);
   }
 
   const payload = {
@@ -440,6 +741,9 @@ export async function handleActualizarCliente(request, env) {
 
   if (!res.ok) {
     const err = await res.text();
+    if (esRifDuplicadoDeBase(err)) {
+      return jsonError(mensajeRifDuplicado(await buscarRifExistente(env, headers, user.id, rif_cedula, id)), 409, request);
+    }
     return jsonError(`Error al actualizar cliente: ${err}`, res.status, request);
   }
 
@@ -491,6 +795,12 @@ export async function handleReasignarClientesBulk(request, env) {
   const v = await validateOperator(request, env);
   if (v.error) return v.error;
   const { user, operador, headers, ip } = v;
+
+  if (reasignacionAtomicaActiva(env)) {
+    let bodyAtomico;
+    try { bodyAtomico = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
+    return reasignarBulkAtomico(request, env, v, bodyAtomico);
+  }
 
   // ── Solo supervisores y administración pueden reasignar masivamente ─────────
   const rolesPermitidos = ['supervisor', 'administracion', 'jefe', 'desarrollador'];

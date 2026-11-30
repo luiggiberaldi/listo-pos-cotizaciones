@@ -30,7 +30,11 @@ import { spawnSync } from 'node:child_process'
 
 const ROOT = process.cwd()
 const EXPECTED_REF = 'oyfyuszgjwcepjpngclv'
-const TABLAS = ['productos', 'inventario_movimientos', 'notas_despacho', 'notas_despacho_items']
+// OP-2026-113 Fase 9: --tablas=a,b,c permite respaldar otras tablas con la misma garantía (por defecto, las 4 del release 17).
+const argTablas = process.argv.slice(2).find((a) => a.startsWith('--tablas='))
+const TABLAS = argTablas
+  ? argTablas.slice('--tablas='.length).split(',').map((t) => t.trim()).filter((t) => /^[a-z_][a-z0-9_]*$/.test(t))
+  : ['productos', 'inventario_movimientos', 'notas_despacho', 'notas_despacho_items']
 const CHUNK = 1000
 
 function parseEnv(file) {

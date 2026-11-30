@@ -116,9 +116,13 @@ describe('OP-2026-110 — Auditoría 2.0 (Portero, Roles y Cobertura)', () => {
     expect((await resV.json()).ok).toBe(true)
   })
 
-  it('guardia estática: todas las acciones de registrarAuditoria() están en el catálogo 321 y las 17 tablas en 320', () => {
+  it('guardia estática: todas las acciones de registrarAuditoria() están en el catálogo (321 + 323) y las 17 tablas en 320', () => {
     const mig320 = fs.readFileSync(path.resolve(process.cwd(), 'supabase/migrations/320_auditoria_camaras_fase1.sql'), 'utf8')
-    const mig321 = fs.readFileSync(path.resolve(process.cwd(), 'supabase/migrations/321_auditoria_portero_catalogo_fase2.sql'), 'utf8')
+    // El catálogo vive en la 321; las acciones nuevas posteriores se agregan en su propia migración
+    // (OP-2026-113: CREAR_CLIENTE en la 323). Se leen todas juntas.
+    const mig321 = ['321_auditoria_portero_catalogo_fase2.sql', '323_clientes_creado_por.sql']
+      .map((n) => fs.readFileSync(path.resolve(process.cwd(), 'supabase/migrations', n), 'utf8'))
+      .join(String.fromCharCode(10))
 
     const tablasClave = [
       'notas_despacho', 'notas_despacho_items', 'cotizaciones', 'cuentas_por_cobrar',
