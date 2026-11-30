@@ -120,7 +120,12 @@ describe('OP-2026-110 — Auditoría 2.0 (Portero, Roles y Cobertura)', () => {
     const mig320 = fs.readFileSync(path.resolve(process.cwd(), 'supabase/migrations/320_auditoria_camaras_fase1.sql'), 'utf8')
     // El catálogo vive en la 321; las acciones nuevas posteriores se agregan en su propia migración
     // (OP-2026-113: CREAR_CLIENTE en la 323). Se leen todas juntas.
-    const mig321 = ['321_auditoria_portero_catalogo_fase2.sql', '323_clientes_creado_por.sql']
+    const mig321 = [
+      '321_auditoria_portero_catalogo_fase2.sql',
+      '323_clientes_creado_por.sql',
+      '328_op119_catalogo_correccion_cxc.sql',
+      '329_abono_sobrante_y_pareja.sql',
+    ]
       .map((n) => fs.readFileSync(path.resolve(process.cwd(), 'supabase/migrations', n), 'utf8'))
       .join(String.fromCharCode(10))
 

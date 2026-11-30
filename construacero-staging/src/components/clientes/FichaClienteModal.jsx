@@ -1,7 +1,7 @@
 // src/components/clientes/FichaClienteModal.jsx
 // Modal ficha del cliente: historial de crédito + formulario de abono
 import { useState, useEffect, useRef } from 'react'
-import { X, CreditCard, ArrowUpCircle, ArrowDownCircle, AlertCircle, RefreshCw, DollarSign, Hash, Phone, FileText, ChevronRight, Handshake, RotateCcw, ShoppingBag, ChevronDown, Briefcase, Repeat } from 'lucide-react'
+import { X, CreditCard, ArrowUpCircle, ArrowDownCircle, AlertCircle, RefreshCw, DollarSign, Hash, Phone, FileText, ChevronRight, Handshake, RotateCcw, ShoppingBag, ChevronDown, Briefcase, Repeat, Plus, Copy, Check, Link2 } from 'lucide-react'
 import { useCuentasCobrar, useRegistrarAbono, useRevertirAbono, useRegistrarSaldoFavor, useRegistrarDevolucionCredito, useCruzarSaldoFavor, useResumenCuentaCliente } from '../../hooks/useCuentasCobrar'
 import { useVentasCliente } from '../../hooks/useClientes'
 import { useConfigNegocio } from '../../hooks/useConfigNegocio'
@@ -9,6 +9,7 @@ import useAuthStore from '../../store/useAuthStore'
 import { fmtUsdSimple as fmtUsd } from '../../utils/format'
 import { rankEntities } from '../../utils/entitySearch'
 import { saldosCorridos, saldoDeLinea } from '../../utils/cxcSaldos'
+import { analizarPagoAbono, construirTextoReciboWhatsApp, normalizarLineasPago, round2 } from '../../utils/abonoSobrante'
 import EstadoBadge from '../cotizaciones/EstadoBadge'
 import { showToast } from '../ui/Toast'
 import { apiUrl } from '../../services/apiBase'
@@ -108,31 +109,37 @@ function AvisoPosibleRepetido({ duplicado, testid, onConfirmar, onCancelar }) {
   )
 }
 
-function FormAbono({ clienteId, saldo, pendientes = [], onSuccess }) {
+function FormAbono({ clienteId, clienteNombre = 'Cliente', saldo, saldoFavorActual = 0, pendientes = [], onSuccess }) {
   // Cada línea de pago: { metodo, monto, referencia }
   const [lineas, setLineas] = useState([{ metodo: 'Efectivo $', monto: '', referencia: '' }])
   const [descripcion, setDescripcion] = useState('')
   // OP-2026-042: despacho que paga este abono ('' = sin despacho específico)
   const [despachoId, setDespachoId] = useState('')
+  // OP-2026-123: destino obligatorio cuando el monto ingresado supera la deuda ('saldo_a_favor' | 'vuelto_entregado' | null)
+  const [destinoExcedente, setDestinoExcedente] = useState(null)
   const registrar = useRegistrarAbono()
   const { enviar, error: errorAbono, setError: setErrorAbono } = useEnvioUnico()
-  // G4: una clave por operación. Se reutiliza en los reintentos del MISMO abono
-  // (si la respuesta se perdió, el servidor devuelve el ya guardado) y se renueva
-  // cuando cambian los datos o después de guardar.
   const claveRef = useRef(null)
-  const [duplicado, setDuplicado] = useState(null) // aviso del servidor: abono igual reciente
-  useEffect(() => { claveRef.current = null; setDuplicado(null) }, [lineas, descripcion, despachoId])
+  const [duplicado, setDuplicado] = useState(null)
+  useEffect(() => { claveRef.current = null; setDuplicado(null) }, [lineas, descripcion, despachoId, destinoExcedente])
 
-  // Total acumulado de todas las líneas
-  const totalIngresado = lineas.reduce((acc, l) => acc + (parseFloat(l.monto) || 0), 0)
-  const excede = saldo > 0 && totalIngresado > saldo + 0.001
+  const analisis = analizarPagoAbono({ lineas, saldoDeuda: saldo, pendientes, despachoId })
+  const totalIngresado = analisis.totalIngresado
+  const tieneExcedente = analisis.tieneExcedente
   const sinMonto = totalIngresado <= 0
+
+  useEffect(() => {
+    if (!tieneExcedente || analisis.usaMetodoNoMonetario) {
+      setDestinoExcedente(null)
+    }
+  }, [tieneExcedente, analisis.usaMetodoNoMonetario])
+
   const despachosConDeuda = pendientes.filter(p => p.despacho_id)
   const despachoElegido = despachosConDeuda.find(p => p.despacho_id === despachoId) || null
-  const superaDespacho = !!despachoElegido && totalIngresado > despachoElegido.pendiente + 0.005
-  // OP-2026-042: un "Cruce" debe decir contra qué se cruzó (regla de trabajo)
+  const superaDespacho = !!despachoElegido && analisis.montoAbono > despachoElegido.pendiente + 0.005
   const usaCruce = lineas.some(l => l.metodo === 'Cruce' && (parseFloat(l.monto) || 0) > 0)
   const faltaMotivoCruce = usaCruce && descripcion.trim().length < 5
+  const faltaDecisionExcedente = tieneExcedente && (!destinoExcedente || analisis.usaMetodoNoMonetario)
 
   function actualizarLinea(idx, campo, valor) {
     setLineas(prev => prev.map((l, i) => i === idx ? { ...l, [campo]: valor } : l))
@@ -152,40 +159,104 @@ function FormAbono({ clienteId, saldo, pendientes = [], onSuccess }) {
     }
   }
 
-  async function guardarAbono({ confirmarDuplicado = false } = {}) {
-    if (excede || sinMonto || faltaMotivoCruce) return
+  function ponerRestanteEnLinea(idx) {
+    const otros = lineas.reduce((acc, l, i) => i === idx ? acc : acc + (parseFloat(l.monto) || 0), 0)
+    const rest = Math.max(0, round2(saldo - otros))
+    if (rest > 0) actualizarLinea(idx, 'monto', rest.toFixed(2))
+  }
 
-    // Enviar como JSON array de formas de pago (igual que despachos)
-    const formasPagoJson = JSON.stringify(lineas.map(l => ({
-      metodo: l.metodo,
-      monto: parseFloat(l.monto) || 0,
-      referencia: l.referencia || '',
-    })))
+  function ajustarADeudaExacta() {
+    if (lineas.length === 1) {
+      setLineas([{ ...lineas[0], monto: saldo.toFixed(2) }])
+    } else if (analisis.lineasAbono.length > 0) {
+      setLineas(analisis.lineasAbono.map(l => ({
+        metodo: l.metodo,
+        monto: l.monto.toFixed(2),
+        referencia: l.referencia || '',
+      })))
+    }
+    setDestinoExcedente(null)
+  }
+
+  async function guardarAbono({ confirmarDuplicado = false } = {}) {
+    if (sinMonto || faltaMotivoCruce || faltaDecisionExcedente) return
+
+    const montoAbono = analisis.montoAbono
+    const formasPagoJson = JSON.stringify(analisis.lineasAbono)
+    const esAFavor = tieneExcedente && destinoExcedente === 'saldo_a_favor'
+    const esVuelto = tieneExcedente && destinoExcedente === 'vuelto_entregado'
+
+    let descFinal = descripcion.trim()
+    let descExcedente = null
+    if (esAFavor) {
+      descFinal = descFinal
+        ? `${descFinal} (de pago total $${totalIngresado.toFixed(2)}; $${analisis.excedente.toFixed(2)} pasaron a saldo a favor)`
+        : `Abono recibido (de pago total $${totalIngresado.toFixed(2)}; $${analisis.excedente.toFixed(2)} pasaron a saldo a favor)`
+      descExcedente = descripcion.trim()
+        ? `${descripcion.trim()} (sobrante de pago total $${totalIngresado.toFixed(2)})`
+        : `Sobrante a saldo a favor (de pago total $${totalIngresado.toFixed(2)})`
+    } else if (esVuelto) {
+      descFinal = `${descFinal || 'Abono recibido'} · Recibido $${totalIngresado.toFixed(2)}, vuelto entregado $${analisis.excedente.toFixed(2)}`
+    } else if (!descFinal) {
+      descFinal = 'Abono recibido'
+    }
+
+    const refPrincipal = analisis.lineasLimpias.find(l => l.referencia)?.referencia || ''
     if (!claveRef.current) claveRef.current = nuevaClaveOperacion()
-    const monto = totalIngresado
 
     const res = await enviar(() => registrar.mutateAsync({
       clienteId,
-      monto,
+      monto: montoAbono,
       formaPago: formasPagoJson,
-      referencia: lineas[0]?.referencia || '',
-      descripcion: descripcion || 'Abono recibido',
+      referencia: refPrincipal,
+      descripcion: descFinal,
       despachoId: despachoId || null,
       idempotencyKey: claveRef.current,
       confirmarDuplicado,
       manejaDuplicado: true,
+      ...(esAFavor ? {
+        excedenteAFavor: analisis.excedente,
+        formaPagoExcedente: JSON.stringify(analisis.lineasExcedente),
+        descripcionExcedente: descExcedente,
+      } : {}),
+      ...(esVuelto ? { vueltoEntregado: analisis.excedente } : {}),
     }))
     if (res.ignorado) return
     if (!res.ok) {
       if (res.error?.code === 'POSIBLE_DUPLICADO') setDuplicado(res.error)
       return
     }
+
+    const deudaNueva = res.r?.nuevoSaldo != null ? Number(res.r.nuevoSaldo) : Math.max(0, round2(saldo - montoAbono))
+    const favorNuevo = res.r?.nuevoSaldoFavor != null
+      ? Number(res.r.nuevoSaldoFavor)
+      : round2(saldoFavorActual + (esAFavor ? analisis.excedente : 0))
+
+    const reciboTexto = construirTextoReciboWhatsApp({
+      clienteNombre,
+      totalRecibido: totalIngresado,
+      montoAbono,
+      excedente: analisis.excedente,
+      destinoExcedente: tieneExcedente ? destinoExcedente : null,
+      lineas: analisis.lineasLimpias,
+      despachosCubiertos: analisis.despachosCubiertos,
+      deudaRestante: deudaNueva,
+      saldoFavorTotal: favorNuevo,
+    })
+
     claveRef.current = null
     setDuplicado(null)
     setLineas([{ metodo: 'Efectivo $', monto: '', referencia: '' }])
     setDescripcion('')
     setDespachoId('')
-    onSuccess?.(monto)
+    setDestinoExcedente(null)
+    onSuccess?.({
+      montoAbonado: montoAbono,
+      excedenteAFavor: esAFavor ? analisis.excedente : 0,
+      nuevoSaldo: deudaNueva,
+      nuevoSaldoFavor: favorNuevo,
+      reciboTexto,
+    })
   }
 
   function handleSubmit(e) {
@@ -200,82 +271,101 @@ function FormAbono({ clienteId, saldo, pendientes = [], onSuccess }) {
         Registrar abono
       </h4>
 
-      {/* Líneas de pago */}
       <div className="space-y-2">
-        {lineas.map((linea, idx) => (
-          <div key={idx} className="bg-white border border-emerald-100 rounded-xl p-3 space-y-2">
-            {/* Fila: monto + botón total + quitar */}
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <label className="block text-[10px] font-semibold text-slate-500 mb-1">Monto USD</label>
-                <div className="flex gap-1">
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    value={linea.monto}
-                    onChange={e => actualizarLinea(idx, 'monto', e.target.value)}
-                    placeholder="0.00"
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
-                  />
-                  {/* Botón Total solo en primera línea cuando hay 1 sola */}
-                  {lineas.length === 1 && saldo > 0 && (
-                    <button
-                      type="button"
-                      onClick={ponerTotal}
-                      className="px-3 py-2 rounded-lg bg-emerald-100 text-emerald-700 text-xs font-bold hover:bg-emerald-200 transition-colors whitespace-nowrap"
-                    >
-                      Total
+        {lineas.map((linea, idx) => {
+          const otrosMonto = lineas.reduce((acc, l, i) => i === idx ? acc : acc + (parseFloat(l.monto) || 0), 0)
+          const faltaEnEstaLinea = round2(saldo - otrosMonto)
+          return (
+            <div key={idx} className="bg-white border border-emerald-100 rounded-xl p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="flex-1">
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                    {lineas.length > 1 ? `Monto USD (forma de pago #${idx + 1})` : 'Monto USD'}
+                  </label>
+                  <div className="flex gap-1">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={linea.monto}
+                      onChange={e => actualizarLinea(idx, 'monto', e.target.value)}
+                      placeholder="0.00"
+                      className="flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                    />
+                    {lineas.length === 1 && saldo > 0 && (
+                      <button
+                        type="button"
+                        onClick={ponerTotal}
+                        className="px-3 py-2 rounded-lg bg-emerald-100 text-emerald-700 text-xs font-bold hover:bg-emerald-200 transition-colors whitespace-nowrap"
+                      >
+                        Total
+                      </button>
+                    )}
+                    {lineas.length > 1 && faltaEnEstaLinea > 0.005 && (
+                      <button
+                        type="button"
+                        onClick={() => ponerRestanteEnLinea(idx)}
+                        className="px-2.5 py-2 rounded-lg bg-emerald-100 text-emerald-700 text-[11px] font-bold hover:bg-emerald-200 transition-colors whitespace-nowrap"
+                      >
+                        Restante ({fmtUsd(faltaEnEstaLinea)})
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {lineas.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => quitarLinea(idx)}
+                    className="mt-4 p-1.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                    title="Quitar forma de pago"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">Forma de pago</label>
+                <div className="flex flex-wrap gap-1">
+                  {METODOS.map(m => (
+                    <button key={m} type="button"
+                      onClick={() => actualizarLinea(idx, 'metodo', m)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                        linea.metodo === m
+                          ? 'bg-emerald-500 text-white border-emerald-500 shadow-sm'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-600'
+                      }`}>
+                      {m}
                     </button>
-                  )}
+                  ))}
                 </div>
               </div>
-              {lineas.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => quitarLinea(idx)}
-                  className="mt-4 p-1.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                  title="Quitar"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
 
-            {/* Métodos de pago */}
-            <div>
-              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Forma de pago</label>
-              <div className="flex flex-wrap gap-1">
-                {METODOS.map(m => (
-                  <button key={m} type="button"
-                    onClick={() => actualizarLinea(idx, 'metodo', m)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
-                      linea.metodo === m
-                        ? 'bg-emerald-500 text-white border-emerald-500 shadow-sm'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-600'
-                    }`}>
-                    {m}
-                  </button>
-                ))}
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">Referencia (opcional)</label>
+                <input
+                  type="text"
+                  value={linea.referencia}
+                  onChange={e => actualizarLinea(idx, 'referencia', e.target.value)}
+                  placeholder="Nº de confirmación, comprobante..."
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                />
               </div>
             </div>
+          )
+        })}
 
-            {/* Referencia por línea */}
-            <div>
-              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Referencia (opcional)</label>
-              <input
-                type="text"
-                value={linea.referencia}
-                onChange={e => actualizarLinea(idx, 'referencia', e.target.value)}
-                placeholder="Nº de confirmación, comprobante..."
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
-              />
-            </div>
-          </div>
-        ))}
+        <button
+          type="button"
+          data-testid="abono-agregar-linea"
+          onClick={agregarLinea}
+          className="w-full py-1.5 px-3 rounded-xl border border-dashed border-emerald-300 bg-white/70 hover:bg-white text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+        >
+          <Plus size={13} />
+          Agregar otra forma de pago
+        </button>
       </div>
 
-      {/* OP-2026-042: ¿Qué despacho paga? */}
       {despachosConDeuda.length > 0 && (
         <div>
           <label htmlFor="abono-despacho" className="block text-xs font-semibold text-slate-600 mb-1">¿Qué despacho paga? (recomendado)</label>
@@ -293,13 +383,33 @@ function FormAbono({ clienteId, saldo, pendientes = [], onSuccess }) {
           </select>
           {superaDespacho && (
             <p className="text-[11px] text-amber-700 mt-1">
-              El abono supera lo pendiente de ese despacho ({fmtUsd(despachoElegido.pendiente)}). El resto se aplicará a los despachos más antiguos.
+              El abono cubre por completo ese despacho ({fmtUsd(despachoElegido.pendiente)}) y aplica el resto a los despachos más antiguos.
             </p>
           )}
         </div>
       )}
 
-      {/* Descripción */}
+      {totalIngresado > 0 && analisis.despachosCubiertos.length > 0 && (
+        <div data-testid="abono-vista-previa-despachos" className="bg-white/90 border border-emerald-200 rounded-xl px-3 py-2 space-y-1">
+          <p className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+            Cómo se aplica sobre la deuda ({fmtUsd(analisis.montoAbono)}):
+          </p>
+          <div className="space-y-0.5">
+            {analisis.despachosCubiertos.map(d => (
+              <div key={d.id || d.etiqueta} className="flex items-center justify-between text-xs text-slate-700">
+                <span className="font-semibold truncate">{d.etiqueta}</span>
+                <span className="font-bold text-emerald-700 shrink-0">
+                  -{fmtUsd(d.aplicado)}{' '}
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    ({d.quedaSaldado ? 'queda pagado' : `queda en ${fmtUsd(d.nuevoPendiente)}`})
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div>
         <label htmlFor="abono-descripcion" className="block text-xs font-semibold text-slate-600 mb-1">
           {usaCruce ? 'Contra qué se cruzó (obligatorio)' : 'Descripción (opcional)'}
@@ -319,20 +429,78 @@ function FormAbono({ clienteId, saldo, pendientes = [], onSuccess }) {
         )}
       </div>
 
-      {/* Resumen total + error */}
       {totalIngresado > 0 && (
         <div className={`flex items-center justify-between px-3 py-2 rounded-xl text-sm font-bold ${
-          excede ? 'bg-red-50 border border-red-200 text-red-700' : 'bg-emerald-100 text-emerald-800'
+          tieneExcedente
+            ? (destinoExcedente ? 'bg-indigo-100 border border-indigo-200 text-indigo-900' : 'bg-amber-50 border border-amber-300 text-amber-900')
+            : 'bg-emerald-100 text-emerald-800'
         }`}>
-          <span>Total a abonar:</span>
+          <span>{tieneExcedente ? 'Total recibido:' : 'Total a abonar:'}</span>
           <span>${totalIngresado.toFixed(2)}</span>
         </div>
       )}
-      {excede && (
-        <p className="text-xs text-red-600 font-semibold flex items-center gap-1">
-          <AlertCircle size={12} />
-          El monto supera la deuda ({fmtUsd(saldo)}). Reduce el abono.
-        </p>
+
+      {tieneExcedente && (
+        <div data-testid="abono-excedente-panel" className="bg-indigo-50/90 border border-indigo-200 rounded-xl p-3 space-y-2.5">
+          <div className="flex items-start gap-2">
+            <AlertCircle size={15} className="text-indigo-600 shrink-0 mt-0.5" />
+            <div className="text-xs text-indigo-950 leading-snug">
+              <p className="font-black">
+                El pago ({fmtUsd(totalIngresado)}) supera la deuda ({fmtUsd(saldo)}) por {fmtUsd(analisis.excedente)}.
+              </p>
+              <p className="text-[11px] text-indigo-700 mt-0.5">
+                {analisis.usaMetodoNoMonetario
+                  ? 'Con un Cruce no entra dinero real, así que no puede generarse saldo a favor ni vuelto. Ajusta el monto a la deuda exacta.'
+                  : 'Elige qué hacer con ese sobrante para habilitar la confirmación:'}
+              </p>
+            </div>
+          </div>
+
+          {!analisis.usaMetodoNoMonetario && (
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                data-testid="abono-destino-saldo-favor"
+                onClick={() => setDestinoExcedente('saldo_a_favor')}
+                className={`w-full text-left px-3 py-2 rounded-xl border text-xs transition-all ${
+                  destinoExcedente === 'saldo_a_favor'
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm font-black'
+                    : 'bg-white text-slate-700 border-indigo-200 hover:border-indigo-400 font-semibold'
+                }`}
+              >
+                <span className="block">Pasar sobrante (+{fmtUsd(analisis.excedente)}) a Saldo a Favor</span>
+                <span className={`block text-[10px] font-normal ${destinoExcedente === 'saldo_a_favor' ? 'text-indigo-100' : 'text-slate-500'}`}>
+                  Cancela toda la deuda ({fmtUsd(saldo)}) y guarda {fmtUsd(analisis.excedente)} a favor para futuras compras.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="abono-destino-vuelto"
+                onClick={() => setDestinoExcedente('vuelto_entregado')}
+                className={`w-full text-left px-3 py-2 rounded-xl border text-xs transition-all ${
+                  destinoExcedente === 'vuelto_entregado'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm font-black'
+                    : 'bg-white text-slate-700 border-indigo-200 hover:border-emerald-400 font-semibold'
+                }`}
+              >
+                <span className="block">Se entregó vuelto al cliente ({fmtUsd(analisis.excedente)})</span>
+                <span className={`block text-[10px] font-normal ${destinoExcedente === 'vuelto_entregado' ? 'text-emerald-100' : 'text-slate-500'}`}>
+                  Registra el cobro exacto de {fmtUsd(saldo)} y deja constancia del vuelto entregado.
+                </span>
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            data-testid="abono-ajustar-deuda"
+            onClick={ajustarADeudaExacta}
+            className="w-full py-1.5 px-3 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition-colors"
+          >
+            Fue un error al escribir: ajustar monto a {fmtUsd(saldo)}
+          </button>
+        </div>
       )}
 
       <AvisoNoGuardado error={errorAbono} que="el abono" testid="abono-error" />
@@ -361,33 +529,53 @@ function FormAbono({ clienteId, saldo, pendientes = [], onSuccess }) {
       <button
         type="submit"
         data-testid="abono-confirmar"
-        disabled={registrar.isPending || sinMonto || excede || faltaMotivoCruce || !!duplicado}
-        className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold rounded-lg transition-colors"
+        disabled={registrar.isPending || sinMonto || faltaDecisionExcedente || faltaMotivoCruce || !!duplicado}
+        className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold rounded-lg transition-colors"
       >
-        {registrar.isPending ? 'Registrando...' : 'Confirmar abono'}
+        {registrar.isPending
+          ? 'Registrando...'
+          : tieneExcedente && destinoExcedente === 'saldo_a_favor'
+          ? `Confirmar abono (${fmtUsd(analisis.montoAbono)}) + Saldo a favor (${fmtUsd(analisis.excedente)})`
+          : tieneExcedente && destinoExcedente === 'vuelto_entregado'
+          ? `Confirmar abono neto (${fmtUsd(analisis.montoAbono)}) · Vuelto ${fmtUsd(analisis.excedente)}`
+          : 'Confirmar abono'}
       </button>
     </form>
   )
 }
 
 function FormSaldoFavor({ clienteId, onSuccess }) {
-  const [monto, setMonto] = useState('')
-  const [formaPago, setFormaPago] = useState('Efectivo $')
-  const [referencia, setReferencia] = useState('')
+  const [lineas, setLineas] = useState([{ metodo: 'Efectivo $', monto: '', referencia: '' }])
   const [descripcion, setDescripcion] = useState('')
   const registrarSaldoFavor = useRegistrarSaldoFavor()
   const { enviar, error: errorSaldoFavor, setError: setErrorSaldoFavor } = useEnvioUnico()
-  const op = useClaveOperacion([monto, formaPago, referencia, descripcion])
+  const op = useClaveOperacion([lineas, descripcion])
 
-  const sinMonto = !monto || parseFloat(monto) <= 0
+  const limpias = normalizarLineasPago(lineas)
+  const totalMonto = round2(limpias.reduce((s, l) => s + l.monto, 0))
+  const sinMonto = totalMonto <= 0
+
+  function actualizarLinea(idx, campo, valor) {
+    setLineas(prev => prev.map((l, i) => i === idx ? { ...l, [campo]: valor } : l))
+  }
+
+  function agregarLinea() {
+    setLineas(prev => [...prev, { metodo: 'Efectivo $', monto: '', referencia: '' }])
+  }
+
+  function quitarLinea(idx) {
+    setLineas(prev => prev.filter((_, i) => i !== idx))
+  }
 
   async function guardar({ confirmarDuplicado = false } = {}) {
     if (sinMonto) return
+    const formaPagoPayload = limpias.length === 1 ? limpias[0].metodo : JSON.stringify(limpias)
+    const refPrincipal = limpias.find(l => l.referencia)?.referencia || null
     const res = await enviar(() => registrarSaldoFavor.mutateAsync({
       clienteId,
-      monto: parseFloat(monto),
-      formaPago,
-      referencia: referencia || null,
+      monto: totalMonto,
+      formaPago: formaPagoPayload,
+      referencia: refPrincipal,
       descripcion: descripcion || 'Crédito / Saldo a favor recibido',
       idempotencyKey: op.clave(),
       confirmarDuplicado,
@@ -399,8 +587,7 @@ function FormSaldoFavor({ clienteId, onSuccess }) {
       return
     }
     op.renovar()
-    setMonto('')
-    setReferencia('')
+    setLineas([{ metodo: 'Efectivo $', monto: '', referencia: '' }])
     setDescripcion('')
     onSuccess?.()
   }
@@ -417,47 +604,75 @@ function FormSaldoFavor({ clienteId, onSuccess }) {
         Cargar saldo a favor
       </h4>
 
-      <div className="bg-white border border-blue-100 rounded-xl p-3 space-y-2">
-        <div>
-          <label className="block text-[10px] font-semibold text-slate-500 mb-1">Monto USD</label>
-          <input
-            type="number"
-            step="0.01"
-            min="0.01"
-            value={monto}
-            onChange={e => setMonto(e.target.value)}
-            placeholder="0.00"
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
-          />
-        </div>
+      <div className="space-y-2">
+        {lineas.map((linea, idx) => (
+          <div key={idx} className="bg-white border border-blue-100 rounded-xl p-3 space-y-2">
+            <div className="flex items-center gap-2">
+              <div className="flex-1">
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                  {lineas.length > 1 ? `Monto USD (forma de pago #${idx + 1})` : 'Monto USD'}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={linea.monto}
+                  onChange={e => actualizarLinea(idx, 'monto', e.target.value)}
+                  placeholder="0.00"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+                />
+              </div>
+              {lineas.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => quitarLinea(idx)}
+                  className="mt-4 p-1.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                  title="Quitar forma de pago"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
 
-        <div>
-          <label className="block text-[10px] font-semibold text-slate-500 mb-1">Forma de pago</label>
-          <div className="flex flex-wrap gap-1">
-            {METODOS.filter(m => m !== 'Cruce').map(m => (
-              <button key={m} type="button"
-                onClick={() => setFormaPago(m)}
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
-                  formaPago === m
-                    ? 'bg-blue-500 text-white border-blue-500 shadow-sm'
-                    : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'
-                }`}>
-                {m}
-              </button>
-            ))}
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Forma de pago</label>
+              <div className="flex flex-wrap gap-1">
+                {METODOS.filter(m => m !== 'Cruce').map(m => (
+                  <button key={m} type="button"
+                    onClick={() => actualizarLinea(idx, 'metodo', m)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                      linea.metodo === m
+                        ? 'bg-blue-500 text-white border-blue-500 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'
+                    }`}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Referencia (opcional)</label>
+              <input
+                type="text"
+                value={linea.referencia}
+                onChange={e => actualizarLinea(idx, 'referencia', e.target.value)}
+                placeholder="Nº de confirmación, comprobante..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+              />
+            </div>
           </div>
-        </div>
+        ))}
 
-        <div>
-          <label className="block text-[10px] font-semibold text-slate-500 mb-1">Referencia (opcional)</label>
-          <input
-            type="text"
-            value={referencia}
-            onChange={e => setReferencia(e.target.value)}
-            placeholder="Nº de confirmación, comprobante..."
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
-          />
-        </div>
+        <button
+          type="button"
+          data-testid="saldo-favor-agregar-linea"
+          onClick={agregarLinea}
+          className="w-full py-1.5 px-3 rounded-xl border border-dashed border-blue-300 bg-white/70 hover:bg-white text-blue-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+        >
+          <Plus size={13} />
+          Agregar otra forma de pago
+        </button>
       </div>
 
       <div>
@@ -880,9 +1095,13 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
   // OP-2026-055 (I3): motivo obligatorio al anular y lista de movimientos anulados
   const [motivoAnular, setMotivoAnular] = useState('')
   const [errorAnular, setErrorAnular] = useState(null)
+  const [anularPareja, setAnularPareja] = useState(true)
+  const [ultimoReciboWhatsApp, setUltimoReciboWhatsApp] = useState(null)
+  const [copiadoWhatsApp, setCopiadoWhatsApp] = useState(false)
   const [verAnulados, setVerAnulados] = useState(false)
   const [anulados, setAnulados] = useState(null)
-  useEffect(() => { setMotivoAnular(''); setErrorAnular(null) }, [abonoARevertir])
+  useEffect(() => { setMotivoAnular(''); setErrorAnular(null); setAnularPareja(true) }, [abonoARevertir])
+  useEffect(() => { setUltimoReciboWhatsApp(null); setCopiadoWhatsApp(false) }, [cliente?.id, isOpen])
   useEffect(() => {
     if (!verAnulados || !cliente?.id) return
     let vivo = true
@@ -1249,14 +1468,67 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
                 </div>
               )}
 
+              {/* OP-2026-123: Comprobante listo para copiar y pegar en WhatsApp */}
+              {ultimoReciboWhatsApp && (
+                <div data-testid="recibo-whatsapp-card" className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-emerald-900">
+                      Comprobante listo para WhatsApp
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="recibo-whatsapp-copiar"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(ultimoReciboWhatsApp)
+                            setCopiadoWhatsApp(true)
+                            showToast('Comprobante copiado para WhatsApp', 'success')
+                            setTimeout(() => setCopiadoWhatsApp(false), 3000)
+                          } catch {
+                            showToast('No se pudo copiar automáticamente; selecciona el texto', 'error')
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors"
+                      >
+                        {copiadoWhatsApp ? <Check size={12} /> : <Copy size={12} />}
+                        {copiadoWhatsApp ? 'Copiado' : 'Copiar para WhatsApp'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUltimoReciboWhatsApp(null)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white"
+                        title="Cerrar comprobante"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  </div>
+                  <pre className="text-[11px] text-slate-700 bg-white border border-emerald-100 rounded-lg p-2.5 whitespace-pre-wrap font-sans leading-relaxed select-all">
+                    {ultimoReciboWhatsApp}
+                  </pre>
+                </div>
+              )}
+
               {/* Formulario según acción seleccionada */}
               {puedeRegistrarAbono && cxcAction === 'abono' && saldo > 0 && (
                 <FormAbono
                   clienteId={cliente.id}
+                  clienteNombre={cliente.nombre || 'Cliente'}
                   saldo={saldo}
+                  saldoFavorActual={saldoFavor}
                   pendientes={resumenCuenta?.pendientes || []}
-                  onSuccess={(montoAbonado) => {
-                    setSaldoLocal(prev => Math.max(0, (prev ?? saldo) - montoAbonado))
+                  onSuccess={(resultado) => {
+                    const montoAbonado = typeof resultado === 'number' ? resultado : Number(resultado?.montoAbonado || 0)
+                    const excFavor = typeof resultado === 'object' ? Number(resultado?.excedenteAFavor || 0) : 0
+                    setSaldoLocal(prev => resultado?.nuevoSaldo != null ? resultado.nuevoSaldo : Math.max(0, (prev ?? saldo) - montoAbonado))
+                    if (excFavor > 0 || resultado?.nuevoSaldoFavor != null) {
+                      setSaldoFavorLocal(prev => resultado?.nuevoSaldoFavor != null ? resultado.nuevoSaldoFavor : (prev ?? saldoFavor) + excFavor)
+                    }
+                    if (resultado?.reciboTexto) {
+                      setUltimoReciboWhatsApp(resultado.reciboTexto)
+                      setCopiadoWhatsApp(false)
+                    }
                     refetch()
                   }}
                 />
@@ -1379,6 +1651,16 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
                             {mov.metodo_pago === 'cod' && (
                               <span className="bg-blue-100 text-blue-800 text-[8.5px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider shrink-0 border border-blue-200">
                                 COD
+                              </span>
+                            )}
+                            {mov.pago_grupo_id && (
+                              <span
+                                data-testid="badge-pago-dividido"
+                                className="inline-flex items-center gap-0.5 bg-indigo-100 text-indigo-800 text-[8.5px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider shrink-0 border border-indigo-200"
+                                title="Forma parte de un mismo pago con sobrante a saldo a favor"
+                              >
+                                <Link2 size={9} />
+                                Pago dividido
                               </span>
                             )}
                             {mov.tipo === 'consumo_credito' && (
@@ -1718,52 +2000,106 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
         </div>
       </div>
 
-      {abonoARevertir && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" data-testid="anular-movimiento-modal">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-3">
-            <h3 className="text-base font-black text-slate-900">
-              {abonoARevertir.tipo === 'credito' ? '¿Anular saldo a favor?' : abonoARevertir.tipo === 'devolucion_credito' ? '¿Anular devolución de saldo?' : abonoARevertir.tipo === 'consumo_credito' ? '¿Anular consumo de saldo a favor?' : '¿Anular abono?'}
-            </h3>
-            <p className="text-sm text-slate-700">
-              Monto: <b>{fmtUsd(abonoARevertir.monto_usd)}</b>{abonoARevertir.referencia ? ` · Ref. ${abonoARevertir.referencia}` : ''}.{' '}
-              {abonoARevertir.tipo === 'abono' ? 'La deuda del cliente subirá.' : abonoARevertir.tipo === 'credito' ? 'El saldo a favor bajará.' : abonoARevertir.tipo === 'devolucion_credito' ? 'El monto vuelve al saldo a favor.' : 'El saldo a favor vuelve al cliente.'}{' '}
-              El movimiento queda guardado en “Movimientos anulados” con tu nombre y el motivo.
-            </p>
-            <textarea data-testid="anular-movimiento-motivo" value={motivoAnular} onChange={e => setMotivoAnular(e.target.value)}
-              placeholder="Motivo de la anulación (mínimo 10 caracteres)"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm min-h-[80px]" />
-            {errorAnular && (
-              <p data-testid="anular-movimiento-error" role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2">{errorAnular}</p>
-            )}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setAbonoARevertir(null)} disabled={revertirMutation.isPending}
-                className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg">Cancelar</button>
-              <button type="button" data-testid="anular-movimiento-confirmar"
-                disabled={motivoAnular.trim().length < 10 || revertirMutation.isPending}
-                onClick={async () => {
-                  const mov = abonoARevertir
-                  setErrorAnular(null)
-                  try {
-                    await revertirMutation.mutateAsync({ abonoId: mov.id, motivo: motivoAnular.trim() })
-                    if (mov.tipo === 'credito') {
-                      setSaldoFavorLocal(prev => Math.max(0, (prev ?? Number(cliente.saldo_a_favor || 0)) - Number(mov.monto_usd)))
-                    } else if (mov.tipo === 'devolucion_credito') {
-                      setSaldoFavorLocal(prev => (prev ?? Number(cliente.saldo_a_favor || 0)) + Number(mov.monto_usd))
-                    } else if (mov.tipo === 'abono') {
-                      setSaldoLocal(prev => (prev ?? Number(cliente.saldo_pendiente || 0)) + Number(mov.monto_usd))
+      {abonoARevertir && (() => {
+        const hermanoPareja = abonoARevertir.pago_grupo_id
+          ? movimientos.find(m => m.pago_grupo_id === abonoARevertir.pago_grupo_id && m.id !== abonoARevertir.id)
+          : null
+        const totalGrupo = hermanoPareja
+          ? round2(Number(abonoARevertir.monto_usd || 0) + Number(hermanoPareja.monto_usd || 0))
+          : Number(abonoARevertir.monto_usd || 0)
+        return (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" data-testid="anular-movimiento-modal">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-3">
+              <h3 className="text-base font-black text-slate-900">
+                {hermanoPareja && anularPareja
+                  ? '¿Anular pago completo?'
+                  : abonoARevertir.tipo === 'credito'
+                  ? '¿Anular saldo a favor?'
+                  : abonoARevertir.tipo === 'devolucion_credito'
+                  ? '¿Anular devolución de saldo?'
+                  : abonoARevertir.tipo === 'consumo_credito'
+                  ? '¿Anular consumo de saldo a favor?'
+                  : '¿Anular abono?'}
+              </h3>
+              <p className="text-sm text-slate-700">
+                Monto: <b>{fmtUsd(hermanoPareja && anularPareja ? totalGrupo : abonoARevertir.monto_usd)}</b>
+                {abonoARevertir.referencia ? ` · Ref. ${abonoARevertir.referencia}` : ''}.{' '}
+                {hermanoPareja && anularPareja
+                  ? 'Se anularán juntos el abono a deuda y el sobrante pasado a saldo a favor.'
+                  : abonoARevertir.tipo === 'abono'
+                  ? 'La deuda del cliente subirá.'
+                  : abonoARevertir.tipo === 'credito'
+                  ? 'El saldo a favor bajará.'
+                  : abonoARevertir.tipo === 'devolucion_credito'
+                  ? 'El monto vuelve al saldo a favor.'
+                  : 'El saldo a favor vuelve al cliente.'}{' '}
+                El movimiento queda guardado en “Movimientos anulados” con tu nombre y el motivo.
+              </p>
+
+              {hermanoPareja && (
+                <div data-testid="anular-pareja-aviso" className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2 text-xs text-indigo-950">
+                  <p className="font-semibold leading-snug">
+                    Este movimiento forma parte de un pago único de <b>{fmtUsd(totalGrupo)}</b> (
+                    {fmtUsd(abonoARevertir.tipo === 'abono' ? abonoARevertir.monto_usd : hermanoPareja.monto_usd)} abonados a deuda +{' '}
+                    {fmtUsd(abonoARevertir.tipo === 'credito' ? abonoARevertir.monto_usd : hermanoPareja.monto_usd)} en saldo a favor).
+                  </p>
+                  <label className="flex items-start gap-2 cursor-pointer select-none font-bold text-indigo-900">
+                    <input
+                      type="checkbox"
+                      data-testid="anular-pareja-checkbox"
+                      checked={anularPareja}
+                      onChange={e => setAnularPareja(e.target.checked)}
+                      className="mt-0.5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>Anular el pago completo ({fmtUsd(totalGrupo)}: abono y saldo a favor juntos)</span>
+                  </label>
+                </div>
+              )}
+
+              <textarea data-testid="anular-movimiento-motivo" value={motivoAnular} onChange={e => setMotivoAnular(e.target.value)}
+                placeholder="Motivo de la anulación (mínimo 10 caracteres)"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm min-h-[80px]" />
+              {errorAnular && (
+                <p data-testid="anular-movimiento-error" role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2">{errorAnular}</p>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setAbonoARevertir(null)} disabled={revertirMutation.isPending}
+                  className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg">Cancelar</button>
+                <button type="button" data-testid="anular-movimiento-confirmar"
+                  disabled={motivoAnular.trim().length < 10 || revertirMutation.isPending}
+                  onClick={async () => {
+                    const mov = abonoARevertir
+                    const usarPareja = !!(hermanoPareja && anularPareja)
+                    setErrorAnular(null)
+                    try {
+                      const r = await revertirMutation.mutateAsync({
+                        abonoId: mov.id,
+                        motivo: motivoAnular.trim(),
+                        anularPareja: usarPareja,
+                      })
+                      if (usarPareja && r?.anuladoPareja) {
+                        setSaldoLocal(r.nuevoSaldoPendiente)
+                        setSaldoFavorLocal(r.nuevoSaldoFavor)
+                      } else if (mov.tipo === 'credito') {
+                        setSaldoFavorLocal(prev => Math.max(0, (prev ?? Number(cliente.saldo_a_favor || 0)) - Number(mov.monto_usd)))
+                      } else if (mov.tipo === 'devolucion_credito') {
+                        setSaldoFavorLocal(prev => (prev ?? Number(cliente.saldo_a_favor || 0)) + Number(mov.monto_usd))
+                      } else if (mov.tipo === 'abono') {
+                        setSaldoLocal(prev => (prev ?? Number(cliente.saldo_pendiente || 0)) + Number(mov.monto_usd))
+                      }
+                      setAbonoARevertir(null)
+                    } catch (e) {
+                      setErrorAnular(e?.message || 'No se pudo anular el movimiento')
                     }
-                    setAbonoARevertir(null)
-                  } catch (e) {
-                    setErrorAnular(e?.message || 'No se pudo anular el movimiento')
-                  }
-                }}
-                className="px-4 py-2 text-sm font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50">
-                {revertirMutation.isPending ? 'Anulando…' : 'Anular'}
-              </button>
+                  }}
+                  className="px-4 py-2 text-sm font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50">
+                  {revertirMutation.isPending ? 'Anulando…' : (hermanoPareja && anularPareja ? 'Anular pago completo' : 'Anular')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Confirmación anterior (sin motivo) desactivada en OP-2026-055 */}
       <ConfirmModal

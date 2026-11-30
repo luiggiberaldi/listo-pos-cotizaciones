@@ -44,6 +44,7 @@ import {
 import { handleReporteTransportistas, handleDetalleTransportista, handlePagarTransportista, handleRevertirPagoTransportista } from './api/handlers/transportistas.js'
 import { handleMisVentas } from './api/handlers/misVentas.js'
 import { handleVentasDia } from './api/handlers/ventasDia.js'
+import { handleCierreDiarioSync } from './api/handlers/finanzas-sync.js'
 import { handleListarVehiculos, handleCrearVehiculo, handleActualizarVehiculo, handleEliminarVehiculo, handleReporteFlotaChoferes, handleDetalleViajesFlota } from './api/handlers/vehiculos.js'
 
 
@@ -95,6 +96,9 @@ const worker = {
     }
 
     // ── API: tasas oficiales BCV (proxy same-origin) ─────────────────────
+    if (url.pathname === '/api/finanzas-sync/cierre-diario' && request.method === 'GET') {
+      return handleCierreDiarioSync(request, env)
+    }
     if (url.pathname === '/api/rates' && request.method === 'GET') {
       return handleGetRates(request, env)
     }
