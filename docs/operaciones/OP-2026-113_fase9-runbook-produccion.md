@@ -1,7 +1,7 @@
 # OP-2026-113 — Fase 9: guion del día de producción
 
 **Fecha de preparación:** 2026-11-29 · **Plan:** [OP-2026-113 plan](../plans/OP-2026-113_plan-propiedad-clientes-staging.md) · **Informe de las fases 0–7:** [ejecución](OP-2026-113_propiedad-clientes-ejecucion.md) · **Ensayo:** [Fase 8](OP-2026-113_fase8-ensayo-general.md)
-**Estado:** 📝 **Preparado, NO ejecutado.** Nada de esto se ha hecho en producción. Cada paso con 🔴 necesita el **"sí" escrito del dueño** el mismo día.
+**Estado:** ✅ **Pasos 1–4 hechos en producción el 2026-11-29** (con el "sí" escrito del dueño, 11:10–11:15 p. m.), todo con interruptores apagados. Paso 5 (comprobación en pantalla): ver la bitácora al final. Etapas de encendido (paso 6): **pendientes**, cada una necesita un "sí" nuevo.
 
 ## En resumen
 
@@ -86,7 +86,7 @@ Los interruptores siguen apagados (`REASIGNAR_MUEVE_COMISIONES="false"`, `CLIENT
 ## 5. Comprobación en vivo con todo apagado 🟢
 
 Con un usuario de administración o jefe:
-- Abrir **Clientes**: la pantalla carga (falla N51 de staging ya corregida y con prueba). Botón **Revisión** visible para jefe/administración; abre con 3 pestañas. Esperado en la pestaña "Datos a corregir": unos **130 clientes con tipo cruzado** + los que tengan teléfono de un trabajador.
+- Abrir **Clientes**: la pantalla carga (falla N51 de staging ya corregida y con prueba). Botón **Revisión** visible solo para el desarrollador (desde 2026-11-30); abre con 3 pestañas. Esperado en la pestaña "Datos a corregir": unos **130 clientes con tipo cruzado** + los que tengan teléfono de un trabajador.
 - Crear un cliente de prueba claramente marcado ("PRUEBA OP113 — BORRAR") y comprobar en la base que tiene `creado_por` con el operador y `dueno_original_fuente = 'registro'`; en Auditoría aparece "Registró un nuevo cliente". Desactivarlo después.
 - Intentar crear otro con el mismo RIF escrito con puntos o guiones → mensaje "Ya existe un cliente con ese RIF/cédula: … asignado a …".
 - Un vendedor **no** puede crear un cliente a nombre de otro vendedor (queda a su nombre).
@@ -140,3 +140,16 @@ Después de cada etapa: repetir la foto. Con la reasignación encendida es **nor
 - Actualizar la fila de OP-2026-113 en [REGISTRO.md](REGISTRO.md) y el estado de la Fase 9 en el plan.
 - Pendiente aparte (decisión D4): las 3 comisiones mal asignadas ($2,13) en su propio caso.
 - Administración: corregir los clientes con teléfono de un trabajador y los 130 tipos cruzados desde la ventana Revisión.
+
+## Bitácora del día de producción (2026-11-29)
+
+| Hora (Venezuela) | Paso | Resultado |
+|---|---|---|
+| 11:10 p. m. | 1. Foto de cifras | Idéntica a la referencia (1.325 clientes, 1.845 comisiones, $24.603,71, huellas `cad00dfe…` / `efa55fd7…`). Guardada en `construacero-backups/op113-produccion-foto-antes-2026-11-29.json` |
+| 11:11 p. m. | 2. Respaldo | `construacero-backups/op113-produccion-2026-11-29/` (8,7 MB): clientes 1.325, comisiones 1.845, liberaciones 719, reasignaciones 54, despachos 2.938, usuarios 15. SHA-256 datos `c68958ad…`. `auditoria_catalogo` no entró (el script exige columna `id`); la migración solo le agrega `CREAR_CLIENTE`, que la vuelta atrás quita |
+| 11:12 p. m. | 3. Migraciones 323 → 327 | Las 5 aplicadas, ~1,4 s cada una, sin errores. Verificado tras cada una: 6 columnas, 9 funciones del caso, índice de RIF, tabla de relleno (8) con cámara, 3 vistas; el navegador no puede llamar a la reasignación ni leer las vistas |
+| 11:13 p. m. | Cuadre después de la base | **Idéntico** (clientes, inactivos, comisiones, suma, distintas al dueño 29, reasignaciones 54, ambas huellas). Fecha de actualización de los clientes intacta |
+| 11:13 p. m. | Ventana Revisión (datos) | 3 comisiones a nombre de otro vendedor ($2,13 — caso aparte D4), 89 parejas de posibles duplicados, 130 tipos cruzados, 6 clientes con teléfono de un trabajador |
+| 11:14 p. m. | 4. Publicación | PR [#111](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/111) fusionada (commit `0139eeb0`). Servidor publicado: versión **`1db468f2-9763-4c99-80c9-4a01ac5c0060`** (anterior, para volver atrás: **`ccb2c360-72f1-435f-b2e4-cce1aabae14b`**). Vercel en verde. Interruptores confirmados en el registro: `false` / `apagado` / `false`. Rutas nuevas responden 401 sin sesión (existen) |
+| — | 5. Comprobación en pantalla | ⏳ Pendiente: la hace el dueño (Claude no entra a producción con usuario y contraseña) |
+| 30/11 | Cambio pedido por el dueño al ver la pantalla | El botón **Revisión** y la ruta `/api/clientes/revision` quedan **solo para el desarrollador** (antes: administración, jefe y desarrollador). Pruebas 1.414/1.414. Staging no se cambió (sigue mostrándolo a administración y jefe) |

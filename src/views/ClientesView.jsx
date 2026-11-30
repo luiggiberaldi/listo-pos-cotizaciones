@@ -314,7 +314,7 @@ export default function ClientesView() {
         subtitle={isLoading ? 'Cargando...' : `${clientesFiltrados.length} cliente${clientesFiltrados.length !== 1 ? 's' : ''}`}
         action={
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            {(perfil?.rol === 'administracion' || perfil?.rol === 'jefe' || perfil?.rol === 'desarrollador') && (
+            {esDesarrollador && (   /* OP-2026-113: Revisión solo para el desarrollador (pedido del dueño, 2026-11-30) */
               <>
                 <button
                   onClick={() => setRevisionOpen(true)}
@@ -607,7 +607,7 @@ export default function ClientesView() {
         onClose={() => { setFichaOpen(false); setClienteFicha(null) }}
       />
 
-      {/* ── Modal: Revisión de clientes (OP-2026-113 Fase 7; admin, jefe, desarrollador) ── */}
+      {/* ── Modal: Revisión de clientes (OP-2026-113 Fase 7; solo desarrollador) ── */}
       {revisionOpen && <RevisionClientesModal isOpen={revisionOpen} onClose={() => setRevisionOpen(false)} />}
 
       {/* ── Modal: Promocionar a Personal ─────────────────────────────────── */}

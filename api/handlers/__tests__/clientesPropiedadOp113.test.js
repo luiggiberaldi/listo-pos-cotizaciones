@@ -499,8 +499,8 @@ import { handleRevisionClientes } from '../clientes.js'
 
 describe('OP-2026-113 Fase 7 — listados de revisión', () => {
   const reqRev = () => new Request('https://worker.test.invalid/api/clientes/revision')
-  it('vendedor y supervisor: 403 sin consultar la base', async () => {
-    for (const rol of ['vendedor', 'supervisor']) {
+  it('vendedor, supervisor, administración y jefe: 403 sin consultar la base (solo desarrollador, 2026-11-30)', async () => {
+    for (const rol of ['vendedor', 'supervisor', 'administracion', 'jefe']) {
       setAuth(op(rol))
       const res = await handleRevisionClientes(reqRev(), ENV)
       expect(res.status).toBe(403)
@@ -508,8 +508,8 @@ describe('OP-2026-113 Fase 7 — listados de revisión', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('administración: lee las tres vistas filtradas por su empresa y arma el resumen', async () => {
-    setAuth(op('administracion'))
+  it('desarrollador: lee las tres vistas filtradas por su empresa y arma el resumen', async () => {
+    setAuth(op('desarrollador'))
     fetchMock.mockImplementation(async (url) => {
       const u = String(url)
       if (u.includes('v_comisiones_distintas_dueno')) return jsonResponse([{ comision_id: 'k1', monto: '1.10' }, { comision_id: 'k2', monto: '1.03' }])
@@ -524,8 +524,8 @@ describe('OP-2026-113 Fase 7 — listados de revisión', () => {
     for (const [url] of fetchMock.mock.calls) expect(String(url)).toContain(`cuenta_id=eq.${ACCOUNT}`)
   })
 
-  it('jefe y desarrollador también pueden; si la base falla, 500 claro', async () => {
-    setAuth(op('jefe'))
+  it('si la base falla, 500 claro', async () => {
+    setAuth(op('desarrollador'))
     fetchMock.mockImplementation(async () => new Response('relation does not exist', { status: 404 }))
     const res = await handleRevisionClientes(reqRev(), ENV)
     expect(res.status).toBe(500)

@@ -166,7 +166,7 @@ Cuando se publiquen, así funcionará:
 
 ## Clientes: quién lo creó, repetidos y reasignar con comisiones (OP-2026-113)
 
-> **Preparado, AÚN NO publicado en producción** (probado en staging; espera el "sí" del dueño). Guion: [OP-2026-113 Fase 9](docs/operaciones/OP-2026-113_fase9-runbook-produccion.md).
+> **Publicado en producción el 2026-11-29 con los 3 interruptores APAGADOS** (solicitud #111). Ya activo: "creado por", dueño original, RIF repetido aunque se escriba distinto y botón Revisión (solo desarrollador). El resto se enciende por etapas. Guion: [OP-2026-113 Fase 9](docs/operaciones/OP-2026-113_fase9-runbook-produccion.md).
 
 - Cada cliente nuevo guarda **quién lo creó** y su **primer dueño**; nadie puede cambiarlo después. Un vendedor no puede crear un cliente a nombre de otro (administración, jefe y desarrollador sí).
 - Un RIF escrito distinto (con puntos o guiones) cuenta como **repetido**, también contra clientes inactivos.
@@ -174,7 +174,7 @@ Cuando se publiquen, así funcionará:
   - `REASIGNAR_MUEVE_COMISIONES`: al reasignar se pide motivo y se pregunta si pasar las comisiones sin pagar al nuevo dueño (todo o nada).
   - `CLIENTES_ANTIDUPLICADO_MODO` (`apagado` / `avisar` / `bloquear`): aviso de cliente parecido por nombre, teléfono o documento.
   - `TIPO_DOCUMENTO_ESTRICTO`: Natural (persona) solo con V/E/P; Jurídico (empresa) solo con J/G/C.
-- En **Clientes**, administración y jefe tienen el botón **Revisión**: comisiones a nombre de otro vendedor, posibles duplicados y datos a corregir.
+- En **Clientes**, solo el **desarrollador** ve el botón **Revisión** (decisión del dueño, 2026-11-30): comisiones a nombre de otro vendedor, posibles duplicados y datos a corregir.
 
 ## Cotizaciones: guardado, pendientes y limpieza nocturna (OP-2026-069)
 
