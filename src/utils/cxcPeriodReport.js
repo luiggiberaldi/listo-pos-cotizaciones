@@ -100,10 +100,13 @@ function etiquetaFormaPago(pago) {
   return pago?.metodo || pago?.metodo_pago || pago?.formaPago || ''
 }
 
+// OP-2026-119: "Ajuste de cuenta" (deuda cerrada por error del sistema) es un ajuste, no dinero cobrado.
+export const FORMA_AJUSTE_CUENTA = 'Ajuste de cuenta'
+
 function esAjusteDevolucion(abono) {
   const forma = String(abono.forma_pago_abono ?? abono.metodo_pago ?? '').toLocaleLowerCase('es')
   const descripcion = String(abono.descripcion || '').toLocaleLowerCase('es')
-  return /devoluci[oó]n/.test(forma) || /abono por devoluci[oó]n/.test(descripcion)
+  return /devoluci[oó]n/.test(forma) || /abono por devoluci[oó]n/.test(descripcion) || /ajuste de cuenta/.test(forma)
 }
 
 function esPagoInterno(pago) {
