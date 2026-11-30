@@ -1,7 +1,7 @@
 # OP-2026-113 — Plan de la Etapa A: avisos "avisar" y reasignación con comisiones (producción)
 
 **Fecha:** 2026-11-30 · **Caso:** OP-2026-113 · **Plan general:** [plan](OP-2026-113_plan-propiedad-clientes-staging.md) · **Guion del día de producción:** [Fase 9](../operaciones/OP-2026-113_fase9-runbook-produccion.md)
-**Estado:** 📝 **Plan listo, NO ejecutado.** Encender necesita el **"sí" escrito del dueño** el mismo día.
+**Estado:** ✅ **Encendida en producción el 2026-11-30 a las 12:25 a. m.** con el "sí" escrito del dueño ("hazlo ya"), de madrugada por decisión suya (el plan recomendaba horario de trabajo). Ver bitácora al final.
 
 ## En resumen
 
@@ -104,3 +104,12 @@ No se hará una reasignación "de prueba" con comisiones reales: moverían diner
 - Anotar en el [guion de la Fase 9](../operaciones/OP-2026-113_fase9-runbook-produccion.md) (bitácora) y en `REGISTRO.md`: fecha, solicitud de cambio, versión del servidor, resultado de V1–V4 y de la vigilancia.
 - Etapa B (tipo de documento estricto): avisar antes que **130 clientes** con tipo cruzado pedirán corrección al editarlos.
 - Etapa C ("bloquear"): tras 3–5 días sin quejas en "avisar".
+
+## Bitácora de la Etapa A
+
+| Hora (Venezuela) | Paso | Resultado |
+|---|---|---|
+| 12:22 a. m. (30/11) | Foto de antes | 1.326 clientes, 1.845 comisiones, suma $24.603,71, 1.845 sin pagar, 54 reasignaciones, 0 marcados, huella de comisiones `efa55fd7…` |
+| 12:25 a. m. | Encendido | PR [#117](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/117), unión `dcdf7006`. Servidor **`eb10a160-25fd-4259-a5aa-eee3bd27a812`** (anterior: `1f54393c`). Registro de publicación: `REASIGNAR_MUEVE_COMISIONES="true"`, `CLIENTES_ANTIDUPLICADO_MODO="avisar"`, `TIPO_DOCUMENTO_ESTRICTO="false"` |
+| — | Requisitos R3 (avisar al equipo) y R4 (desactivar los 2 "Prueba") | ⏳ Pendientes del dueño |
+| — | Comprobación V1–V4 | ⏳ Pendiente |
