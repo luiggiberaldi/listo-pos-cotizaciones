@@ -1971,6 +1971,7 @@ export default function FichaClienteModal({ cliente, isOpen, onClose }) {
                       } else if (mov.tipo === 'abono') {
                         setSaldoLocal(prev => (prev ?? Number(cliente.saldo_pendiente || 0)) + Number(mov.monto_usd))
                       }
+                      setUltimoReciboWhatsApp(null)
                       setAbonoARevertir(null)
                     } catch (e) {
                       setErrorAnular(e?.message || 'No se pudo anular el movimiento')
