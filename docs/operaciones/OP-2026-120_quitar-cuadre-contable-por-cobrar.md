@@ -1,6 +1,6 @@
 # OP-2026-120 — Quitar el "Cuadre contable" y "Pagos de más sin deuda" de Por cobrar
 
-**Fecha:** 2026-11-30 · **Estado:** publicándose (rama `feat/op-118-quitar-cuadre`; se hizo como OP-2026-118 y se renumeró a 120 porque ese número lo tomó otro caso).
+**Fecha:** 2026-11-30 · **Estado:** **publicado en producción el 2026-11-30** — solicitud [#123](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/123), unión `e20b7983`; servidor (Cloudflare) y sitio (Vercel) desplegados en verde. Se hizo como OP-2026-118 y se renumeró a 120 porque ese número lo tomó otro caso.
 
 ## En resumen
 
@@ -45,4 +45,4 @@ También desaparecen dos notas que vivían dentro del cuadre: "Incluye $X de pag
 - **Pruebas automáticas:** 1.411 pruebas; se ajustaron 3 que revisaban los recuadros quitados (`cxcPantallaContrato114`, `mobileResponsiveContract077`) y pasan. La única que falla en la carpeta de trabajo (`medirRendimientoServerTiming`) pide el archivo de conexión `.env`; no tiene que ver con este cambio.
 - **Armado del sitio:** correcto.
 - **Revisión en pantalla (staging, usuario Jefe E2E, 2026-11-30):** Por cobrar → Resumen muestra solo Te deben / Vencido / Cobrado y la barra de antigüedad, sin "Cuadre contable"; Clientes muestra la lista sin el recuadro "Pagos de más sin deuda". Sin errores nuevos en la consola (solo fallan las tasas de cambio del servidor local de pruebas, ajeno al cambio).
-- Pendiente: publicar (solicitud de cambio y commit se anotan al publicar).
+- **Publicado** el 2026-11-30: [#123](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/123), unión `e20b7983`. Antes de publicar: 1.417 pruebas en verde y armado correcto. No se revisó en pantalla en producción (sí en staging).
