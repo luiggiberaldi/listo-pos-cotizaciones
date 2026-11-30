@@ -1,4 +1,4 @@
-# OP-2026-119 — Auditoría de las pruebas e2e y de la lógica de inventario
+# OP-2026-121 — Auditoría de las pruebas e2e y de la lógica de inventario
 
 - **Fecha:** 2026-11-30
 - **Tipo:** revisión de solo lectura. No se cambió código ni datos. Producción solo se consultó con lecturas.

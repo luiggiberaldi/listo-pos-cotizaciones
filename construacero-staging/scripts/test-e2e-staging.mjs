@@ -1551,7 +1551,7 @@ StagingE2ERunner.prototype.execute = async function executeDeterministic() {
     const rows = await this.db(this.supabase.from('inventario_movimientos').select('tipo,cantidad,stock_anterior,stock_nuevo,motivo_tipo').eq('producto_id', d.producto2Id).eq('motivo_tipo', 'devolucion').order('creado_en', { ascending: false }).limit(1), 'Kardex devolución préstamo')
     assert(rows?.length === 1 && rows[0].tipo === 'ingreso' && Number(rows[0].cantidad) === 1 && Number(rows[0].stock_anterior) === d.loanStartingStock && Number(rows[0].stock_nuevo) === d.loanStartingStock + 1, 'movimiento préstamo', rows, 'Kardex préstamo')
   }
-  // ── Inventario: ficha sin pisar stock, conteo físico y reversión de Kardex (OP-2026-119) ──
+  // ── Inventario: ficha sin pisar stock, conteo físico y reversión de Kardex (OP-2026-121) ──
   // Todos los pasos son de efecto neto cero sobre el stock (el conteo suma 2 y la reversión los quita),
   // así que los asserts posteriores del flujo no se alteran.
   const expectApiError = async (fn, status, pattern, label) => {

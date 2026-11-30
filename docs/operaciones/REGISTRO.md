@@ -139,7 +139,8 @@
 | OP-2026-116 | 2026-11-29 | Reparación de la carpeta principal: un corte de sesión durante `git pull` dejó en cero las referencias de git, el índice y 2 documentos | **Resuelto y verificado** (sin pérdidas; `git fsck` sin errores; carpeta igual a GitHub). No afectó producción ni GitHub | — | [OP-2026-116_reparacion-git-carpeta-principal.md](OP-2026-116_reparacion-git-carpeta-principal.md) |
 | OP-2026-117 | 2026-11-29 | Revisión de las 12 carpetas de construacero del escritorio y de las ramas locales: trabajo sin subir | **Hecho:** se recuperaron y publican los documentos OP-2026-098, 099 y 100 (nunca habían llegado a main; el 099 documenta un ajuste aplicado en producción); rama de OP-2026-113 subida como respaldo; lo demás ya estaba en main o es respaldo local. Falta: fusionar y decidir borrar carpetas viejas | — | [Informe](OP-2026-117_revision-carpetas-y-ramas-pendientes.md) |
 | OP-2026-118 | 2026-11-30 | El auditor nocturno de saldos y comisiones deja de avisar por 4 comisiones viejas (#4179, #4020, #2121, #1898) que la empresa da por vencidas (decisión del dueño); solo mientras no cambien de monto | **Publicado** ([#116](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/116)); probado contra producción en solo lectura: "todo consistente" | [OP-2026-118_auditor-ignora-4-comisiones-vencidas.md](OP-2026-118_auditor-ignora-4-comisiones-vencidas.md) |
-| OP-2026-119 | 2026-11-30 | Auditoría de las pruebas e2e y la lógica de inventario (solo lectura): Kardex y stock de producción sin errores; 3 mejoras propuestas | **Auditado, sin bugs activos; Probador ampliado con 5 pasos (128/128 en vivo)** | — | [OP-2026-119_auditoria-e2e-inventario.md](OP-2026-119_auditoria-e2e-inventario.md) |
+| OP-2026-119 | 2026-11-30 | Auditoría y limpieza de los "pagos de más" (16 clientes en $0 con $4.969,71 escondidos) + alarma nocturna | **Publicado y aplicado el 2026-11-30.** Pagos de más: 16 clientes / $4.969,71 → 3 / $2.007 (Carlos Escalona, Adalberto Rojas y A_40 esperan respuesta). Los 16 siguen en deuda $0 y ningún saldo a favor cambió; Encendo ($195) y El Gran Adonay ($0,34) cerrados con "Ajuste de cuenta" por error del sistema ($195,34 sin cobrar). Auditor nocturno con sección de pagos de más: "todo consistente". Migración 328 aplicada; respaldo en construacero-backups | [#121](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/121) · unión `05db1ddb` | [OP-2026-119_auditoria-pagos-de-mas.md](OP-2026-119_auditoria-pagos-de-mas.md) |
+| OP-2026-120 | 2026-11-30 | Por cobrar: quitar los recuadros "Cuadre contable" (queda aviso rojo solo si algo no cuadra) y "Pagos de más sin deuda" (antes numerado OP-2026-118, renumerado porque ese número lo tomó otro caso) | **Reservado.** Hecho y probado en la rama `feat/op-118-quitar-cuadre`, sin publicar | — | (se agrega al publicar) |
 
 **Nota:** los casos OP-2026-001 a 008 y 010 dicen "Ver documento" porque su estado se confirma leyendo el documento. Se completarán en la próxima revisión.
 
@@ -155,7 +156,7 @@ Carpetas de referencia:
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-120**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-121**).
 2. Crear el documento con el nombre `OP-AAAA-NNN_tema.md` y una sección "En resumen" al inicio.
 3. Agregar una fila a la tabla de arriba con el número, la fecha, el estado y el enlace.
 4. Si el caso se publica, poner el número de la solicitud de cambio y el commit en la fila.
