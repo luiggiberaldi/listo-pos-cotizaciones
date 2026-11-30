@@ -25,10 +25,10 @@ remote = true
 [vars]
 SUPABASE_URL = "https://oyfyuszgjwcepjpngclv.supabase.co"
 # OP-2026-113 Fase 3: "true" = reasignación atómica que pasa comisiones sin pagar; otro valor = comportamiento anterior.
-# PRODUCCIÓN: APAGADO hasta el día de producción (se enciende por etapas; ver docs/operaciones/OP-2026-113_fase9-runbook-produccion.md).
-REASIGNAR_MUEVE_COMISIONES = "false"
+# PRODUCCIÓN: Etapa A encendida el 2026-11-30 (reasignación + avisar). Plan: docs/plans/OP-2026-113_plan-etapa-A-avisar-y-reasignar.md
+REASIGNAR_MUEVE_COMISIONES = "true"
 # OP-2026-113 Fase 5: "apagado" | "avisar" | "bloquear" (avisos de cliente parecido por nombre, teléfono y documento).
-CLIENTES_ANTIDUPLICADO_MODO = "apagado"
+CLIENTES_ANTIDUPLICADO_MODO = "avisar"
 # OP-2026-113 Fase 6: "true" = el tipo de cliente debe coincidir con la letra del documento (Natural V/E/P, Jurídico J/G/C).
 TIPO_DOCUMENTO_ESTRICTO = "false"
 
