@@ -1992,8 +1992,6 @@ function TabCredito() {
   // Normalizar datos de CxC
   const kpis = cxcData?.kpis || { totalDeuda: 0, numClientesConDeuda: 0, promedioDeuda: 0, diasMasAntiguo: 0, numCargos: 0 }
   const clientesConDeuda = cxcData?.clientesConDeuda || []
-  // OP-2026-042: clientes cuyos abonos superan sus cargos (antes no se veían)
-  const clientesPagadoDeMas = cxcData?.clientesPagadoDeMas || []
   const movimientosPeriodo = cxcData?.movimientosDelPeriodo || []
   const totalCxC = Number(kpis.totalDeuda || 0)
   const actividadCxC = movimientosPeriodo.length > 0
@@ -2086,7 +2084,7 @@ function TabCredito() {
       </div>
 
       {/* OP-2026-114 · Fase 2: el resumen se reduce a 3 números (Te deben · Vencido · Cobrado).
-          Lo contable queda en el "Cuadre contable", plegado salvo que algo no cuadre. */}
+          OP-2026-120: sin "Cuadre contable"; solo un aviso rojo si algo no cuadra. */}
       {vistaCredito === 'resumen' && (() => {
         const r = resumenPorCobrar(cxcData)
         const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
@@ -2124,43 +2122,29 @@ function TabCredito() {
             </div>
           )}
 
-          {(r.saldoAFavor > 0 || r.pagadoDeMas > 0) && (
+          {r.saldoAFavor > 0 && (
             <p className="px-1 text-xs text-slate-500">
-              {r.saldoAFavor > 0 && <>Saldo a favor de clientes: <strong className="text-slate-700">{fmtUsd(r.saldoAFavor)}</strong></>}
-              {r.saldoAFavor > 0 && r.pagadoDeMas > 0 && ' · '}
-              {r.pagadoDeMas > 0 && <>Pagos de más sin deuda: <strong className="text-slate-700">{fmtUsd(r.pagadoDeMas)}</strong></>}
+              Saldo a favor de clientes: <strong className="text-slate-700">{fmtUsd(r.saldoAFavor)}</strong>
             </p>
           )}
 
-          {/* Cuadre contable: cerrado si todo cuadra; abierto y en rojo si no */}
-          <details open={cuadreConProblema} className={`rounded-xl border px-4 py-3 text-xs ${cuadreConProblema ? 'border-red-200 bg-red-50 text-red-950' : 'border-slate-200 bg-white text-slate-700'}`}>
-            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 font-bold">
-              <ChevronDown size={14} className="shrink-0 text-slate-400" />
-              <span>Cuadre contable · {modoTodas ? `últimos 30 días al ${fechaCorta(rango.to)}` : rangoLabel}</span>
-              <span className={`ml-auto font-black ${cuadreConProblema ? 'text-red-700' : kpis.saldoActualComparado ? 'text-emerald-700' : 'text-amber-800'}`}>
-                {cuadreConProblema ? 'Revisar' : kpis.saldoActualComparado ? '✓ Cuadra con el saldo de cada cliente' : 'Solo la fórmula (fechas pasadas)'}
-              </span>
-            </summary>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
-          <span>Deuda al inicio {fmtUsd(kpis.saldoInicialNeto || 0)}</span><span>+</span>
-          <span>notas {fmtUsd(kpis.totalCargos || 0)}</span><span>−</span>
-          <span>pagos {fmtUsd(kpis.totalAbonos || 0)}</span><span>=</span>
-          <span>deuda al final {fmtUsd(kpis.saldoFinalNeto || 0)}</span>
-          {/* El estado (cuadra / solo fórmula) ya se ve en el título; aquí solo el detalle si no cuadra */}
-          {hayDiferencia && <span className="ml-auto font-black text-red-700">Revisar saldo: {fmtUsd(kpis.diferenciaSaldoActual)} · {kpis.clientesConDiferenciaSaldoActual || 0} clientes</span>}
-        </div>
-        {kpis.totalAbonosAjuste > 0 && <div className="mt-1 text-[10px] text-indigo-700">Incluye {fmtUsd(kpis.totalAbonosAjuste)} de pagos por devolución o ajuste, separados de lo cobrado en dinero.</div>}
-        {kpis.totalAbonosSinClasificar > 0 && <div className="mt-1 text-[10px] font-bold text-red-700">Revisar {fmtUsd(kpis.totalAbonosSinClasificar)} en pagos sin forma de pago o con el detalle incompleto; no se cuentan como dinero cobrado.</div>}
-        {cxcData?.revisionesSaldoActual?.length > 0 && (
-          <details className="mt-2 rounded-lg border border-red-200 bg-white p-2 text-[10px] text-red-800">
-            <summary className="cursor-pointer font-bold">Ver diferencias por cliente ({cxcData.revisionesSaldoActual.length})</summary>
-            <ul className="mt-1 space-y-1">
-              {cxcData.revisionesSaldoActual.map(cliente => <li key={cliente.id}>{cliente.nombre}: según su historial {fmtUsd(cliente.saldoLedger)} · saldo guardado {fmtUsd(cliente.saldoAlmacenado)} · diferencia {fmtUsd(cliente.diferencia)}</li>)}
-            </ul>
-          </details>
-        )}
-        <div className="mt-1 text-[10px] text-indigo-700">El saldo a favor es el de hoy: no se recorta a las fechas elegidas.</div>
-          </details>
+          {/* OP-2026-120: el recuadro "Cuadre contable" se quitó del resumen a pedido del dueño.
+              Solo queda un aviso en rojo, y únicamente si algo NO cuadra (nunca se ve cuando todo está bien). */}
+          {cuadreConProblema && (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900">
+              <p className="font-black text-red-700">Revisar: algo no cuadra en las cuentas por cobrar</p>
+              {hayDiferencia && <p className="mt-1 font-semibold">Diferencia de saldo: {fmtUsd(kpis.diferenciaSaldoActual)} · {kpis.clientesConDiferenciaSaldoActual || 0} clientes</p>}
+              {kpis.totalAbonosSinClasificar > 0 && <p className="mt-1 font-semibold">{fmtUsd(kpis.totalAbonosSinClasificar)} en pagos sin forma de pago o con el detalle incompleto; no se cuentan como dinero cobrado.</p>}
+              {cxcData?.revisionesSaldoActual?.length > 0 && (
+                <details className="mt-2 rounded-lg border border-red-200 bg-white p-2 text-[10px] text-red-800">
+                  <summary className="cursor-pointer font-bold">Ver diferencias por cliente ({cxcData.revisionesSaldoActual.length})</summary>
+                  <ul className="mt-1 space-y-1">
+                    {cxcData.revisionesSaldoActual.map(cliente => <li key={cliente.id}>{cliente.nombre}: según su historial {fmtUsd(cliente.saldoLedger)} · saldo guardado {fmtUsd(cliente.saldoAlmacenado)} · diferencia {fmtUsd(cliente.diferencia)}</li>)}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
         </>
       })()}
 
@@ -2168,37 +2152,7 @@ function TabCredito() {
         const alertaPorNota = new Map((cxcData?.alertasVencimiento || []).map(alerta => [alerta.id, alerta.diasRestantes]))
         const esContraEntrega = cliente => (cliente.cargosActivos || []).some(cargo => cargo.metodo_pago === 'cod')
         return <>
-          {/* OP-2026-042 (falla G3): pagos de más que no corresponden a ninguna deuda */}
-          {clientesPagadoDeMas.length > 0 && (
-            <details className="bg-amber-50 border border-amber-200 rounded-xl sm:rounded-2xl overflow-hidden" data-testid="cxc-pagado-de-mas">
-              <summary className="px-4 py-3 cursor-pointer select-none flex items-center gap-2">
-                <AlertTriangle size={14} className="text-amber-600 shrink-0" />
-                <span className="text-xs sm:text-sm font-black text-amber-900">Pagos de más sin deuda</span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">{clientesPagadoDeMas.length}</span>
-                <span className="ml-auto text-xs sm:text-sm font-black text-amber-900">{fmtUsd(kpis.totalPagadoDeMas || 0)}</span>
-              </summary>
-              <div className="px-4 pb-3 space-y-2">
-                <p className="text-[11px] text-amber-800 leading-snug">
-                  Estos clientes tienen registrados más pagos que deudas. El sistema no lo muestra como deuda ni como saldo a favor,
-                  pero si vuelven a comprar a crédito, ese exceso se descontará solo de la nueva deuda. Revisa cada caso con administración.
-                </p>
-                <div className="divide-y divide-amber-100 bg-white rounded-lg border border-amber-100">
-                  {clientesPagadoDeMas.map(c => (
-                    <div key={c.id} className="flex items-center gap-3 px-3 py-2 text-xs">
-                      <div className="flex-1 min-w-0">
-                        <p className="font-bold text-slate-800 truncate">{c.nombre}</p>
-                        <p className="text-[10px] text-slate-400">
-                          {c.vendedor?.nombre ? `${c.vendedor.nombre} · ` : ''}Deudas {fmtUsd(c.cargos)} · Pagos {fmtUsd(c.abonos)}
-                        </p>
-                      </div>
-                      <span className="font-black text-amber-700 shrink-0">{fmtUsd(c.pagadoDeMas)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </details>
-          )}
-
+          {/* OP-2026-120: se quitó el recuadro "Pagos de más sin deuda" (OP-2026-042) a pedido del dueño. */}
           {/* OP-2026-114 · Fase 3 (P2/P4): una sola lista, la más urgente arriba.
               Al tocar un cliente se ven sus notas por cobrar y sus movimientos. */}
           <section aria-labelledby="clientes-cxc-titulo" className="overflow-hidden rounded-xl border border-slate-200 bg-white">

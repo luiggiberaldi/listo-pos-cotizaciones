@@ -69,7 +69,8 @@ describe('OP-2026-074 — Contrato de responsividad móvil', () => {
     // Lo que producción ya tenía y no debe perderse al portar (OP-2026-081)
     // OP-2026-114: el selector Resumen/Detallado pasó al menú del botón PDF; se exige que sigan ambas opciones
     expect(src).toContain("[['resumen', 'Resumen'], ['detallado', 'Detallado']]")
-    expect(src).toContain('clientesPagadoDeMas')
+    // OP-2026-120: el recuadro "Pagos de más sin deuda" se quitó a pedido del dueño
+    expect(src).not.toContain('cxc-pagado-de-mas')
   })
 
   it('QuickQuoteFAB (+) solo aparece en Inicio (decisión del dueño, OP-2026-080)', () => {
