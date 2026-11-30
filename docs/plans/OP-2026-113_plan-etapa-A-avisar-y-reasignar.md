@@ -114,5 +114,6 @@ No se hará una reasignación "de prueba" con comisiones reales: moverían diner
 | 12:25 a. m. | Comprobación del dueño ("todo bien") | Creó "Pruebas" (V999.999.998). **No salió aviso, y era lo correcto**: "Pruebas" ≠ "Prueba" para el sistema, las cédulas no coinciden y el teléfono +584120000000 es de relleno. Se guardó sin marca. Los 3 clientes de prueba se **borraron** (sin ventas; quedan en la cámara de Auditoría) |
 | 12:27 a. m. | Revisión en la base | Comisiones 1.845, suma $24.603,71, huella `efa55fd7…` y 54 reasignaciones: **sin cambios** |
 | — | R4 (clientes de prueba) | ✅ Resuelto (borrados) |
-| — | Aviso amarillo en pantalla (V1–V2) y reasignación con motivo (V3) | ⏳ **No probados todavía en producción** (sí en staging). Prueba sugerida sin guardar nada: escribir el nombre de un cliente que ya existe en "Nuevo cliente", ver el aviso y pulsar "Revisar" |
+| 12:32 a. m. | Aviso amarillo (V1) | ✅ **Comprobado en producción.** El dueño escribió "Fray Luna" en Nuevo cliente: salió *"Revisa antes de guardar: Se parece a Fray Luna — de Josué Marciales (mismo nombre)"* con **Revisar / Crear de todos modos** (captura del dueño). El servidor respondió la consulta de parecidos (200) y no se guardó ningún cliente; suma de comisiones sin cambios ($24.603,71) |
+| — | "Crear de todos modos" marca el cliente (V2) y reasignación con motivo (V3) | ⏳ No probados en producción (sí en staging). V3 se revisa en la base la primera vez que administración reasigne un cliente de verdad |
 | — | R3 (avisar al equipo) | ⏳ Pendiente del dueño |
