@@ -190,7 +190,7 @@ const STEPS = [
   ['assert_descuento', '22. Assert: descuento_total=$20, CxC aún pendiente'],
   ['mark_dispatched', '23. Marcar despachada'],
   ['assert_dispatched', '24. Assert: aprobado egresa 10u del inventario (Release 17)'],
-  ['assert_stock_comprometido_aprobado', '25. Assert: aprobado compromete 10u y crea CxC=$240'],
+  ['assert_stock_comprometido_aprobado', '25. Assert: aprobado baja el stock a 90 y crea CxC=$240'],
   ['mark_delivered', '26. Marcar entregada'],
   ['assert_delivered', '27. Assert: estado=entregada, entregada_en≠null'],
   ['replay_delivery', '27.1. Replay de entrega: idempotente; entrega sin Kardex (egreso al aprobar)'],
@@ -226,6 +226,11 @@ const STEPS = [
   ['assert_transform_inventory', '42.6. Assert: transformación registra egreso/ingreso coherentes'],
   ['return_loan', '42.7. Devolución atómica de préstamo'],
   ['assert_loan_return', '42.8. Assert: préstamo, stock y Kardex coherentes'],
+  ['assert_ficha_no_pisa_stock', '42.9. Assert: la ficha del producto no puede cambiar el stock (exige conteo físico)'],
+  ['conteo_fisico', '42.10. Conteo físico: ajusta +2, replay idempotente, conteo viejo rechazado (409), sin cambios no mueve nada'],
+  ['assert_conteo_fisico', '42.11. Assert: Kardex del conteo con origen conteo_fisico y stock continuo'],
+  ['revertir_movimiento_kardex', '42.12. Revertir el conteo desde el Kardex; segunda reversión rechazada (409)'],
+  ['assert_revertir_movimiento_kardex', '42.13. Assert: stock restaurado, reverso en Kardex y movimiento de despacho no revertible (400)'],
   ['create_draft_for_anular', '43. Crear cotización para anular'],
   ['send_quote_for_anular', '44. Enviar cotización'],
   ['anular_cotizacion', '45. Anular cotización'],
@@ -1546,6 +1551,74 @@ StagingE2ERunner.prototype.execute = async function executeDeterministic() {
     const rows = await this.db(this.supabase.from('inventario_movimientos').select('tipo,cantidad,stock_anterior,stock_nuevo,motivo_tipo').eq('producto_id', d.producto2Id).eq('motivo_tipo', 'devolucion').order('creado_en', { ascending: false }).limit(1), 'Kardex devolución préstamo')
     assert(rows?.length === 1 && rows[0].tipo === 'ingreso' && Number(rows[0].cantidad) === 1 && Number(rows[0].stock_anterior) === d.loanStartingStock && Number(rows[0].stock_nuevo) === d.loanStartingStock + 1, 'movimiento préstamo', rows, 'Kardex préstamo')
   }
+  // ── Inventario: ficha sin pisar stock, conteo físico y reversión de Kardex (OP-2026-119) ──
+  // Todos los pasos son de efecto neto cero sobre el stock (el conteo suma 2 y la reversión los quita),
+  // así que los asserts posteriores del flujo no se alteran.
+  const expectApiError = async (fn, status, pattern, label) => {
+    let error = null
+    try { await fn() } catch (e) { error = e }
+    assert(error instanceof ApiError && error.status === status && pattern.test(error.message), `${status} ${pattern}`, error ? { status: error.status, message: error.message } : 'sin error', label)
+  }
+  f.assert_ficha_no_pisa_stock = async () => {
+    const before = Number((await dbSingle('productos', 'stock_actual', d.producto2Id)).stock_actual)
+    await expectApiError(
+      () => this.api('/api/productos/actualizar', 'PATCH', { id: d.producto2Id, nombre: TEST.producto2.nombre, stock_actual: before + 9999 }),
+      400, /USAR_CONTEO_FISICO|conteo/i, 'ficha con stock distinto debe rechazarse')
+    const after = Number((await dbSingle('productos', 'stock_actual', d.producto2Id)).stock_actual)
+    assert(after === before, before, after, 'la ficha no cambió el stock')
+    const rows = await this.db(this.supabase.from('inventario_movimientos').select('id').eq('producto_id', d.producto2Id).eq('origen_tipo', 'product_update'), 'Kardex ficha')
+    assert(!rows?.length, 0, rows?.length, 'la ficha rechazada no dejó movimientos de Kardex')
+  }
+  f.conteo_fisico = async () => {
+    d.conteoBefore = Number((await dbSingle('productos', 'stock_actual', d.producto2Id)).stock_actual)
+    const payload = { motivo: 'Conteo físico E2E', idempotencyKey: crypto.randomUUID(), items: [{ producto_id: d.producto2Id, stock_contado: d.conteoBefore + 2, stock_esperado: d.conteoBefore }] }
+    const first = await this.api('/api/inventario/conteo', 'POST', payload)
+    assert(first.movimientos === 1 && first.sin_cambios === 0 && first.idempotent === false, '1 ajuste', first, 'conteo aplicado')
+    d.conteoLoteId = first.lote_id
+    const replay = await this.api('/api/inventario/conteo', 'POST', payload)
+    assert(replay.idempotent === true, 'idempotente', replay, 'replay de conteo')
+    const afterReplay = Number((await dbSingle('productos', 'stock_actual', d.producto2Id)).stock_actual)
+    assert(afterReplay === d.conteoBefore + 2, d.conteoBefore + 2, afterReplay, 'replay no vuelve a sumar')
+    // Conteo hecho con un stock viejo en pantalla: debe rechazarse sin tocar nada.
+    await expectApiError(
+      () => this.api('/api/inventario/conteo', 'POST', { motivo: 'Conteo viejo E2E', idempotencyKey: crypto.randomUUID(), items: [{ producto_id: d.producto2Id, stock_contado: d.conteoBefore + 50, stock_esperado: d.conteoBefore }] }),
+      409, /cambi/i, 'conteo con stock desactualizado')
+    // Contar exactamente lo que hay no debe crear movimientos.
+    const same = await this.api('/api/inventario/conteo', 'POST', { motivo: 'Conteo igual E2E', idempotencyKey: crypto.randomUUID(), items: [{ producto_id: d.producto2Id, stock_contado: d.conteoBefore + 2, stock_esperado: d.conteoBefore + 2 }] })
+    assert(same.movimientos === 0 && same.sin_cambios === 1, '0 movimientos', same, 'conteo sin cambios')
+  }
+  f.assert_conteo_fisico = async () => {
+    const rows = await this.db(this.supabase.from('inventario_movimientos').select('id,tipo,cantidad,stock_anterior,stock_nuevo,origen_tipo,motivo_tipo').eq('lote_id', d.conteoLoteId), 'Kardex conteo')
+    assert(rows?.length === 1, 1, rows?.length, 'un solo movimiento por el conteo (replay no duplica)')
+    const row = rows[0]
+    assert(row.tipo === 'ingreso' && Number(row.cantidad) === 2 && Number(row.stock_anterior) === d.conteoBefore && Number(row.stock_nuevo) === d.conteoBefore + 2 && row.origen_tipo === 'conteo_fisico' && row.motivo_tipo === 'ajuste_inventario', 'ingreso +2 conteo_fisico', row, 'movimiento del conteo')
+    d.conteoMovimientoId = row.id
+    const descartados = await this.db(this.supabase.from('inventario_movimientos').select('id').eq('producto_id', d.producto2Id).in('motivo', ['Conteo físico: Conteo viejo E2E', 'Conteo físico: Conteo igual E2E']), 'Kardex conteos descartados')
+    assert(!descartados?.length, 0, descartados?.length, 'conteo viejo y conteo igual no dejaron movimientos')
+  }
+  f.revertir_movimiento_kardex = async () => {
+    const result = await this.api('/api/inventario/movimiento/revertir', 'POST', { movimiento_id: d.conteoMovimientoId, idempotencyKey: crypto.randomUUID() })
+    assert(result.ok === true && result.tipo_inverso === 'egreso', 'egreso inverso', result, 'reversión del conteo')
+    d.reversoLoteId = result.lote_id
+    await expectApiError(
+      () => this.api('/api/inventario/movimiento/revertir', 'POST', { movimiento_id: d.conteoMovimientoId, idempotencyKey: crypto.randomUUID() }),
+      409, /ya fue revertido/i, 'segunda reversión del mismo movimiento')
+  }
+  f.assert_revertir_movimiento_kardex = async () => {
+    const stock = Number((await dbSingle('productos', 'stock_actual', d.producto2Id)).stock_actual)
+    assert(stock === d.conteoBefore, d.conteoBefore, stock, 'stock restaurado por la reversión')
+    const reverso = await this.db(this.supabase.from('inventario_movimientos').select('tipo,cantidad,stock_anterior,stock_nuevo,origen_tipo,origen_referencia').eq('lote_id', d.reversoLoteId), 'Kardex reverso')
+    assert(reverso?.length === 1 && reverso[0].tipo === 'egreso' && Number(reverso[0].cantidad) === 2 && Number(reverso[0].stock_anterior) === d.conteoBefore + 2 && Number(reverso[0].stock_nuevo) === d.conteoBefore && reverso[0].origen_tipo === 'reversion_inventario' && reverso[0].origen_referencia === `REVERSO_DE:${d.conteoMovimientoId}`, 'reverso exacto', reverso, 'movimiento reverso')
+    // Un movimiento nacido de un despacho no se puede revertir desde el Kardex.
+    const despacho = await this.db(this.supabase.from('inventario_movimientos').select('id').eq('producto_id', d.productoId).eq('origen_tipo', 'despacho').limit(1), 'movimiento de despacho')
+    assert(despacho?.length === 1, 1, despacho?.length, 'existe un movimiento de despacho para probar')
+    const stockAntes = Number((await dbSingle('productos', 'stock_actual', d.productoId)).stock_actual)
+    await expectApiError(
+      () => this.api('/api/inventario/movimiento/revertir', 'POST', { movimiento_id: despacho[0].id, idempotencyKey: crypto.randomUUID() }),
+      400, /flujo/i, 'reversión de movimiento de despacho')
+    const stockDespues = Number((await dbSingle('productos', 'stock_actual', d.productoId)).stock_actual)
+    assert(stockDespues === stockAntes, stockAntes, stockDespues, 'el rechazo no movió stock')
+  }
   f.create_draft_for_anular = () => this.createSecondDraft()
   f.send_quote_for_anular = async () => { await this.api('/api/cotizaciones/enviar', 'POST', { cotizacionId: d.cotizacion2Id, tasaBcv: 100 }, this.salesperson.id) }
   f.anular_cotizacion = async () => { await this.db(this.supabase.from('cotizaciones').update({ estado: 'anulada' }).eq('id', d.cotizacion2Id), 'anular cotización') }
@@ -1644,7 +1717,12 @@ StagingE2ERunner.prototype.execute = async function executeDeterministic() {
     }
     assert(invalid.length === 0, 0, invalid, 'continuidad matemática y stock actual de fixtures')
   }
-  f.health_stock_negativo_guard = async () => { const row = await dbSingle('productos', 'stock_actual', d.productoId); assert(Number(row.stock_actual) >= 0, '>=0', row.stock_actual, 'guardarraíl stock') }
+  f.health_stock_negativo_guard = async () => {
+    for (const id of [d.productoId, d.producto2Id].filter(Boolean)) {
+      const row = await dbSingle('productos', 'stock_actual', id)
+      assert(Number(row.stock_actual) >= 0, '>=0', row.stock_actual, `guardarraíl stock ${id8(id)}`)
+    }
+  }
   f.cleanup = async () => { if (this.config.keepData) { this.log('SKIP por --keep-data', 'WARN'); return } await this.cleanupFixtures() }
   f.assert_cleanup = async () => { if (this.config.keepData) { this.log('SKIP por --keep-data', 'WARN'); return } for (const [table, id] of [['productos', d.productoId], ['productos', d.producto2Id], ['cotizaciones', d.cotizacionId], ['cotizaciones', d.cotizacion2Id], ['notas_despacho', d.despachoId], ['notas_despacho', d.ventaRapidaDespachoId]]) { if (!id) continue; const rows = await this.db(this.supabase.from(table).select('id').eq('id', id), `verificar ${table}`); assert(!rows?.length, 0, rows?.length, `${table}.${id8(id)} eliminado`) } const client = await this.db(this.supabase.from('clientes').select('activo').eq('id', d.clienteId), 'verificar cliente'); assert(!client?.length || client[0].activo === false, 'inactivo/eliminado', client?.[0]?.activo, 'cliente limpio') }
   f.split_setup = async () => { await this.splitSetup() }
