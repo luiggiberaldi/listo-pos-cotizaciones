@@ -1703,7 +1703,7 @@ StagingE2ERunner.prototype.execute = async function executeDeterministic() {
   f.deep_edit_rechazos = async () => {
     const [linea] = await deepEditItems(5)
     const stockAntes = await this.productStock()
-    const editar = (items, despachoId = d.ventaRapidaDespachoId) => () => this.api('/api/despachos/editar-items', 'POST', { despachoId, items })
+    const editar = (items, despachoId = d.ventaRapidaDespachoId) => () => this.apiAsJefe('/api/despachos/editar-items', 'POST', { despachoId, items })
     await expectApiError(editar([linea, { ...linea }]), 400, /./, 'líneas duplicadas')
     await expectApiError(editar([{ ...linea, cantidad: 0 }]), 400, /./, 'cantidad cero')
     await expectApiError(editar([]), 400, /./, 'lista vacía')
@@ -1716,7 +1716,7 @@ StagingE2ERunner.prototype.execute = async function executeDeterministic() {
   f.deep_edit_subir = async () => {
     d.deepEditStockAntes = await this.productStock()
     const items = await deepEditItems(7)
-    const result = await this.api('/api/despachos/editar-items', 'POST', { despachoId: d.ventaRapidaDespachoId, items })
+    const result = await this.apiAsJefe('/api/despachos/editar-items', 'POST', { despachoId: d.ventaRapidaDespachoId, items })
     assert(result.ok === true, 'ok', result, 'edición profunda aceptada')
   }
   f.assert_deep_edit_subir = async () => {
@@ -1728,7 +1728,7 @@ StagingE2ERunner.prototype.execute = async function executeDeterministic() {
   }
   f.deep_edit_bajar = async () => {
     const items = await deepEditItems(5)
-    const result = await this.api('/api/despachos/editar-items', 'POST', { despachoId: d.ventaRapidaDespachoId, items })
+    const result = await this.apiAsJefe('/api/despachos/editar-items', 'POST', { despachoId: d.ventaRapidaDespachoId, items })
     assert(result.ok === true, 'ok', result, 'edición profunda de vuelta aceptada')
   }
   f.assert_deep_edit_bajar = async () => {
