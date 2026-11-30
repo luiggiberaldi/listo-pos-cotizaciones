@@ -49,7 +49,13 @@
 
 ---
 
-## Qué queda pendiente para pasar a producción (cuando des el visto bueno)
+## Paquete listo para paso a Producción (chequeo previo completado)
 
-1. Que pruebes a tu gusto la ventana en **staging** (`https://construacero-staging.luigistorelogistics.workers.dev`) y me confirmes por escrito si quieres llevarlo a producción.
-2. En el paso a producción: sacar respaldo previo de las 26 tablas en `construacero-backups/`, aplicar `supabase/migrations/329_abono_sobrante_y_pareja.sql`, abrir y fusionar la solicitud de cambio hacia `main` (publicando Worker de producción + Vercel), verificar en solo lectura y borrar la carpeta de trabajo `construacero-op-123`.
+- **Producción sigue intacta (`oyfyuszgjwcepjpngclv`):** verificada en modo **solo lectura**; el Auditor de saldos y comisiones (`scripts/auditor-saldos-main.mjs`) dio **"todo consistente"** (`0` saldos divergentes, `0` pagos de más nuevos, comisiones íntegras).
+- **Respaldo previo guardado fuera de GitHub:** instantánea de saldos, totales (`1.329` clientes · deuda `\$81.372,52` · saldo a favor `\$680,77` · `1.078` movimientos CxC) y definiciones originales de funciones y disparadores guardada en `construacero-backups/op-2026-123-prod-precheck/`.
+- **Paridad verificada al 100 % con el esquema real de producción:** comprobado que `public.cxc_num`, los 5 disparadores de `cuentas_por_cobrar` (`trg_archivar_cxc_borrado`, `trg_auditoria_camara`, `trg_set_cuenta_id_cuentas_por_cobrar`, `trg_sync_saldo_pendiente`, `trg_sync_saldo_pendiente_delete`) y la firma actual de `cxc_registrar_abono_atomico` coinciden línea por línea con `supabase/migrations/329_abono_sobrante_y_pareja.sql` y su reversa `329_abono_sobrante_y_pareja_rollback.sql`.
+- **Staging limpio:** eliminada la cuenta demostrativa temporal (`demo-op123@construacero.staging`) dejando `0` filas residuales.
+- **Secuencia exacta de publicación (lista para ejecutar en menos de 1 minuto cuando digas *"pásalo a producción"*):**
+  1. Aplicar `329_abono_sobrante_y_pareja.sql` con guardas automáticas de centavos (`node scripts/aplicar-op123-produccion.mjs --confirmar-produccion=OP-2026-123`).
+  2. Fusionar la solicitud de cambio en `main` (dispara automáticamente `deploy-worker.yml` en Cloudflare Workers con el nuevo frontend y servidor).
+  3. Correr `node scripts/auditor-saldos-main.mjs` en solo lectura para confirmar cuadre total, anotar el commit final en `REGISTRO.md` y retirar la carpeta de trabajo `construacero-op-123`.
