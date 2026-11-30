@@ -153,8 +153,8 @@ export async function handleCierreDiarioSync(request, env) {
       if (item.tipo === 'abono') {
         const metodoAbono = String(item.forma_pago_abono || item.referencia || '').toLowerCase()
 
-        // Excluir cruces
-        if (metodoAbono.includes('cruce') || metodoAbono.includes('donacion')) {
+        // Excluir cruces y ajustes de cuenta (OP-2026-119: no entró dinero)
+        if (metodoAbono.includes('cruce') || metodoAbono.includes('donacion') || metodoAbono.includes('ajuste de cuenta')) {
           continue
         }
 
