@@ -166,7 +166,7 @@ Cuando se publiquen, así funcionará:
 
 ## Clientes: quién lo creó, repetidos y reasignar con comisiones (OP-2026-113)
 
-> **Preparado, AÚN NO publicado en producción** (probado en staging; espera el "sí" del dueño). Guion: [OP-2026-113 Fase 9](docs/operaciones/OP-2026-113_fase9-runbook-produccion.md).
+> **Publicado en producción el 2026-11-29 con los 3 interruptores APAGADOS** (solicitud #111). Ya activo: "creado por", dueño original, RIF repetido aunque se escriba distinto y botón Revisión. El resto se enciende por etapas. Guion: [OP-2026-113 Fase 9](docs/operaciones/OP-2026-113_fase9-runbook-produccion.md).
 
 - Cada cliente nuevo guarda **quién lo creó** y su **primer dueño**; nadie puede cambiarlo después. Un vendedor no puede crear un cliente a nombre de otro (administración, jefe y desarrollador sí).
 - Un RIF escrito distinto (con puntos o guiones) cuenta como **repetido**, también contra clientes inactivos.
