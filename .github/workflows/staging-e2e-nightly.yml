@@ -102,7 +102,7 @@ jobs:
           tail -100 ../tmp/e2e-staging/vite.log || true
           exit 1
 
-      - name: Ejecutar E2E determinista de 75 pasos
+      - name: Ejecutar E2E determinista (todos los pasos)
         working-directory: construacero-staging
         run: npm run test:e2e:staging
 

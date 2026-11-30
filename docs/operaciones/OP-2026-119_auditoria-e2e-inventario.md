@@ -19,8 +19,8 @@
 
 ## Hallazgos
 
-1. **Cobertura del Probador (mejorable).** El Probador nocturno no prueba: conteo físico, revertir un movimiento desde el Kardex, edición profunda de un despacho, ni que la ficha del producto ya no pise el stock. Hoy esas partes solo las cubren las pruebas de código (vitest) y revisiones manuales.
-2. **Chequeo de continuidad débil.** `health_kardex_continuity` solo mira la aritmética de las últimas 100 filas; no detecta saltos entre movimientos ni productos desfasados. La consulta de arriba sí lo haría. `health_stock_negativo_guard` solo mira el producto de prueba.
+1. **Cobertura del Probador (mejorable) — ARREGLADO en la parte 2 de este caso.** No probaba: conteo físico, revertir un movimiento desde el Kardex ni que la ficha del producto no pise el stock.
+2. **Chequeo de continuidad y guardarraíl de stock negativo.** Corrección a mi primera lectura: el chequeo real de continuidad del Probador (`health_kardex_continuity`) sí revisa la cadena completa de los 2 productos de prueba; la versión débil (últimas 100 filas) es solo del modo antiguo. Lo que sí era corto: el guardarraíl de stock negativo solo miraba 1 de los 2 productos — ARREGLADO.
 3. **23 productos activos con stock negativo en producción** (el mayor: cabilla 12 mm, −279; último movimiento 26-nov). Es un tema de datos/operación (ventas anticipadas o compras sin cargar), no de código; conviene que alguien los cuadre con conteo físico.
 4. **Detalle menor:** el paso 25 del Probador dice "compromete 10u" pero verifica que el stock bajó a 90 (texto desactualizado). `handleClearInventory` no valida el origen de la petición como los demás (solo lo usa el rol desarrollador).
 
@@ -31,3 +31,20 @@ Ninguno cambió. Propuesta para un caso aparte: agregar al Probador nocturno pas
 ## Pendientes / sin verificar
 
 No se ejecutó el Probador en vivo hoy; se usó el resultado de sus corridas en GitHub. Nada de este caso toca código.
+
+## Parte 2 — Mejoras al Probador nocturno (hecho)
+
+Se agregaron **5 pasos nuevos** (42.9 a 42.13) en `construacero-staging/scripts/test-e2e-staging.mjs`, todos de efecto neto cero en el stock para no alterar los pasos siguientes:
+
+| Paso | Qué comprueba |
+|---|---|
+| 42.9 | Editar la ficha de un producto con un stock distinto se rechaza (400) y no deja movimientos |
+| 42.10–42.11 | Conteo físico: suma +2, el reintento con la misma clave no duplica, un conteo con stock desactualizado se rechaza (409), contar lo mismo no crea movimientos, y el Kardex queda con origen `conteo_fisico` |
+| 42.12–42.13 | Revertir ese conteo desde el Kardex: el stock vuelve, queda el reverso exacto, una segunda reversión se rechaza (409) y un movimiento de despacho no se deja revertir (400) |
+
+Otros ajustes: el guardarraíl de stock negativo mira los 2 productos; se corrigió el texto del paso 25; el nombre del paso en `staging-e2e-nightly.yml` ya no dice "75 pasos" (decía una cifra vieja).
+
+**Verificado en vivo:** corrida manual en GitHub Actions sobre esta rama (`#46355776018`): **128/128 pasos, 0 fallidos, 69 s**, todo en staging.
+
+**Pendiente:** la edición profunda de un despacho sigue sin paso propio en el Probador (la cubre `audit-despacho-edicion-profunda.mjs`, que corre aparte); queda como mejora futura.
+**Estado de publicación:** rama `docs/op-117-auditoria-e2e-inventario`, sin solicitud de cambio todavía.
