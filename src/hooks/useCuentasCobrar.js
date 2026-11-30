@@ -50,7 +50,7 @@ export function useCuentasCobrar(clienteId) {
         .select(`
           id, cliente_id, despacho_id, tipo, monto_usd, saldo_usd,
           forma_pago_abono, referencia, descripcion, fecha_vencimiento,
-          registrado_por, creado_en, metodo_pago
+          registrado_por, creado_en, metodo_pago, pago_grupo_id
         `)
         .eq('cliente_id', clienteId)
         .order('creado_en', { ascending: false })
@@ -502,7 +502,11 @@ export function useRegistrarAbono() {
   const qc = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ clienteId, monto, formaPago, referencia, descripcion, despachoId, idempotencyKey, confirmarDuplicado }) => {
+    mutationFn: async ({
+      clienteId, monto, formaPago, referencia, descripcion, despachoId,
+      idempotencyKey, confirmarDuplicado,
+      excedenteAFavor, formaPagoExcedente, descripcionExcedente, vueltoEntregado,
+    }) => {
       return llamarApiCxc('/api/cxc/abono', {
         method: 'POST',
         headers: {
@@ -519,15 +523,26 @@ export function useRegistrarAbono() {
           descripcion: descripcion || 'Abono recibido',
           despachoId: despachoId || null,
           ...(idempotencyKey ? { idempotencyKey } : {}),
-          ...(confirmarDuplicado ? { confirmarDuplicado: true } : {})
+          ...(confirmarDuplicado ? { confirmarDuplicado: true } : {}),
+          ...(excedenteAFavor > 0 ? {
+            excedenteAFavor,
+            formaPagoExcedente: formaPagoExcedente || null,
+            descripcionExcedente: descripcionExcedente || null,
+          } : {}),
+          ...(vueltoEntregado > 0 ? { vueltoEntregado } : {}),
         }),
       }, 'No se pudo registrar el abono')
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: CXC_KEY })
       qc.invalidateQueries({ queryKey: CLIENTES_KEY })
       qc.invalidateQueries({ queryKey: ['despachos'] })
-      showToast('Abono registrado exitosamente', 'success')
+      showToast(
+        data?.creditoId
+          ? 'Abono y saldo a favor registrados exitosamente'
+          : 'Abono registrado exitosamente',
+        'success',
+      )
     },
     onError: avisarErrorGuardado('No se guardó el abono'),
   })
@@ -538,20 +553,29 @@ export function useRevertirAbono() {
   const qc = useQueryClient()
 
   return useMutation({
-    // OP-2026-055 (I3): anular exige motivo; la copia completa queda en el archivo de movimientos anulados
-    mutationFn: async ({ abonoId, motivo }) => {
+    // OP-2026-055 (I3) + OP-2026-123: anular exige motivo; soporta anulación en pareja (anularPareja)
+    mutationFn: async ({ abonoId, motivo, anularPareja = false }) => {
       return llamarApiCxc('/api/cxc/revertir-abono', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ abonoId, motivo }),
+        body: JSON.stringify({
+          abonoId,
+          motivo,
+          ...(anularPareja ? { anularPareja: true } : {}),
+        }),
       }, 'No se pudo anular el movimiento')
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: CXC_KEY })
       qc.invalidateQueries({ queryKey: CLIENTES_KEY })
       qc.invalidateQueries({ queryKey: ['despachos'] })
       qc.invalidateQueries({ queryKey: ['cxc-movimientos-borrados'] })
-      showToast('Movimiento anulado. Queda guardado en "Movimientos anulados".', 'success')
+      showToast(
+        data?.anuladoPareja
+          ? 'Pago completo anulado (abono y saldo a favor). Guardado en "Movimientos anulados".'
+          : 'Movimiento anulado. Queda guardado en "Movimientos anulados".',
+        'success',
+      )
     },
   })
 }

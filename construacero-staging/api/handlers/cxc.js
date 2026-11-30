@@ -40,6 +40,33 @@ export function validarDetallePago(formaPago, monto) {
   return { ok: true };
 }
 
+const METODOS_NO_MONETARIOS_CXC = new Set([
+  '', 'cruce', 'cruce interno', 'saldo a favor', 'donación', 'donacion',
+  'devolución', 'devolucion', 'ajuste de cuenta', 'cta por cobrar',
+  'cuenta por cobrar', 'cobro a destino', 'cod', 'crédito', 'credito',
+  'préstamo', 'prestamo',
+]);
+
+export function contieneMetodoNoMonetario(formaPago) {
+  if (formaPago == null) return true;
+  if (Array.isArray(formaPago)) {
+    if (formaPago.length === 0) return true;
+    return formaPago.some(l => METODOS_NO_MONETARIOS_CXC.has(String(l?.metodo || l?.formaPago || '').trim().toLowerCase()));
+  }
+  const txt = String(formaPago).trim();
+  if (!txt) return true;
+  if (txt.startsWith('[')) {
+    try {
+      const lista = JSON.parse(txt);
+      if (!Array.isArray(lista) || lista.length === 0) return true;
+      return lista.some(l => METODOS_NO_MONETARIOS_CXC.has(String(l?.metodo || l?.formaPago || '').trim().toLowerCase()));
+    } catch {
+      return true;
+    }
+  }
+  return METODOS_NO_MONETARIOS_CXC.has(txt.toLowerCase());
+}
+
 export async function handleRegistrarAbono(request, env) {
   if (!isSameOriginRequest(request)) return jsonError('Origen de la petición no permitido', 403, request);
   const v = await validateOperator(request, env);
@@ -49,7 +76,11 @@ export async function handleRegistrarAbono(request, env) {
   let body = {};
   let bodyOk = true;
   try { body = await request.json(); } catch { bodyOk = false; }
-  const { clienteId, monto, formaPago, referencia, descripcion, despachoId, idempotencyKey, confirmarDuplicado } = body || {};
+  const {
+    clienteId, monto, formaPago, referencia, descripcion, despachoId,
+    idempotencyKey, confirmarDuplicado,
+    excedenteAFavor, formaPagoExcedente, descripcionExcedente, vueltoEntregado,
+  } = body || {};
   const idemKey = (typeof idempotencyKey === 'string' ? idempotencyKey : request.headers.get('Idempotency-Key') || '').trim().slice(0, 120);
 
   // OP-2026-050: todo intento rechazado queda anotado en la auditoría (ABONO_RECHAZADO),
@@ -85,6 +116,31 @@ export async function handleRegistrarAbono(request, env) {
   const detalle = validarDetallePago(formaPago, montoNum);
   if (detalle.error) return rechazar(detalle.error, 400);
   if (despachoId != null && despachoId !== '' && !isValidUuid(despachoId)) return rechazar('El despacho indicado no es válido.', 400);
+
+  let excedenteNum = 0;
+  if (excedenteAFavor != null && excedenteAFavor !== '' && Number(excedenteAFavor) !== 0) {
+    const lecExc = leerMontoAbono(excedenteAFavor, 'El sobrante a saldo a favor');
+    if (lecExc.error) return rechazar(lecExc.error, 400);
+    excedenteNum = lecExc.monto;
+    if (contieneMetodoNoMonetario(formaPago) || contieneMetodoNoMonetario(formaPagoExcedente ?? formaPago)) {
+      return rechazar('No se puede generar saldo a favor desde un Cruce ni desde un ajuste sin dinero real.', 400, { code: 'EXCEDENTE_NO_MONETARIO' });
+    }
+    if (formaPagoExcedente != null && formaPagoExcedente !== '') {
+      const detExc = validarDetallePago(formaPagoExcedente, excedenteNum);
+      if (detExc.error) return rechazar(detExc.error.replace('el abono es de', 'el sobrante a favor es de'), 400);
+    }
+  }
+  const vueltoNum = Number.isFinite(Number(vueltoEntregado)) && Number(vueltoEntregado) > 0
+    ? Math.round(Number(vueltoEntregado) * 100) / 100
+    : 0;
+  const metaRpc = {
+    ...(excedenteNum > 0 ? {
+      excedente_a_favor: excedenteNum,
+      ...(formaPagoExcedente ? { forma_pago_excedente: typeof formaPagoExcedente === 'string' ? formaPagoExcedente : JSON.stringify(formaPagoExcedente) } : {}),
+      ...(descripcionExcedente ? { descripcion_excedente: String(descripcionExcedente).slice(0, 500) } : {}),
+    } : {}),
+    ...(vueltoNum > 0 ? { vuelto_entregado_usd: vueltoNum } : {}),
+  };
 
   try {
     // OP-2026-042: si el abono se enlaza a un despacho (selector de la ficha),
@@ -127,7 +183,7 @@ export async function handleRegistrarAbono(request, env) {
         p_idempotency_key: idemKey || null,
         p_confirmar_duplicado: confirmarDuplicado === true,
         p_ip: ip || null,
-        p_meta: {},
+        p_meta: metaRpc,
       }),
     });
     if (!rpc.ok) {
@@ -135,6 +191,9 @@ export async function handleRegistrarAbono(request, env) {
       let err = {};
       try { err = JSON.parse(txt); } catch {}
       const msg = String(err.message || txt || '');
+      const cambio = msg.match(/DEUDA_CAMBIO_REINTENTAR:([\d.]+)/);
+      if (cambio) return rechazar(`La deuda del cliente cambió mientras cobrabas (ahora debe $${Number(cambio[1]).toFixed(2)}). Revisa el nuevo monto y vuelve a confirmar.`, 409, { code: 'DEUDA_CAMBIO_REINTENTAR', deuda: Number(cambio[1]) });
+      if (msg.includes('EXCEDENTE_NO_MONETARIO')) return rechazar('No se puede generar saldo a favor desde un Cruce ni desde un ajuste sin dinero real.', 400, { code: 'EXCEDENTE_NO_MONETARIO' });
       const supera = msg.match(/MONTO_SUPERA_SALDO:([\d.]+)/);
       if (supera) return rechazar(`El abono ($${montoNum.toFixed(2)}) es mayor que la deuda del cliente ($${Number(supera[1]).toFixed(2)}). Revisa el monto.`, 400, { code: 'MONTO_SUPERA_DEUDA', deuda: Number(supera[1]) });
       if (msg.includes('CLIENTE_NO_ENCONTRADO')) return rechazar('Cliente no encontrado', 404);
@@ -156,8 +215,15 @@ export async function handleRegistrarAbono(request, env) {
       );
     }
 
-    if (r?.idempotent) return json({ id: r.id, nuevoSaldo: Number(r.nuevo_saldo), idempotent: true }, 200, request);
-    return json({ id: r.id, nuevoSaldo: Number(r.nuevo_saldo) }, 200, request);
+    const respuesta = {
+      id: r.id,
+      nuevoSaldo: Number(r.nuevo_saldo),
+      ...(r.credito_id ? { creditoId: r.credito_id } : {}),
+      ...(r.pago_grupo_id ? { pagoGrupoId: r.pago_grupo_id } : {}),
+      ...(r.nuevo_saldo_favor != null ? { nuevoSaldoFavor: Number(r.nuevo_saldo_favor) } : {}),
+      ...(r.idempotent ? { idempotent: true } : {}),
+    };
+    return json(respuesta, 200, request);
   } catch (e) {
     return rechazar(e.message || 'Error al registrar abono', 500);
   }
@@ -179,13 +245,14 @@ export async function handleRevertirAbono(request, env) {
   let body;
   try { body = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
 
-  const { abonoId, motivo } = body || {};
+  const { abonoId, motivo, anularPareja } = body || {};
   if (!abonoId || !isValidUuid(abonoId)) return jsonError('abonoId inválido', 400, request);
   const motivoTxt = String(motivo || '').trim();
   if (motivoTxt.length < 10) return jsonError('Escribe el motivo de la anulación (mínimo 10 caracteres).', 400, request);
 
   try {
-    const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/cxc_anular_movimiento_staging`, {
+    const rutaRpc = anularPareja === true ? '/rest/v1/rpc/cxc_anular_pago_dividido' : '/rest/v1/rpc/cxc_anular_movimiento_staging';
+    const r = await fetch(`${env.SUPABASE_URL}${rutaRpc}`, {
       method: 'POST', headers,
       body: JSON.stringify({
         p_movimiento_id: abonoId,
@@ -198,6 +265,27 @@ export async function handleRevertirAbono(request, env) {
     });
     if (!r.ok) {
       const t = await r.text();
+      if (anularPareja === true) {
+        try {
+          await registrarAuditoria(env, headers, {
+            usuarioId: operador.id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+            categoria: 'FINANZAS', accion: 'ANULAR_PAGO_DIVIDIDO_RECHAZADO',
+            descripcion: `No se anuló pago dividido (${abonoId.slice(0, 8)}): ${t.slice(0, 140)}`,
+            entidadTipo: 'movimiento_cxc', entidadId: abonoId,
+            meta: { motivo: motivoTxt, error: t.slice(0, 300) },
+            ip,
+          });
+        } catch { /* auditoría best-effort */ }
+      }
+      const usadoPareja = t.match(/CREDITO_PAREJA_YA_USADO:([\d.]+):([\d.]+)/);
+      if (usadoPareja) {
+        return jsonError(
+          `No se puede anular el pago completo porque el cliente ya usó parte de los $${Number(usadoPareja[1]).toFixed(2)} de saldo a favor (solo tiene $${Number(usadoPareja[2]).toFixed(2)} disponibles).`,
+          400,
+          request,
+        );
+      }
+      if (t.includes('NO_ES_PAGO_DIVIDIDO')) return jsonError('Este movimiento no forma parte de un pago dividido.', 400, request);
       if (t.includes('MOVIMIENTO_NO_ENCONTRADO')) return jsonError('La transacción no existe', 404, request);
       if (t.includes('TIPO_NO_ANULABLE')) return jsonError('Solo se pueden revertir abonos, saldos a favor, consumos o devoluciones de saldo', 400, request);
       if (t.includes('MOVIMIENTO_DE_DEVOLUCION')) return jsonError('Este movimiento viene de una devolución de mercancía. Corrígelo desde la devolución del despacho, no desde la ficha.', 400, request);
@@ -207,6 +295,18 @@ export async function handleRevertirAbono(request, env) {
       return jsonError(`Error al revertir la transacción: ${t.slice(0, 200)}`, 500, request);
     }
     const res = await r.json();
+    if (res?.anulado_pareja) {
+      return json({
+        success: true,
+        anuladoPareja: true,
+        tipo: 'pago_dividido',
+        monto: Number(res.monto),
+        montoAbono: Number(res.monto_abono || 0),
+        montoCredito: Number(res.monto_credito || 0),
+        nuevoSaldoPendiente: Number(res.nuevo_saldo_pendiente || 0),
+        nuevoSaldoFavor: Number(res.nuevo_saldo_favor || 0),
+      }, 200, request);
+    }
     return json({ success: true, tipo: res.tipo, monto: Number(res.monto) }, 200, request);
   } catch (e) {
     return jsonError(e.message || 'Error al revertir la transacción', 500, request);
