@@ -139,6 +139,7 @@
 | OP-2026-116 | 2026-11-29 | Reparación de la carpeta principal: un corte de sesión durante `git pull` dejó en cero las referencias de git, el índice y 2 documentos | **Resuelto y verificado** (sin pérdidas; `git fsck` sin errores; carpeta igual a GitHub). No afectó producción ni GitHub | — | [OP-2026-116_reparacion-git-carpeta-principal.md](OP-2026-116_reparacion-git-carpeta-principal.md) |
 | OP-2026-117 | 2026-11-29 | Revisión de las 12 carpetas de construacero del escritorio y de las ramas locales: trabajo sin subir | **Hecho:** se recuperaron y publican los documentos OP-2026-098, 099 y 100 (nunca habían llegado a main; el 099 documenta un ajuste aplicado en producción); rama de OP-2026-113 subida como respaldo; lo demás ya estaba en main o es respaldo local. Falta: fusionar y decidir borrar carpetas viejas | — | [Informe](OP-2026-117_revision-carpetas-y-ramas-pendientes.md) |
 | OP-2026-118 | 2026-11-30 | El auditor nocturno de saldos y comisiones deja de avisar por 4 comisiones viejas (#4179, #4020, #2121, #1898) que la empresa da por vencidas (decisión del dueño); solo mientras no cambien de monto | **Publicado** ([#116](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/116)); probado contra producción en solo lectura: "todo consistente" | [OP-2026-118_auditor-ignora-4-comisiones-vencidas.md](OP-2026-118_auditor-ignora-4-comisiones-vencidas.md) |
+| OP-2026-119 | 2026-11-30 | Auditoría de las pruebas e2e y la lógica de inventario (solo lectura): Kardex y stock de producción sin errores; 3 mejoras propuestas | **Auditado, sin bugs activos** | — | [OP-2026-119_auditoria-e2e-inventario.md](OP-2026-119_auditoria-e2e-inventario.md) |
 
 **Nota:** los casos OP-2026-001 a 008 y 010 dicen "Ver documento" porque su estado se confirma leyendo el documento. Se completarán en la próxima revisión.
 
@@ -154,7 +155,7 @@ Carpetas de referencia:
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-119**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-120**).
 2. Crear el documento con el nombre `OP-AAAA-NNN_tema.md` y una sección "En resumen" al inicio.
 3. Agregar una fila a la tabla de arriba con el número, la fecha, el estado y el enlace.
 4. Si el caso se publica, poner el número de la solicitud de cambio y el commit en la fila.
