@@ -1,6 +1,6 @@
 # OP-2026-129 — Herramientas destructivas solo para desarrollador (N41) y cierre verificado de PDF de Crédito (N24)
 
-**Fecha:** 2026-12-01 · **Estado:** Publicado en producción · **Solicitud / commit:** pendiente de registrar al abrir PR
+**Fecha:** 2026-12-01 · **Estado:** Publicado en producción · **Solicitud / commit:** [#136](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/136)
 
 ## En resumen
 
