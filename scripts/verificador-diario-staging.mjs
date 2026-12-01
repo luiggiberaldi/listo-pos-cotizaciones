@@ -228,6 +228,12 @@ async function leerDiaProduccion() {
 
 // ── 4. Cliente para STAGING (con guardia dura) ──────────────────────────────────────────────
 const stH = { apikey: stagingServiceKey, Authorization: `Bearer ${stagingServiceKey}`, 'Content-Type': 'application/json' }
+const COLUMNAS_INMUTABLES_CLIENTES = [
+  'creado_por',
+  'creado_por_nombre',
+  'dueno_original_id',
+  'dueno_original_fuente',
+]
 async function stUpsert(tabla, rows, batchSize = 200) {
   if (!stagingUrl.includes(STAGING_REF)) throw new Error('GUARDIA: escritura fuera de staging bloqueada')
   if (!rows || rows.length === 0) return 0
@@ -254,9 +260,46 @@ async function stUpsert(tabla, rows, batchSize = 200) {
       if (r.status === 400 && m && intento < 15) {
         omitCols.add(m[1]); intento++; continue
       }
+      if (r.status === 400 && txt.includes('OP113_PROPIEDAD_INMUTABLE') && intento < 15) {
+        for (const col of COLUMNAS_INMUTABLES_CLIENTES) omitCols.add(col)
+        intento++
+        continue
+      }
       throw new Error(`STAGING ${tabla} HTTP ${r.status}: ${txt.slice(0, 300)}`)
     }
   }
+  return total
+}
+
+async function stUpsertClientes(rows) {
+  if (!rows || rows.length === 0) return 0
+  const ids = [...new Set(rows.map(r => r.id).filter(Boolean))]
+  const existentes = new Set()
+  for (let i = 0; i < ids.length; i += 100) {
+    const lote = ids.slice(i, i + 100)
+    const r = await fetch(`${stagingUrl}/rest/v1/clientes?select=id&id=in.(${lote.join(',')})`, {
+      method: 'GET',
+      headers: stH,
+    })
+    if (r.ok) {
+      const data = await r.json()
+      for (const row of data || []) if (row?.id) existentes.add(row.id)
+    }
+  }
+  const nuevos = []
+  const yaExisten = []
+  for (const row of rows) {
+    if (existentes.has(row.id)) {
+      const copia = { ...row }
+      for (const col of COLUMNAS_INMUTABLES_CLIENTES) delete copia[col]
+      yaExisten.push(copia)
+    } else {
+      nuevos.push(row)
+    }
+  }
+  let total = 0
+  if (nuevos.length > 0) total += await stUpsert('clientes', nuevos)
+  if (yaExisten.length > 0) total += await stUpsert('clientes', yaExisten)
   return total
 }
 
@@ -282,13 +325,13 @@ if (stagingCuentaId) {
   try {
     await stUpsert('transportistas', remap(prod.transportistas))
     await stUpsert('productos', remap(prod.productos))
-    await stUpsert('clientes', remap(prod.clientes).map(c => ({ ...c, activo: true })))
+    await stUpsertClientes(remap(prod.clientes).map(c => ({ ...c, activo: true })))
     await stUpsert('cotizaciones', remap(prod.cotizaciones))
     await stUpsert('notas_despacho', remap(prod.despachos))
     await stUpsert('notas_despacho_items', remap(prod.items))
     await stUpsert('despacho_devoluciones', prod.devoluciones)
     await stUpsert('cuentas_por_cobrar', remap(prod.movsCxc))
-    await stUpsert('clientes', remap(prod.clientes))
+    await stUpsertClientes(remap(prod.clientes))
     stagingSyncOk = true
     stagingSyncNota = `Replicado correctamente en staging (${STAGING_CLON_EMAIL}).`
   } catch (err) {
