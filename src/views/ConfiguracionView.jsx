@@ -1031,7 +1031,9 @@ export default function ConfiguracionView() {
           <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
                 <SectionHeader icon={HardDrive}>Copia de seguridad</SectionHeader>
             <p className="text-xs text-slate-500 -mt-2">
-              Descarga o importa un archivo JSON con todos los datos del sistema.
+              {esDesarrollador
+                ? 'Descarga o importa un archivo JSON con todos los datos del sistema.'
+                : 'Descarga un archivo JSON con todos los datos del sistema.'}
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" onClick={handleBackup} disabled={backupLoading}
@@ -1041,16 +1043,20 @@ export default function ConfiguracionView() {
                   : <><Download size={15} />Descargar backup</>
                 }
               </button>
-              <input ref={restoreInputRef} type="file" accept=".json" className="hidden" onChange={handleRestoreFile} />
-              <button type="button" onClick={() => restoreInputRef.current?.click()} disabled={restoreLoading}
-                className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition-colors shadow-sm disabled:opacity-50">
-                {restoreLoading
-                  ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Restaurando...</>
-                  : <><Upload size={15} />Importar backup</>
-                }
-              </button>
+              {esDesarrollador && (
+                <>
+                  <input ref={restoreInputRef} type="file" accept=".json" className="hidden" onChange={handleRestoreFile} />
+                  <button type="button" onClick={() => restoreInputRef.current?.click()} disabled={restoreLoading}
+                    className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition-colors shadow-sm disabled:opacity-50">
+                    {restoreLoading
+                      ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Restaurando...</>
+                      : <><Upload size={15} />Importar backup</>
+                    }
+                  </button>
+                </>
+              )}
             </div>
-            {confirmRestore && (
+            {esDesarrollador && confirmRestore && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-3">
                 <div className="flex items-start gap-2">
                   <AlertTriangle size={16} className="text-amber-600 mt-0.5 shrink-0" />
