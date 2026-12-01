@@ -19,6 +19,7 @@
 
 ## Estado y verificación
 
+- **Estado:** **Publicado y verificado en vivo el 2026-12-01.**
 - **Verificación de sintaxis:** `node --check scripts/verificador-diario-staging.mjs` en verde.
-- **Prueba en vivo en GitHub Actions:** Pendiente de ejecutar tras publicar el cambio (re-verificando `2026-11-30` para confirmar que pasa de `⚠️ REVISAR DIFERENCIAS` a `✅ TODO CUADRÓ AL CENTAVO`).
-- **Solicitud de cambio / commit:** Por completar al publicar.
+- **Prueba en vivo en GitHub Actions:** Ejecución `#46710861651` (38 s) sobre el lunes `2026-11-30` → **✅ TODO CUADRÓ AL CENTAVO** (copia de clientes en staging sin errores y reporte [2026-11-30.md](reportes-diarios/2026-11-30.md) actualizado automáticamente).
+- **Solicitud de cambio / commit:** [#129](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/129) · unión `73da6c65`.
