@@ -310,14 +310,6 @@ export async function handleCrearDespacho(request, env) {
     })
     if (vehiculoValido.error) return jsonError(vehiculoValido.error, 400, request)
 
-    // 3. Si está enviada, aceptarla automáticamente
-    if (cot.estado === 'enviada') {
-      await fetch(`${env.SUPABASE_URL}/rest/v1/cotizaciones?id=eq.${cotizacionId}`, {
-        method: 'PATCH', headers: { ...headers, Prefer: 'return=minimal' },
-        body: JSON.stringify({ estado: 'aceptada' }),
-      });
-    }
-
     // Fetch cliente details and check if vendedor has no commission
     let clienteNombre = 'cliente';
     let clienteSaldoFavor = 0;
@@ -354,7 +346,26 @@ export async function handleCrearDespacho(request, env) {
       }
     }
 
-    // 4. Crear nota de despacho (stock se descuenta al confirmar entrega por logística)
+    // OP-2026-124 (N55): leer y validar los productos de la cotización ANTES de crear el despacho
+    // o marcar la cotización como aceptada. Así nunca se crea un despacho vacío ni queda la
+    // cotización aceptada si algo falla.
+    const ciSnap = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/cotizacion_items` +
+      `?cotizacion_id=eq.${cotizacionId}` +
+      `&select=producto_id,codigo_snap,nombre_snap,unidad_snap,cantidad,precio_unit_usd,descuento_pct,total_linea_usd,orden,origen` +
+      `&order=orden.asc`,
+      { headers }
+    );
+    if (!ciSnap.ok) {
+      const errItems = await ciSnap.text();
+      return jsonError(`No se pudieron leer los productos de la cotización: ${errItems}`, 500, request);
+    }
+    const ciRows = await ciSnap.json();
+    if (!Array.isArray(ciRows) || ciRows.length === 0) {
+      return jsonError('La cotización no tiene productos; no se puede crear un despacho vacío.', 400, request);
+    }
+
+    // 4. Crear nota de despacho (stock se descuenta al aprobar por administración)
     // Se resta costo_envio_usd y corte_usd de la cotización (estimados) para evitar doble suma
     // con el flete y corte reales ingresados al momento del despacho.
     const cotEnvio = Number(cot.costo_envio_usd || 0);
@@ -395,38 +406,48 @@ export async function handleCrearDespacho(request, env) {
     }
     const [despacho] = await despRes.json();
 
-    // ── Copiar ítems de la cotización al despacho (snapshot inicial) ──────────
-    const ciSnap = await fetch(
-      `${env.SUPABASE_URL}/rest/v1/cotizacion_items` +
-      `?cotizacion_id=eq.${cotizacionId}` +
-      `&select=producto_id,codigo_snap,nombre_snap,unidad_snap,cantidad,precio_unit_usd,descuento_pct,total_linea_usd,orden,origen` +
-      `&order=orden.asc`,
-      { headers }
-    );
-    const ciRows = await ciSnap.json();
+    // ── Copiar ítems de la cotización al despacho (snapshot inicial, OP-2026-124 N55) ──
+    const despItems = ciRows.map((item, i) => ({
+      despacho_id:       despacho.id,
+      producto_id:       item.producto_id || null,
+      codigo_snap:       item.codigo_snap || null,
+      nombre_snap:       item.nombre_snap,
+      unidad_snap:       item.unidad_snap || 'und',
+      origen:            item.origen || 'inventario',
+      cantidad_original: Number(item.cantidad),
+      precio_original:   Number(item.precio_unit_usd),
+      cantidad:          Number(item.cantidad),
+      precio_unit_usd:   Number(item.precio_unit_usd),
+      descuento_pct:     Number(item.descuento_pct || 0),
+      total_linea_usd:   Number(item.total_linea_usd),
+      orden:             item.orden ?? i,
+    }));
 
-    if (Array.isArray(ciRows) && ciRows.length > 0) {
-      const despItems = ciRows.map((item, i) => ({
-        despacho_id:       despacho.id,
-        producto_id:       item.producto_id || null,
-        codigo_snap:       item.codigo_snap || null,
-        nombre_snap:       item.nombre_snap,
-        unidad_snap:       item.unidad_snap || 'und',
-        origen:            item.origen || 'inventario',
-        cantidad_original: Number(item.cantidad),
-        precio_original:   Number(item.precio_unit_usd),
-        cantidad:          Number(item.cantidad),
-        precio_unit_usd:   Number(item.precio_unit_usd),
-        descuento_pct:     Number(item.descuento_pct || 0),
-        total_linea_usd:   Number(item.total_linea_usd),
-        orden:             item.orden ?? i,
-      }));
+    const itemsInsRes = await fetch(`${env.SUPABASE_URL}/rest/v1/notas_despacho_items`, {
+      method: 'POST',
+      headers: { ...headers, Prefer: 'return=minimal' },
+      body: JSON.stringify(despItems),
+    });
+    if (!itemsInsRes.ok) {
+      const errCopy = await itemsInsRes.text();
+      // Compensación: borrar el despacho recién creado para no dejar un despacho sin productos.
+      await fetch(`${env.SUPABASE_URL}/rest/v1/notas_despacho?id=eq.${despacho.id}&cuenta_id=eq.${operador.cuenta_id}`, {
+        method: 'DELETE',
+        headers,
+      }).catch(() => null);
+      return jsonError(`No se pudieron copiar los productos al despacho: ${errCopy}`, 500, request);
+    }
 
-      await fetch(`${env.SUPABASE_URL}/rest/v1/notas_despacho_items`, {
-        method: 'POST',
-        headers: { ...headers, Prefer: 'return=minimal' },
-        body: JSON.stringify(despItems),
+    // OP-2026-124 (N56): marcar la cotización como 'aceptada' SOLO después de confirmar
+    // que el despacho y sus productos quedaron guardados correctamente.
+    if (cot.estado === 'enviada') {
+      const acceptRes = await fetch(`${env.SUPABASE_URL}/rest/v1/cotizaciones?id=eq.${cotizacionId}`, {
+        method: 'PATCH', headers: { ...headers, Prefer: 'return=minimal' },
+        body: JSON.stringify({ estado: 'aceptada' }),
       });
+      if (!acceptRes.ok) {
+        console.error('[DESPACHOS] Aviso: despacho creado pero falló marcar cotización como aceptada:', await acceptRes.text());
+      }
     }
 
     // Casilla "Dejar este vehículo como el nuevo camión fijo de este chofer".
@@ -1142,7 +1163,7 @@ export async function handleActualizarEstadoDespacho(request, env) {
     // 2f. Revertir entrega (entregada→despachada): administración, supervisor, desarrollador
     if (desp.estado === 'entregada' && nuevoEstado === 'despachada') {
       if (!['administracion', 'supervisor', 'jefe', 'desarrollador'].includes(rolOp)) {
-        return jsonError('Solo un supervisor o administración puede revertir un despacho entregado', 403, request);
+        return jsonError('Solo administración o jefe puede revertir un despacho entregado', 403, request);
       }
     }
 
@@ -1177,6 +1198,9 @@ export async function handleActualizarEstadoDespacho(request, env) {
       if (!rpcResAprob.ok) {
         const msgAprob = resultAprob?.message || rpcTextAprob || `HTTP ${rpcResAprob.status}`
         const msgStr = String(msgAprob)
+        if (msgStr.includes('DESPACHO_SIN_PRODUCTOS')) {
+          return jsonError('Este despacho no tiene productos registrados y no puede aprobarse.', 400, request)
+        }
         if (msgStr.includes('PRODUCTO_NO_DISPONIBLE')) {
           return jsonError(`Producto no disponible o inactivo: ${msgStr.split('PRODUCTO_NO_DISPONIBLE:')[1]?.trim() || msgStr}`, 400, request)
         }
@@ -1456,15 +1480,58 @@ export async function handleActualizarEstadoDespacho(request, env) {
       }
     }
 
-    // ── Reingreso al devolver a pendiente o anular desde 'despachada' (release 17) ──
-    // Portado del árbol principal (api/handlers/despachos.js): desde el release 17
-    // el egreso ocurre al APROBAR, así que devolver a pendiente o anular un despacho
-    // aprobado debe reingresar la mercancía. +stock + Kardex 'ingreso' y cambio de
-    // estado en la MISMA transacción SQL (la RPC ya existe en staging desde el
-    // cutover del 2026-10-19). entregada→despachada no reingresa.
+    // Helper para limpiar metadatos de pago COD al devolver/anular (usado tanto en
+    // la RPC atómica N57 como en las demás transiciones).
+    const cleanFormaPagoCod = (fpRaw) => {
+      if (!fpRaw) return null;
+      try {
+        const fps = typeof fpRaw === 'string' ? JSON.parse(fpRaw) : fpRaw;
+        if (Array.isArray(fps)) {
+          const updated = fps.map(f => {
+            if (f.metodo === 'Cobro a destino') {
+              const copy = { ...f };
+              copy.cobro_destino_pagado = false;
+              if (Array.isArray(copy.metodos_pagados) && copy.metodos_pagados.length > 0) {
+                copy.metodo_propuesto = copy.metodos_pagados.map(p => ({
+                  metodo: p.metodo,
+                  monto: String(p.monto),
+                  referencia: p.referencia || ""
+                }));
+              }
+              delete copy.metodos_pagados;
+              return copy;
+            }
+            return f;
+          });
+          return JSON.stringify(updated);
+        }
+      } catch (err) {
+        console.error('[CXC] Error reseteando metadatos de pago COD:', err);
+      }
+      return typeof fpRaw === 'string' ? fpRaw : JSON.stringify(fpRaw);
+    };
+
+    // ── Reingreso al devolver a pendiente o anular desde 'despachada' (OP-2026-124 N57) ──
+    // Transacción "todo o nada": +stock + Kardex + borrar CxC (triggers recalculan saldo)
+    // + borrar comisión 238b + estado + motivo + flete_pagado=false + limpieza COD.
     let reingresoDespachoAtomica = null
     const reingresoCandidate = desp.estado === 'despachada' && ['pendiente', 'anulada'].includes(nuevoEstado)
     if (reingresoCandidate) {
+      if (desp.flete_pagado) {
+        return jsonError(
+          nuevoEstado === 'anulada'
+            ? 'Revierte primero la liquidación del transportista antes de anular el despacho'
+            : 'Revierte primero la liquidación del transportista antes de devolver el despacho',
+          400,
+          request
+        );
+      }
+      const motivoReversa = nuevoEstado === 'anulada'
+        ? (body.motivo_anulacion ? String(body.motivo_anulacion).trim() : null)
+        : (body.motivo_devolucion ? String(body.motivo_devolucion).trim() : null);
+      const fpLimpia = desp.forma_pago ? cleanFormaPagoCod(desp.forma_pago) : null;
+      const fpCliLimpia = desp.forma_pago_cliente ? cleanFormaPagoCod(desp.forma_pago_cliente) : null;
+
       const rpcRes = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/revertir_despacho_inventario_atomica`, {
         method: 'POST', headers,
         body: JSON.stringify({
@@ -1473,6 +1540,9 @@ export async function handleActualizarEstadoDespacho(request, env) {
           p_usuario_id: operador.actor_id || operador.id,
           p_usuario_nombre: operador.nombre,
           p_usuario_color: operador.color || null,
+          p_motivo: motivoReversa,
+          p_forma_pago: fpLimpia,
+          p_forma_pago_cliente: fpCliLimpia,
         }),
       })
       const rpcText = await rpcRes.text()
@@ -1482,6 +1552,9 @@ export async function handleActualizarEstadoDespacho(request, env) {
         const msgFalta = String(result?.message || rpcText || `HTTP ${rpcRes.status}`)
         if (msgFalta.includes('PRESTAMO_YA_TIENE_DEVOLUCIONES_O_FACTURAS')) {
           return jsonError('No se puede revertir o anular un despacho que tiene préstamos asociados con devoluciones o facturaciones ya registradas.', 400, request)
+        }
+        if (msgFalta.includes('FLETE_PAGADO')) {
+          return jsonError('Revierte primero la liquidación del transportista antes de devolver o anular el despacho', 400, request)
         }
         // Compatibilidad de rollout (igual que en el principal): sin la RPC del
         // release 17 tampoco hubo egreso al aprobar, así que no hay que reingresar.
@@ -1496,6 +1569,7 @@ export async function handleActualizarEstadoDespacho(request, env) {
         reingresoDespachoAtomica = result
       }
     }
+    const esReversionAprobadoAtomica = reingresoDespachoAtomica?.finanzas_revertidas === true;
 
     // OP-2026-052 (N1): anular un pendiente con pagos anotados aplica la decisión (saldo a favor,
     // otro despacho o no cobrado), cambia el estado y anota en la auditoría, todo en una transacción.
@@ -1587,9 +1661,9 @@ export async function handleActualizarEstadoDespacho(request, env) {
       if (desp.forma_pago_cliente) updateData.forma_pago_cliente = cleanFormaPago(desp.forma_pago_cliente);
     }
 
-    // 4b. La RPC financiera ya revierte CxC dentro de la misma transacción.
-    // Mantener este bloque solo para transiciones no cubiertas por esa RPC.
-    if (!esReversionEntregaAtomica && ['pendiente', 'anulada'].includes(nuevoEstado) && (desp.estado === 'despachada' || desp.estado === 'entregada')) {
+    // 4b. La RPC financiera (o N57 en aprobado) ya revierte CxC dentro de la misma transacción.
+    // Mantener este bloque solo para transiciones no cubiertas por esas RPC.
+    if (!esReversionEntregaAtomica && !esReversionAprobadoAtomica && ['pendiente', 'anulada'].includes(nuevoEstado) && (desp.estado === 'despachada' || desp.estado === 'entregada')) {
       try {
         const clienteCxCId = desp.cliente_factura_id || desp.cliente_id;
         if (clienteCxCId) {
@@ -1609,8 +1683,8 @@ export async function handleActualizarEstadoDespacho(request, env) {
       }
     }
 
-    // 4c. La RPC financiera ya elimina la comisión dentro de la misma transacción.
-    if (!esReversionEntregaAtomica && ['despachada', 'entregada'].includes(desp.estado) && ['pendiente', 'anulada'].includes(nuevoEstado)) {
+    // 4c. La RPC financiera (o N57 en aprobado) ya elimina la comisión dentro de la misma transacción.
+    if (!esReversionEntregaAtomica && !esReversionAprobadoAtomica && ['despachada', 'entregada'].includes(desp.estado) && ['pendiente', 'anulada'].includes(nuevoEstado)) {
       try {
         await fetch(`${env.SUPABASE_URL}/rest/v1/comisiones?despachoid=eq.${despachoId}`, {
           method: 'DELETE', headers,
@@ -1621,10 +1695,9 @@ export async function handleActualizarEstadoDespacho(request, env) {
       }
     }
 
-    // La RPC de entrega/reversión ya actualiza el estado y el inventario de
-    // forma atómica. En una reversión solo persistimos los metadatos restantes
-    // (motivos, pagos COD y liquidación del transportista).
-    if (nuevoEstado !== 'entregada' && !aprobacionAtomica) {
+    // La RPC de entrega/reversión (y N57 en aprobado) ya actualiza estado, inventario,
+    // motivos y metadatos COD de forma atómica.
+    if (nuevoEstado !== 'entregada' && !aprobacionAtomica && !esReversionAprobadoAtomica) {
       const patchData = esReversionEntregaAtomica
         ? Object.fromEntries(Object.entries(updateData).filter(([key]) => !['estado', 'entregada_en'].includes(key)))
         : updateData;
@@ -1887,7 +1960,7 @@ export async function handleActualizarEstadoDespacho(request, env) {
 
     // 6. Auditoría
     await registrarAuditoria(env, headers, {
-      usuarioId: user.operator_id, usuarioNombre: operador.nombre, usuarioRol: 'supervisor',
+      usuarioId: user.operator_id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
       categoria: 'COTIZACION', accion: 'ACTUALIZAR_DESPACHO',
       entidadTipo: 'nota_despacho', entidadId: despachoId,
       meta: { estado_anterior: desp.estado, estado_nuevo: nuevoEstado, cotizacion_id: desp.cotizacion_id, bloqueo_stock_aprobacion: aprobacionAtomica ? 'aplicado' : 'off',
@@ -1934,36 +2007,57 @@ export async function handleReciclarDespacho(request, env) {
   if (!despachoId || !isValidUuid(despachoId)) return jsonError('despachoId inválido', 400, request);
 
   try {
-    // 1. Obtener despacho
-    const dRes = await fetch(`${env.SUPABASE_URL}/rest/v1/notas_despacho?id=eq.${despachoId}&select=*`, { headers });
+    // 1. Obtener despacho (filtrado por cuenta_id — OP-2026-124)
+    const dRes = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/notas_despacho?id=eq.${despachoId}&cuenta_id=eq.${operador.cuenta_id}&select=*`,
+      { headers }
+    );
+    if (!dRes.ok) return jsonError('Error al consultar el despacho', 500, request);
     const [desp] = await dRes.json();
     if (!desp) return jsonError('Despacho no encontrado', 404, request);
     if (desp.estado !== 'anulada') return jsonError('Solo se pueden reciclar despachos anulados', 400, request);
 
     const rolOp = operador.rol;
-    const esVendedorPropio = ['vendedor', 'vendedor_sin_comision'].includes(rolOp) && desp.vendedor_id === operador.id;
-    if (!['administracion', 'supervisor', 'jefe', 'desarrollador'].includes(rolOp) && !esVendedorPropio) {
+    const esVendedorPropio = ['vendedor', 'vendedor_sin_comision', 'supervisor'].includes(rolOp) && desp.vendedor_id === operador.id;
+    if (!['administracion', 'jefe', 'desarrollador'].includes(rolOp) && !esVendedorPropio) {
       return jsonError('No tiene permiso para reciclar despachos', 403, request);
     }
 
-    // 2. Obtener cotización original
-    const cotRes = await fetch(`${env.SUPABASE_URL}/rest/v1/cotizaciones?id=eq.${desp.cotizacion_id}&select=*`, { headers });
+    // 2. Obtener cotización original y sus ítems ANTES de crear la nueva cotización
+    const cotRes = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/cotizaciones?id=eq.${desp.cotizacion_id}&cuenta_id=eq.${operador.cuenta_id}&select=*`,
+      { headers }
+    );
+    if (!cotRes.ok) return jsonError('Error al consultar cotización original', 500, request);
     const [cotOrig] = await cotRes.json();
     if (!cotOrig) return jsonError('Cotización original no encontrada', 404, request);
 
-    // 3. Crear nueva cotización borrador
+    const itemsRes = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/cotizacion_items?cotizacion_id=eq.${desp.cotizacion_id}&select=producto_id,codigo_snap,nombre_snap,unidad_snap,cantidad,precio_unit_usd,descuento_pct,total_linea_usd,orden,origen&order=orden.asc`,
+      { headers }
+    );
+    if (!itemsRes.ok) return jsonError('No se pudieron leer los productos de la cotización original', 500, request);
+    const items = await itemsRes.json();
+    if (!Array.isArray(items) || items.length === 0) {
+      return jsonError('La cotización original no tiene productos para reutilizar', 400, request);
+    }
+
+    // 3. Crear nueva cotización borrador (con cuenta_id, corte_usd y vehiculo_id)
     const nuevaRes = await fetch(`${env.SUPABASE_URL}/rest/v1/cotizaciones?select=id,numero`, {
       method: 'POST', headers: { ...headers, Prefer: 'return=representation' },
       body: JSON.stringify({
+        cuenta_id: operador.cuenta_id,
         version: 1,
         cliente_id: cotOrig.cliente_id,
         vendedor_id: cotOrig.vendedor_id,
         transportista_id: cotOrig.transportista_id,
+        vehiculo_id: cotOrig.vehiculo_id || null,
         estado: 'borrador',
         subtotal_usd: cotOrig.subtotal_usd,
         descuento_global_pct: cotOrig.descuento_global_pct,
         descuento_usd: cotOrig.descuento_usd,
         costo_envio_usd: cotOrig.costo_envio_usd,
+        corte_usd: cotOrig.corte_usd || 0,
         total_usd: cotOrig.total_usd,
         notas_cliente: cotOrig.notas_cliente,
         notas_internas: cotOrig.notas_internas,
@@ -1972,17 +2066,17 @@ export async function handleReciclarDespacho(request, env) {
     if (!nuevaRes.ok) return jsonError('Error al crear cotización', 500, request);
     const [nueva] = await nuevaRes.json();
 
-    // 4. Copiar items
-    const itemsRes = await fetch(
-      `${env.SUPABASE_URL}/rest/v1/cotizacion_items?cotizacion_id=eq.${desp.cotizacion_id}&select=producto_id,codigo_snap,nombre_snap,unidad_snap,cantidad,precio_unit_usd,descuento_pct,total_linea_usd,orden`,
-      { headers }
-    );
-    const items = await itemsRes.json();
-    if (items.length > 0) {
-      await fetch(`${env.SUPABASE_URL}/rest/v1/cotizacion_items`, {
-        method: 'POST', headers,
-        body: JSON.stringify(items.map(it => ({ ...it, cotizacion_id: nueva.id }))),
-      });
+    // 4. Copiar items verificando respuesta (si falla, borrar la cotización borrador vacía)
+    const copyRes = await fetch(`${env.SUPABASE_URL}/rest/v1/cotizacion_items`, {
+      method: 'POST', headers: { ...headers, Prefer: 'return=minimal' },
+      body: JSON.stringify(items.map(it => ({ ...it, origen: it.origen || 'inventario', cotizacion_id: nueva.id }))),
+    });
+    if (!copyRes.ok) {
+      const errCopy = await copyRes.text();
+      await fetch(`${env.SUPABASE_URL}/rest/v1/cotizaciones?id=eq.${nueva.id}&cuenta_id=eq.${operador.cuenta_id}`, {
+        method: 'DELETE', headers,
+      }).catch(() => null);
+      return jsonError(`No se pudieron copiar los productos a la cotización nueva: ${errCopy}`, 500, request);
     }
 
     // 5. Auditoría
