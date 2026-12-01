@@ -3,8 +3,9 @@
 Sistema de gestión para la empresa: cotizaciones, despachos (salidas de mercancía), inventario, cuentas por cobrar, comisiones, transportistas y auditoría. Permite a cada persona ver y hacer solo lo que le corresponde según su rol.
 
 **¿Por dónde empiezo?**
-1. **[Registro maestro de casos](docs/operaciones/REGISTRO.md)**: lista numerada de todo lo que se ha hecho, arreglado o revisado. Si buscas algo, empieza aquí.
-2. **[Mapa del negocio](docs/operaciones/OP-2026-015_mapa-de-negocio.md)**: quién hace qué, desde la compra hasta la entrega, en lenguaje simple. El **diagrama completo de cada flujo** está en [OP-2026-126](docs/operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md).
+1. **[Memoria Viva (`ESTADO-ACTUAL.md`)](docs/ESTADO-ACTUAL.md)**: foto actual en 2 páginas de cómo funciona Construacero hoy.
+2. **[Diagramas de flujos](docs/operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md)** y **[Mapa del negocio](docs/operaciones/OP-2026-015_mapa-de-negocio.md)**: dibujos visuales de cada flujo y quién hace qué según su rol.
+3. **[Registro maestro de casos](docs/operaciones/REGISTRO.md)**: índice rápido y numerado de todo lo que se ha hecho, arreglado o revisado. El **diagrama completo de cada flujo** está en [OP-2026-126](docs/operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md).
 
 ## Stack
 

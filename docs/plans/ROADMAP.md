@@ -1,5 +1,7 @@
 # Roadmap: Adaptación al Flujo Real del Negocio
 
+> **Aviso (OP-2026-127):** Este documento es **histórico (octubre 2026)** y no refleja el estado vigente del sistema. Para ver cómo funciona Construacero hoy consulta [`docs/ESTADO-ACTUAL.md`](../ESTADO-ACTUAL.md) y [`docs/operaciones/REGISTRO.md`](../operaciones/REGISTRO.md).
+
 > Proveedor → Admin (inventario) → Vendedor (cotización) → Cliente paga → Admin (aprueba despacho) → Logística (entrega)
 
 ## Planes Futuros y Pendientes
