@@ -4,7 +4,7 @@ Sistema de gestión para la empresa: cotizaciones, despachos (salidas de mercanc
 
 **¿Por dónde empiezo?**
 1. **[Registro maestro de casos](docs/operaciones/REGISTRO.md)**: lista numerada de todo lo que se ha hecho, arreglado o revisado. Si buscas algo, empieza aquí.
-2. **[Mapa del negocio](docs/operaciones/OP-2026-015_mapa-de-negocio.md)**: quién hace qué, desde la compra hasta la entrega, en lenguaje simple.
+2. **[Mapa del negocio](docs/operaciones/OP-2026-015_mapa-de-negocio.md)**: quién hace qué, desde la compra hasta la entrega, en lenguaje simple. El **diagrama completo de cada flujo** está en [OP-2026-126](docs/operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md).
 
 ## Stack
 
