@@ -4,12 +4,12 @@
 
 **Todo cambio, error, solución, diagnóstico, decisión o revisión se documenta.** No basta con hacerlo ni con decirlo en el chat. Esta ley aplica siempre, sin excepciones:
 
-1. **Cada caso tiene número.** Se toma el siguiente número libre de `docs/operaciones/REGISTRO.md` (formato `OP-AAAA-NNN`) y se agrega una fila a esa tabla.
-2. **Cada caso tiene documento.** Se crea en `docs/operaciones/` con nombre `OP-AAAA-NNN_tema-corto.md`, o en `docs/plans/` si es un plan. Si el caso es una decisión de diseño, va también en `docs/decisiones/`; si es un fallo grave, en `docs/incidentes/`.
+1. **Cada caso tiene número.** Se toma el siguiente número libre de `docs/operaciones/REGISTRO.md` (formato `OP-AAAA-NNN`) y se agrega una fila **corta (máximo 1–2 líneas)** a esa tabla; el detalle completo va dentro del documento del caso.
+2. **Cada caso tiene documento.** Se crea en `docs/operaciones/` usando la plantilla `docs/operaciones/_PLANTILLA-CASO.md` con nombre `OP-AAAA-NNN_tema-corto.md`, o en `docs/plans/` si es un plan. Si el caso es una decisión de diseño, va también en `docs/decisiones/`; si es un fallo grave, en `docs/incidentes/`.
 3. **Lenguaje claro y "En resumen" primero**, como pide el resto de este archivo.
-4. **Estado real y verificable:** al publicar, se anota el número de la solicitud de cambio y el commit. Si algo queda pendiente o sin verificar, se escribe en el documento.
-5. **Cambios de cómo funciona el sistema** (roles, pasos, pantallas) también actualizan el README o el documento que los describe, en el mismo cambio.
-6. **Antes de dar una tarea por terminada**, comprobar que el documento existe, que sus enlaces funcionan y que el registro está actualizado.
+4. **Estado real y verificable:** al publicar, se anota el número de la solicitud de cambio y el commit en `REGISTRO.md` **y se actualiza la línea de estado arriba del documento del caso** (nunca dejar "Producción: sin tocar" en un caso ya publicado). Si algo queda pendiente o sin verificar, se escribe en el documento.
+5. **Cambios de cómo funciona el sistema** (roles, pasos, pantallas, reglas de negocio) también actualizan `docs/ESTADO-ACTUAL.md` (2–3 líneas) y el `README.md` si corresponde, en el mismo cambio.
+6. **Antes de dar una tarea por terminada**, comprobar que el documento existe, que sus enlaces funcionan y que el registro está actualizado (lo valida automáticamente la prueba `documentacionOp127.test.js`).
 
 Un cambio sin documento se considera **incompleto**.
 

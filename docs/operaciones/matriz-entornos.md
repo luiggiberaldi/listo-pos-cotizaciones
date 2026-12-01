@@ -1,5 +1,7 @@
 # Matriz de entornos — Construacero Carabobo
 
+> **Aviso (OP-2026-127):** Este documento es **histórico (revisado el 2026-09-05)**. Para el estado vigente de los vigilantes y entornos consulta [`docs/ESTADO-ACTUAL.md`](../ESTADO-ACTUAL.md) y [`README.md`](../../README.md).
+
 > Última revisión documental: 2026-09-05. Solo incluye lo verificable desde el repositorio (workflows, configs, bitácora). Sin tokens ni secretos.
 
 ## Entornos

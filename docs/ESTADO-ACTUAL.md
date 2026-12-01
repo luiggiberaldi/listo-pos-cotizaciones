@@ -1,0 +1,54 @@
+# Memoria Viva — Cómo funciona Construacero hoy
+
+**Última actualización:** 2026-12-01 · **Última migración en producción:** `330` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
+
+## En resumen
+
+- Este archivo es la **foto actual del negocio** en 2 páginas. Sirve para que tú y cualquier IA sepan cómo funciona el sistema **hoy**, sin tener que leer más de 100 casos históricos.
+- Si un cambio modifica una regla importante del negocio, se actualizan 2–3 líneas aquí en el mismo cambio (regla `OP-2026-127`).
+
+---
+
+## 1. Ventas, cotizaciones y despachos
+
+- **Cotizaciones (`OP-2026-069`):** se guardan directo en el servidor con aviso honesto si hay fallo de red y reenvío seguro sin duplicados. Las cotizaciones sin movimiento vencen a los 30 días y se borran al año con respaldo.
+- **Validación estricta (`OP-2026-124`):** una cotización solo pasa a "aceptada" después de validar que el despacho se creó bien; no se puede aprobar un despacho sin productos (salvo servicios/artículos externos); el botón "Reutilizar despacho" copia todos los datos correctamente.
+- **Edición por vendedores (`OP-2026-070`):** los vendedores pueden editar productos y cantidades de **sus** despachos que esperan aprobación (a precios de lista, sin tocar pagos).
+- **Sesión y buscador (`OP-2026-035`, `OP-2026-072`, `OP-2026-080`):** sesión PIN dura 12 horas; el buscador entiende fracciones (`1/2`) y barras `/`; las vistas principales usan solo cuadrícula adaptada a celular.
+
+## 2. Cuentas por Cobrar (CxC) y abonos
+
+- **Abonos en un solo paso (`OP-2026-059`, `OP-2026-123`):** cada abono valida monto, evita doble clic, permite **pagos combinados** y maneja **sobrantes** (Saldo a Favor, Vuelto o Ajuste a deuda exacta) cuadrando el Cierre Diario sin doble conteo. Anular un movimiento lo anula en pareja con motivo y guarda copia en `cxc_movimientos_borrados`.
+- **Pantalla "Por cobrar" simplificada (`OP-2026-114`, `OP-2026-120`):** abre en "Todas las deudas" con 3 números principales (Te deben · Vencido · Cobrado), semáforo único y lista ordenada por urgencia. Los recuadros de cuadre solo aparecen si algo no cuadra.
+- **Actualización en vivo (`OP-2026-061`):** la deuda y el historial del cliente se refrescan solos en pantallas abiertas sin recargar.
+
+## 3. Inventario, préstamos y devoluciones
+
+- **Operaciones atómicas (`OP-2026-097`, `OP-2026-124`):** aprobar, devolver o anular un despacho aprobado ocurre en un solo paso "todo o nada" (no deja stock ni deuda a medias). Los ingresos por lote solo suman (nunca sobrescriben).
+- **Mercancía donada y préstamos (`OP-2026-054`, `OP-2026-092`, `OP-2026-097`):** devolver mercancía donada reingresa stock pero **no da crédito**; los despachos 100 % préstamo no exigen método de pago; la función "Facturar préstamo" está oculta/apagada por defecto hasta decisión del dueño.
+- **Aviso de stock (`OP-2026-087`):** todos los vendedores ven las unidades "por aprobar" en despachos pendientes.
+- **Respaldo completo (`OP-2026-097`):** respalda y restaura las 26 tablas completas sin recorte de 1.000 filas.
+
+## 4. Comisiones y sábados designados
+
+- **Regla general (`OP-2026-032`):** los clientes de `EMPRESA` no generan comisión. En cobro a destino (COD) con cliente ajeno, la comisión corresponde al dueño del cliente al cobrarse.
+- **Sábados (`OP-2026-027`, `OP-2026-036`):** existe un calendario mensual para designar vendedores de sábado con anticipación usando hora de Venezuela.
+
+## 5. Propiedad de clientes y Auditoría 2.0
+
+- **Propiedad de clientes (`OP-2026-113`):** publicado en producción con migraciones `323`–`327`. **Etapa A encendida (2026-11-30):** reasignación atómica con comisiones y avisos de posibles duplicados. Etapas B y C pendientes de encendido gradual.
+- **Auditoría 2.0 (`OP-2026-111`):** 17 tablas tienen cámara automática (`auditoria_cambios`), el servidor tiene Portero (`auditoria_peticiones`), catálogo único (`auditoria_catalogo`), sellos de integridad SHA-256 y candado anti-borrado (`AUDITORIA_INMUTABLE`). Los supervisores no ven precios ni dinero.
+
+## 6. Documentos PDF y reportes
+
+- **19 PDFs activos corregidos (`OP-2026-106`, `OP-2026-102`):** sin datos mezclados ni recortes de 1.000 filas, hora de Venezuela, Factura en Bolívares (`Bs`) por defecto con selector manual, y PDFs de Clientes/Personal optimizados para impresión blanco y negro.
+
+## 7. Vigilantes y probadores automáticos
+
+| Vigilante | Horario (VE) | Qué revisa |
+|---|---|---|
+| **Verificador diario en staging** (`OP-2026-103`, `OP-2026-122`) | 12:00 a. m. L–S | Lee ventas reales del día (solo lectura), las replica en staging, valida PDF y guarda reporte en `docs/operaciones/reportes-diarios/`. |
+| **Probador nocturno completo** (`OP-2026-104`, `OP-2026-121`) | 1:00 a. m. diario | Ejecuta 133 pruebas de punta a punta en staging + batería completa + monitor de Kardex. |
+| **Auditor de saldos y comisiones** (`OP-2026-118`, `OP-2026-119`) | 2:00 a. m. diario | Verifica en producción (solo lectura) que saldos, comisiones, pagos de más y cadena de auditoría cuadren al centavo. |
+| **Informe semanal de velocidad** (`OP-2026-029`) | Lunes 9:00 a. m. | Mide tiempos de respuesta y errores semanales. |
+| **Respaldo en Google Drive** (`OP-2026-028`) | Semanal | Copia externa de datos y código. |

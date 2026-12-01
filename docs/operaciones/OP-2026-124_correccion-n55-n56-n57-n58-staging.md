@@ -1,6 +1,6 @@
 # OP-2026-124 — Corrección en staging de N55, N56, N57, N58 y botón "Reutilizar despacho"
 
-**Fecha:** 2026-12-01 · **Entorno:** Staging (`spupqgkdsgohxxfoxydl`) · **Producción:** sin tocar · **Plan:** [OP-2026-124](../plans/OP-2026-124_plan-correccion-n55-n56-n57-n58.md)
+**Fecha:** 2026-12-01 · **Estado:** **Publicado en producción el 2026-12-01** (solicitud `#131`, migración `330`; probado antes en staging `spupqgkdsgohxxfoxydl`) · **Plan:** [OP-2026-124](../plans/OP-2026-124_plan-correccion-n55-n56-n57-n58.md)
 
 ## En resumen
 
