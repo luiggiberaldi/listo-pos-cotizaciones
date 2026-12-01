@@ -10,6 +10,7 @@ import { showToast } from '../ui/Toast'
 import { authFetch } from '../../services/authFetch'
 import useAuthStore from '../../store/useAuthStore'
 import { valorDevolucionAcreditable } from '../../utils/donacionDevolucion'
+import { crearGeneradorClaveIdempotente } from '../../utils/idempotencyKey'
 
 // Métodos permitidos para cobrar la diferencia. Se excluyen 'Donación' y
 // 'Cta por cobrar': no cobrar ya deja el cargo completo como deuda en CxC.
@@ -28,6 +29,8 @@ export default function DevolucionParcialModal({ isOpen, onClose, despacho }) {
   const [motivoSelect, setMotivoSelect] = useState('')
   const [motivoText, setMotivoText] = useState('')
   const [generarReemplazo, setGenerarReemplazo] = useState(false)
+  const idempotencyGenRef = useRef(null)
+  if (!idempotencyGenRef.current) idempotencyGenRef.current = crearGeneradorClaveIdempotente()
   const [confirmarKardex, setConfirmarKardex] = useState(false)
 
   // --- Estados para intercambio de productos ---
@@ -487,47 +490,50 @@ export default function DevolucionParcialModal({ isOpen, onClose, despacho }) {
 
     const motivoFinal = motivoSelect === 'Otro' ? motivoText.trim() : motivoSelect
 
-    try {
-      await mutation.mutateAsync({
-        despachoId: despacho.id,
-        items: itemsPayload,
-        motivo: motivoFinal,
-        generarReemplazo,
-        exchangeItems: realizarIntercambio
-          ? exchangeItems.map(it => ({
-              producto_id: it.id,
-              cantidad: Number(it.cantidad),
-              precio_unit_usd: Number(it.precio_unit_usd)
+    const payloadEnvio = {
+      despachoId: despacho.id,
+      items: itemsPayload,
+      motivo: motivoFinal,
+      generarReemplazo,
+      exchangeItems: realizarIntercambio
+        ? exchangeItems.map(it => ({
+            producto_id: it.id,
+            cantidad: Number(it.cantidad),
+            precio_unit_usd: Number(it.precio_unit_usd)
+          }))
+        : [],
+      pagosDiferencia: balanceNetoUsd > 0
+        ? pagosDiferencia
+            .filter(p => METODOS_COBRO_DIFERENCIA.includes(p.metodo) && Number(p.monto) > 0)
+            .map(p => ({
+              metodo: p.metodo,
+              monto: Math.round(Number(p.monto) * 100) / 100,
+              referencia: String(p.referencia || '').trim() || null,
             }))
-          : [],
-        pagosDiferencia: balanceNetoUsd > 0
-          ? pagosDiferencia
-              .filter(p => METODOS_COBRO_DIFERENCIA.includes(p.metodo) && Number(p.monto) > 0)
-              .map(p => ({
-                metodo: p.metodo,
-                monto: Math.round(Number(p.monto) * 100) / 100,
-                referencia: String(p.referencia || '').trim() || null,
-              }))
-          : [],
-        destinoSaldo: balanceNetoUsd < 0 ? destinoSaldo : 'saldo_a_favor',
-        pagosReembolso: (balanceNetoUsd < 0 && destinoSaldo === 'reembolso')
-          ? pagosReembolso
-              .filter(p => METODOS_REEMBOLSO.includes(p.metodo) && Number(p.monto) > 0)
-              .map(p => ({
-                metodo: p.metodo,
-                monto: Math.round(Number(p.monto) * 100) / 100,
-                referencia: String(p.referencia || '').trim() || null,
-              }))
-          : [],
-        reembolsoMetodo: (balanceNetoUsd < 0 && destinoSaldo === 'reembolso') ? pagosReembolso[0]?.metodo : null,
-        reembolsoReferencia: (balanceNetoUsd < 0 && destinoSaldo === 'reembolso') ? pagosReembolso[0]?.referencia : null,
-        reembolsoMonto: (balanceNetoUsd < 0 && destinoSaldo === 'reembolso') ? reembolsadoTotal : 0,
-        // OP-2026-042: abono manual que el operador confirmó que era esta devolución
-        anularAbonoId: abonoAnular ? abonoAnular.id : null,
-        // OP-2026-054: crédito por lo donado solo con autorización y motivo
-        acreditarDonacion: fraccionDonadaDespacho > 0 && acreditarDonacion,
-        motivoAcreditarDonacion: acreditarDonacion ? motivoDonacion.trim() : null,
-      })
+        : [],
+      destinoSaldo: balanceNetoUsd < 0 ? destinoSaldo : 'saldo_a_favor',
+      pagosReembolso: (balanceNetoUsd < 0 && destinoSaldo === 'reembolso')
+        ? pagosReembolso
+            .filter(p => METODOS_REEMBOLSO.includes(p.metodo) && Number(p.monto) > 0)
+            .map(p => ({
+              metodo: p.metodo,
+              monto: Math.round(Number(p.monto) * 100) / 100,
+              referencia: String(p.referencia || '').trim() || null,
+            }))
+        : [],
+      reembolsoMetodo: (balanceNetoUsd < 0 && destinoSaldo === 'reembolso') ? pagosReembolso[0]?.metodo : null,
+      reembolsoReferencia: (balanceNetoUsd < 0 && destinoSaldo === 'reembolso') ? pagosReembolso[0]?.referencia : null,
+      reembolsoMonto: (balanceNetoUsd < 0 && destinoSaldo === 'reembolso') ? reembolsadoTotal : 0,
+      // OP-2026-042: abono manual que el operador confirmó que era esta devolución
+      anularAbonoId: abonoAnular ? abonoAnular.id : null,
+      // OP-2026-054: crédito por lo donado solo con autorización y motivo
+      acreditarDonacion: fraccionDonadaDespacho > 0 && acreditarDonacion,
+      motivoAcreditarDonacion: acreditarDonacion ? motivoDonacion.trim() : null,
+    }
+    const idempotencyKey = idempotencyGenRef.current.resolver(payloadEnvio)
+    try {
+      await mutation.mutateAsync({ ...payloadEnvio, idempotencyKey })
+      idempotencyGenRef.current.limpiar(payloadEnvio)
       onClose()
     } catch (err) {
       console.error('[DEVOLUCION_MODAL] Error al confirmar:', err)

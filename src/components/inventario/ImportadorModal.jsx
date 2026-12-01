@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from 'react'
 import { Upload, X, FileText, AlertTriangle, CheckCircle2, Loader2, Table2, ChevronRight, RefreshCw } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { useCrearProducto } from '../../hooks/useInventario'
+import { claveDeterministica } from '../../utils/idempotencyKey'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 const CAMPOS_DESTINO = [
@@ -192,7 +193,8 @@ export default function ImportadorModal({ isOpen, onClose, onSuccess }) {
         continue
       }
       try {
-        await crear.mutateAsync(p)
+        const idempotencyKey = await claveDeterministica('importar-csv:' + JSON.stringify(p))
+        await crear.mutateAsync({ ...p, idempotencyKey })
         ok.push(p.nombre)
       } catch (e) {
         errores.push({ fila: i + 2, mensaje: e.message ?? 'Error desconocido' })

@@ -1,7 +1,7 @@
 // src/hooks/useDespachos.js
 // Queries y mutations para notas de despacho
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import supabase from '../services/supabase/client'
 import { apiUrl, getAuthHeaders, chunkIds, traerTodo, mapConLimite, lookupClientesPorIds } from '../services/apiBase'
 import { getOperatorSessionHeaders } from '../services/operatorSession'
@@ -10,6 +10,7 @@ import { authFetch } from '../services/authFetch'
 import { broadcastEntidad } from '../services/supabase/realtimeBus'
 import { notifyDespachoCreado, notifyStockBajo, notifyDespachoEnRuta, notifyDespachoEntregado, notifyDespachoCancelado } from '../services/notificationService'
 import { showToast } from '../components/ui/Toast'
+import { crearGeneradorClaveIdempotente } from '../utils/idempotencyKey'
 
 export const DESPACHOS_KEY = ['despachos']
 
@@ -390,10 +391,25 @@ export function useActualizarEstadoDespacho() {
   const perfil = useAuthStore.getState().perfil
   const rol = perfil?.rol
   const usuarioNombre = perfil?.nombre ?? 'usuario'
+  const claveGenRef = useRef(null)
+  const obtenerClaveGen = () => (claveGenRef.current ??= crearGeneradorClaveIdempotente())
+
+  const firmaEstado = (vars) => JSON.stringify({
+    despachoId: vars?.despachoId || '',
+    nuevoEstado: vars?.nuevoEstado || '',
+    motivoDevolucion: vars?.motivoDevolucion || '',
+    motivoAnulacion: vars?.motivoAnulacion || '',
+    destinoPagos: vars?.destinoPagos || '',
+    destinoPagoAnotado: vars?.destinoPagoAnotado || '',
+  })
 
   return useMutation({
-    mutationFn: async ({ despachoId, nuevoEstado, numeroCotizacion, clienteNombre, vendedorId = null, motivoDevolucion = null, motivoAnulacion = null, tasaBcv = null, destinoPagos = null, destinoPagoAnotado = null }) => {
-      const body = { despachoId, nuevoEstado }
+    mutationFn: async (vars) => {
+      const { despachoId, nuevoEstado, numeroCotizacion, clienteNombre, vendedorId = null, motivoDevolucion = null, motivoAnulacion = null, tasaBcv = null, destinoPagos = null, destinoPagoAnotado = null, idempotencyKey: explicitKey = null } = vars
+      const firma = firmaEstado(vars)
+      const claveGen = obtenerClaveGen()
+      const idempotencyKey = explicitKey || claveGen.resolver(firma)
+      const body = { despachoId, nuevoEstado, idempotencyKey }
       if (motivoDevolucion) body.motivo_devolucion = motivoDevolucion
       if (motivoAnulacion) body.motivo_anulacion = motivoAnulacion
       // OP-2026-052: decisión sobre los pagos al reabrir (destinoPagos) o anular (destinoPagoAnotado)
@@ -403,16 +419,18 @@ export function useActualizarEstadoDespacho() {
 
       const res = await authFetch('/api/despachos/estado', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify(body),
       })
       const result = await res.json()
       if (!res.ok) {
+        if ([400, 403, 404, 409].includes(res.status)) claveGen.limpiar(firma)
         const e = new Error(result.error || 'Error al cambiar estado del despacho')
         e.code = result.code || null
         e.pagos = result.pagos || null
         throw e
       }
+      claveGen.limpiar(firma)
       return { nuevoEstado, numeroCotizacion, clienteNombre, vendedorId, abonosDevolucionAnulados: result.abonos_devolucion_anulados ?? null, creditoAnuladoUsd: result.credito_anulado_usd ?? null, pagosReabrir: result.pagos_reabrir ?? null, pagosAnular: result.pagos_anular ?? null }
     },
     // Optimistic update: reflect state change immediately in UI
@@ -620,6 +638,8 @@ export function useReciclarDespacho() {
 // ─── Devolución parcial de despacho entregado (administracion/logistica) ────
 export function useDevolucionParcialDespacho() {
   const qc = useQueryClient()
+  const claveGenRef = useRef(null)
+  const obtenerClaveGen = () => (claveGenRef.current ??= crearGeneradorClaveIdempotente())
 
   return useMutation({
     mutationFn: async ({
@@ -636,11 +656,15 @@ export function useDevolucionParcialDespacho() {
       reembolsoMonto,
       anularAbonoId,
       acreditarDonacion,
-      motivoAcreditarDonacion
+      motivoAcreditarDonacion,
+      idempotencyKey: explicitKey = null,
     }) => {
+      const firma = JSON.stringify({ despachoId, items, motivo, generarReemplazo, exchangeItems, pagosDiferencia, destinoSaldo, pagosReembolso, anularAbonoId, acreditarDonacion })
+      const claveGen = obtenerClaveGen()
+      const idempotencyKey = explicitKey || claveGen.resolver(firma)
       const res = await authFetch('/api/despachos/devolucion-parcial', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify({
           despachoId,
           items,
@@ -656,11 +680,16 @@ export function useDevolucionParcialDespacho() {
           reembolsoReferencia,
           reembolsoMonto,
           // OP-2026-042: abono manual que el operador confirmó que era esta devolución
-          anularAbonoId: anularAbonoId || null
+          anularAbonoId: anularAbonoId || null,
+          idempotencyKey,
         }),
       })
       const result = await res.json()
-      if (!res.ok) throw new Error(result.error || 'Error al registrar devolución parcial')
+      if (!res.ok) {
+        if ([400, 403, 404, 409].includes(res.status)) claveGen.limpiar(firma)
+        throw new Error(result.error || 'Error al registrar devolución parcial')
+      }
+      claveGen.limpiar(firma)
       return result
     },
     onSuccess: async (result) => {
