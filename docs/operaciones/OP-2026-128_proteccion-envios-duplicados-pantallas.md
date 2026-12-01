@@ -57,4 +57,4 @@
 
 ## Estado
 
-- **Publicado en producción:** pendiente de registrar número de solicitud de cambio al fusionar.
+- **Publicado en producción el 2026-12-01:** solicitud de cambio [#133](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/133).
