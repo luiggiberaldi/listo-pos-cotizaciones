@@ -38,10 +38,10 @@ export default memo(function DespachoCard({ despacho, onCambiarEstado, onAnular,
   const pctOtros   = Number(configNegocio?.comision_pct_otros   ?? 0)
   const catCabilla = (configNegocio?.comision_categoria_cabilla || 'Cabilla').toLowerCase()
   const { perfil } = useAuthStore()
-  const esSupervisor = (perfil?.rol === 'jefe')
+  const esJefe = (perfil?.rol === 'jefe')
   const esDesarrollador = perfil?.rol === 'desarrollador'
   const esAdministracion = perfil?.rol === 'administracion'
-  const esPrivilegiado = esSupervisor || esAdministracion || esDesarrollador
+  const esPrivilegiado = esJefe || esAdministracion || esDesarrollador
   const rol = perfil?.rol || 'vendedor'
   const [pdfLoading, setPdfLoading]   = useState(false)
   const [ordenLoading, setOrdenLoading] = useState(false)
@@ -340,11 +340,12 @@ export default memo(function DespachoCard({ despacho, onCambiarEstado, onAnular,
   // Peso total del despacho y comparación con la capacidad del camión (solo advierte)
   const pesoResumen = resumenPeso(despacho.peso_info)
   const capacidadPeso = comparaCapacidad(pesoResumen.totalKg, despacho.vehiculo_viaje?.capacidad_kg)
-  const canAnular = despacho.estado === 'pendiente' && (esDesarrollador || esAdministracion || esSupervisor || esVendedorPropio)
+  const canAnular = despacho.estado === 'pendiente' && (esDesarrollador || esAdministracion || esJefe || esVendedorPropio)
   const canDevolver = (despacho.estado === 'despachada' || despacho.estado === 'entregada') && ['logistica', 'jefe', 'desarrollador', 'administracion'].includes(perfil?.rol)
   const canDevolucionParcial = despacho.estado === 'entregada' && ['administracion', 'logistica', 'desarrollador', 'jefe'].includes(perfil?.rol)
-  const canReciclar = ((esSupervisor || esDesarrollador) && despacho.estado === 'anulada' && onReciclar)
-    || (['vendedor', 'vendedor_sin_comision'].includes(rol) && despacho.estado === 'anulada' && esVendedorPropio && onReciclar)
+  const canReciclar = despacho.estado === 'anulada' && onReciclar && (
+    esPrivilegiado || (['vendedor', 'vendedor_sin_comision', 'supervisor'].includes(rol) && esVendedorPropio)
+  )
   const canDescuento = (esAdministracion || esDesarrollador || perfil?.rol === 'jefe') && ['pendiente', 'despachada'].includes(despacho.estado)
   const canEditar = despacho.estado === 'pendiente' && (esPrivilegiado || perfil?.rol === 'logistica' || despacho.vendedor_id === perfil?.id)
   const descuentoTotal = Number(despacho.descuento_total_usd || 0)

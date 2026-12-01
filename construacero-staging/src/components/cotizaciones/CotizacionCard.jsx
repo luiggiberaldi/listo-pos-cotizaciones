@@ -51,7 +51,7 @@ async function fetchClienteViaAPI(clienteId) {
 export default memo(function CotizacionCard({ cotizacion, onEditar, onAnular, onCambiarEstado, onDespachar, onReciclar, onClonar, onCambiarEstadoDespacho, tasa = 0 }) {
   const navigate = useNavigate()
   const { perfil } = useAuthStore()
-  const esSupervisor = (perfil?.rol === 'supervisor' || perfil?.rol === 'jefe')
+  const esJefe = (perfil?.rol === 'jefe')
   const esAdministracion = perfil?.rol === 'administracion'
   const rol = perfil?.rol || 'vendedor'
   const esBorrador = cotizacion.estado === 'borrador'
@@ -222,9 +222,9 @@ export default memo(function CotizacionCard({ cotizacion, onEditar, onAnular, on
   const clienteAjeno = cotizacion.cliente?.vendedor_id && cotizacion.cliente.vendedor_id !== cotizacion.vendedor_id
   const canPdf = cotizacion.estado !== 'borrador' && cotizacion.estado !== 'anulada'
   const canWhatsApp = !despachoAnulado && (cotizacion.estado === 'enviada' || cotizacion.estado === 'aceptada')
-  const canDespachar = (esSupervisor || esPropietario) && ['enviada', 'aceptada'].includes(cotizacion.estado) && onDespachar && !despacho
-  const canAnular = !despachoAnulado && cotizacion.estado !== 'anulada' && cotizacion.estado !== 'vencida' && cotizacion.estado !== 'rechazada' && (esBorrador || (esEnviada && (esSupervisor || esPropietario)) || (cotizacion.estado === 'aceptada' && !despacho && esSupervisor))
-  const canReciclar = esSupervisor && esPropietario && (despachoAnulado || ['rechazada', 'anulada', 'vencida'].includes(cotizacion.estado))
+  const canDespachar = (esJefe || esPropietario) && ['enviada', 'aceptada'].includes(cotizacion.estado) && onDespachar && !despacho
+  const canAnular = !despachoAnulado && cotizacion.estado !== 'anulada' && cotizacion.estado !== 'vencida' && cotizacion.estado !== 'rechazada' && (esBorrador || (esEnviada && (esJefe || esPropietario)) || (cotizacion.estado === 'aceptada' && !despacho && esJefe))
+  const canReciclar = esJefe && esPropietario && (despachoAnulado || ['rechazada', 'anulada', 'vencida'].includes(cotizacion.estado))
 
   // ── Acción primaria ──
   function getPrimaryAction() {
@@ -349,7 +349,7 @@ export default memo(function CotizacionCard({ cotizacion, onEditar, onAnular, on
               style={{ color: cotizacion.cliente.vendedor?.color || '#334155' }}>
               {cotizacion.cliente.nombre}
             </p>
-            {(esSupervisor || esAdministracion) && cotizacion.vendedor && (
+            {(esJefe || esAdministracion) && cotizacion.vendedor && (
               esVendedorExterno ? (
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full"
                   style={{ backgroundColor: '#FEF3C7', color: '#B45309', border: '1px solid #FDE68A' }}>
@@ -407,12 +407,6 @@ export default memo(function CotizacionCard({ cotizacion, onEditar, onAnular, on
             <button onClick={() => onCambiarEstadoDespacho(despacho.id, 'despachada', cotizacion.numero, cotizacion.cliente_nombre || cotizacion.cliente?.nombre, cotizacion.vendedor_id)}
               className="flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-blue-500 hover:bg-blue-600 active:bg-blue-700 transition-colors ml-auto">
               <Check size={13} /> Aprobar despacho
-            </button>
-          )}
-          {despacho.estado === 'despachada' && (perfil?.rol === 'logistica' || perfil?.rol === 'desarrollador') && (
-            <button onClick={() => onCambiarEstadoDespacho(despacho.id, 'entregada', cotizacion.numero, cotizacion.cliente_nombre || cotizacion.cliente?.nombre, cotizacion.vendedor_id)}
-              className="flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 transition-colors ml-auto">
-              <PackageCheck size={13} /> Marcar entregada
             </button>
           )}
           {['pendiente', 'despachada'].includes(despacho.estado) && (

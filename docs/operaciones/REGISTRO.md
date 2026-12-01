@@ -143,6 +143,7 @@
 | OP-2026-120 | 2026-11-30 | Por cobrar: quitar los recuadros "Cuadre contable" (queda aviso rojo solo si algo no cuadra) y "Pagos de más sin deuda" (antes numerado OP-2026-118, renumerado porque ese número lo tomó otro caso) | **Publicado en producción el 2026-11-30** (servidor y sitio en verde; 1.417 pruebas; revisado en pantalla en staging) | [#123](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/123) · unión `e20b7983` | [OP-2026-120_quitar-cuadre-contable-por-cobrar.md](OP-2026-120_quitar-cuadre-contable-por-cobrar.md) |
 | OP-2026-121 | 2026-11-30 | Auditoría de inventario y e2e (solo lectura) + Probador nocturno ampliado con 10 pasos (ficha sin pisar stock, conteo físico, revertir Kardex, edición profunda de despacho) + revisión del Auditor de saldos | **Publicado**; Probador 133/133 en vivo; Auditor en verde tras OP-118 | #125 (efccfb0c) | [OP-2026-121_auditoria-e2e-inventario.md](OP-2026-121_auditoria-e2e-inventario.md) |
 | OP-2026-123 | 2026-11-30 | Sobrante en abonos (Saldo a Favor / Vuelto / Ajuste a deuda exacta), cuadre en el Cierre Diario sin doble conteo, pagos combinados en abonos y anulación en pareja (sin comprobante WhatsApp por decisión del dueño) | **Publicado en producción el 2026-11-30.** Migración `329` aplicada en producción (`1.329` clientes / deuda `\$81.372,52` / favor `\$680,77` intactos al centavo; respaldo en `construacero-backups/op-2026-123-prod-precheck/`) tras validar en staging (`338`, `150/150` + `50/50` suites en verde). Auditor nocturno: "todo consistente" | [#127](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/127) | [OP-2026-123_abono-sobrante-cxc-staging.md](OP-2026-123_abono-sobrante-cxc-staging.md) · [plan](../plans/OP-2026-123_plan-abono-sobrante-cxc.md) |
+| OP-2026-124 | 2026-12-01 | Corrección de N55 (despacho sin productos), N56 (cotización aceptada antes de validar), N57 (devolver/anular aprobado en un solo paso "todo o nada"), N58 (permisos pantalla vs. servidor y rol real en auditoría) y 3 fallas del botón "Reutilizar despacho" | **Verificado en staging y listo para producción:** staging OK (migración `339` + rollback OK, `51/51` archivos / `442/442` pruebas, prueba SQL en vivo N55+N57 OK, totales intactos); código principal portado (`151/151` archivos / `1.437/1.437` pruebas + Auditoría 2.0 + build OK), migración `330` (+ vuelta atrás) lista y respaldo previo de producción guardado en `construacero-backups/op-2026-124-prod-precheck/`. **Pendiente:** autorización para aplicar migración `330` en producción y publicar | — (pendiente de subir PR) | [informe](OP-2026-124_correccion-n55-n56-n57-n58-staging.md) · [plan](../plans/OP-2026-124_plan-correccion-n55-n56-n57-n58.md) |
 
 **Nota:** los casos OP-2026-001 a 008 y 010 dicen "Ver documento" porque su estado se confirma leyendo el documento. Se completarán en la próxima revisión.
 
@@ -158,7 +159,7 @@ Carpetas de referencia:
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-122**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-125**).
 2. Crear el documento con el nombre `OP-AAAA-NNN_tema.md` y una sección "En resumen" al inicio.
 3. Agregar una fila a la tabla de arriba con el número, la fecha, el estado y el enlace.
 4. Si el caso se publica, poner el número de la solicitud de cambio y el commit en la fila.
