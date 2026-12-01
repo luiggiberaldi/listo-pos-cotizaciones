@@ -53,16 +53,10 @@
 
 ---
 
-## 4. Preparación para producción (Fase 5 lista — pendiente de autorización)
-
-Todo quedó portado y verificado en esta misma rama (`plan/op-124-correccion-n55-n58`), **sin haber tocado todavía la base de producción ni publicado en vivo**:
+## 4. Paso a producción (Fase 5)
 
 - **Respaldo previo solo lectura de producción:** guardado en `construacero-backups/op-2026-124-prod-precheck/` (`1.335` clientes · deuda `$81.275,34` · saldo a favor `$945,07` · `493` productos / `265.609` unidades · `2.969` despachos · definición exacta de `aprobar_despacho_inventario_atomico` y `revertir_despacho_inventario_atomica`, idénticas byte por byte a staging).
-- **Migración de producción lista:** [330_op124_n55_n57_atomicos.sql](../../supabase/migrations/330_op124_n55_n57_atomicos.sql) y su vuelta atrás [330_op124_n55_n57_atomicos_rollback.sql](../../supabase/migrations/330_op124_n55_n57_atomicos_rollback.sql).
+- **Migración `330` aplicada y verificada en producción (`oyfyuszgjwcepjpngclv`):** [330_op124_n55_n57_atomicos.sql](../../supabase/migrations/330_op124_n55_n57_atomicos.sql) (vuelta atrás: [330_op124_n55_n57_atomicos_rollback.sql](../../supabase/migrations/330_op124_n55_n57_atomicos_rollback.sql)). Permisos confirmados solo para `service_role`. Totales después de la migración idénticos al centavo (`totales-despues.json`).
 - **Código principal portado:** `api/handlers/despachos.js`, `src/components/despachos/DespachoCard.jsx`, `src/components/cotizaciones/CotizacionCard.jsx` y pruebas [op124N55N56N57N58.test.js](../../api/handlers/__tests__/op124N55N56N57N58.test.js).
 - **Verificación sobre el código principal:** **151/151 archivos · 1.437/1.437 pruebas en verde** (incluye `auditFase0Op109.test.js`, `auditoriaCoberturaOp110.test.js` y las 5 pruebas nuevas de OP-2026-124) + compilación `vite build` sin errores.
-
-### Pasos finales cuando tú autorices publicar
-1. Aplicar migración `330_op124_n55_n57_atomicos.sql` en producción (`oyfyuszgjwcepjpngclv`) y confirmar que los totales siguen idénticos al centavo.
-2. Subir la rama a GitHub y abrir la solicitud de cambio (PR) para que tú la apruebes.
-3. Verificar despliegue en Vercel + Worker y correr el Auditor de saldos ("todo consistente").
+- **Solicitud de cambio abierta:** [#131](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/131) (lista para aprobar y unir a `main`).
