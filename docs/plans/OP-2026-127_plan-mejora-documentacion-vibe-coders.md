@@ -1,6 +1,6 @@
 # Plan de mejora de la documentación para vibe coders
 
-**Caso:** OP-2026-127 · **Fecha:** 2026-12-01 · **Estado:** Ejecutado completo (Fases 1 a 5) en rama `docs/op-127-plan-documentacion-vibe-coders`; pendiente de publicar en `main` · **Entorno:** Solo documentación y 1 prueba de documentación (no toca código de negocio, ni staging, ni producción)
+**Caso:** OP-2026-127 · **Fecha:** 2026-12-01 · **Estado:** **Publicado en `main` el 2026-12-01** (solicitud `#134`, Fases 1 a 5 completas y verificadas) · **Entorno:** Solo documentación y 1 prueba de documentación (no toca código de negocio, ni staging, ni producción)
 
 ## En resumen
 
