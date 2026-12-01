@@ -77,12 +77,12 @@ export function useKardex(productoId, { limite = 200 } = {}) {
 export function useAplicarMovimientoLote() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ tipo, motivo, motivo_tipo = 'otro', items }) => {
-      const idempotencyKey = crypto.randomUUID()
+    mutationFn: async ({ tipo, motivo, motivo_tipo = 'otro', items, idempotencyKey }) => {
+      const idemKey = idempotencyKey || crypto.randomUUID()
       const res = await authFetch('/api/inventario/movimiento', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify({ tipo, motivo, motivo_tipo, items, idempotencyKey }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+        body: JSON.stringify({ tipo, motivo, motivo_tipo, items, idempotencyKey: idemKey }),
       })
       const result = await res.json()
       if (!res.ok) throw new Error(result.error || 'Error al aplicar movimiento')
@@ -188,12 +188,12 @@ export function useConteoFisico() {
 export function useRevertirMovimiento() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ movimiento_id }) => {
-      const idempotencyKey = crypto.randomUUID()
+    mutationFn: async ({ movimiento_id, idempotencyKey }) => {
+      const idemKey = idempotencyKey || crypto.randomUUID()
       const res = await authFetch('/api/inventario/movimiento/revertir', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify({ movimiento_id, idempotencyKey }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+        body: JSON.stringify({ movimiento_id, idempotencyKey: idemKey }),
         timeout: 30000,
       })
       const result = await res.json()

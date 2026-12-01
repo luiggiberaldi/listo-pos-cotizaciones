@@ -2,6 +2,7 @@
 // Queries y mutations para productos
 // — Vendedor usa RPCs SECURITY DEFINER (sin costo_usd)
 // — Supervisor usa la tabla productos directa (con costo_usd)
+import { useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import supabase from '../services/supabase/client'
 import useAuthStore from '../store/useAuthStore'
@@ -10,6 +11,7 @@ import { showToast } from '../components/ui/Toast'
 import { MOVIMIENTOS_KEY } from './useMovimientosInventario'
 import { broadcastInventarioUpdate } from '../services/supabase/realtimeBus'
 import { authFetch } from '../services/authFetch'
+import { crearGeneradorClaveIdempotente } from '../utils/idempotencyKey'
 
 export const INVENTARIO_KEY = ['inventario']
 
@@ -310,25 +312,37 @@ export { getCategoryGroup }
 // Usa RPC que registra stock inicial en kardex automáticamente
 export function useCrearProducto() {
   const qc = useQueryClient()
+  const claveGenRef = useRef(null)
+  const obtenerClaveGen = () => (claveGenRef.current ??= crearGeneradorClaveIdempotente())
 
   return useMutation({
-    mutationFn: async (campos) => llamarMutacionProducto('/api/productos/crear', 'POST', {
-      codigo: campos.codigo?.trim() || null,
-      nombre: campos.nombre.trim(),
-      descripcion: campos.descripcion?.trim() || null,
-      categoria: campos.categoria?.trim() || null,
-      unidad: campos.unidad?.trim() || 'und',
-      precio_usd: Number(campos.precio_usd) || 0,
-      costo_usd: campos.costo_usd ? Number(campos.costo_usd) : null,
-      stock_actual: Number(campos.stock_actual) || 0,
-      stock_minimo: Number(campos.stock_minimo) || 0,
-      precio_2: campos.precio_2 !== '' && campos.precio_2 != null ? Number(campos.precio_2) : null,
-      precio_3: campos.precio_3 !== '' && campos.precio_3 != null ? Number(campos.precio_3) : null,
-      precio1_porcentaje: campos.precio1_porcentaje !== '' && campos.precio1_porcentaje != null ? Number(campos.precio1_porcentaje) : null,
-      precio2_porcentaje: campos.precio2_porcentaje !== '' && campos.precio2_porcentaje != null ? Number(campos.precio2_porcentaje) : null,
-      precio3_porcentaje: campos.precio3_porcentaje !== '' && campos.precio3_porcentaje != null ? Number(campos.precio3_porcentaje) : null,
-      imagen_url: null,
-    }, 'Error al crear producto'),
+    mutationFn: async (campos) => {
+      const payloadBase = {
+        codigo: campos.codigo?.trim() || null,
+        nombre: campos.nombre.trim(),
+        descripcion: campos.descripcion?.trim() || null,
+        categoria: campos.categoria?.trim() || null,
+        unidad: campos.unidad?.trim() || 'und',
+        precio_usd: Number(campos.precio_usd) || 0,
+        costo_usd: campos.costo_usd ? Number(campos.costo_usd) : null,
+        stock_actual: Number(campos.stock_actual) || 0,
+        stock_minimo: Number(campos.stock_minimo) || 0,
+        precio_2: campos.precio_2 !== '' && campos.precio_2 != null ? Number(campos.precio_2) : null,
+        precio_3: campos.precio_3 !== '' && campos.precio_3 != null ? Number(campos.precio_3) : null,
+        precio1_porcentaje: campos.precio1_porcentaje !== '' && campos.precio1_porcentaje != null ? Number(campos.precio1_porcentaje) : null,
+        precio2_porcentaje: campos.precio2_porcentaje !== '' && campos.precio2_porcentaje != null ? Number(campos.precio2_porcentaje) : null,
+        precio3_porcentaje: campos.precio3_porcentaje !== '' && campos.precio3_porcentaje != null ? Number(campos.precio3_porcentaje) : null,
+        imagen_url: null,
+      }
+      const claveGen = obtenerClaveGen()
+      const idempotencyKey = campos.idempotencyKey || claveGen.resolver(payloadBase)
+      const res = await llamarMutacionProducto('/api/productos/crear', 'POST', {
+        ...payloadBase,
+        idempotencyKey,
+      }, 'Error al crear producto')
+      claveGen.limpiar(payloadBase)
+      return res
+    },
     onSuccess: async () => {
       // Cancelar queries en vuelo para evitar race condition Vercel→Supabase:
       // el RPC puede tardar en ser visible en DB antes que el refetch inmediato complete.
@@ -351,26 +365,38 @@ export function useCrearProducto() {
 // Usa RPC que registra cambios de stock en kardex automáticamente
 export function useActualizarProducto() {
   const qc = useQueryClient()
+  const claveGenRef = useRef(null)
+  const obtenerClaveGen = () => (claveGenRef.current ??= crearGeneradorClaveIdempotente())
 
   return useMutation({
-    mutationFn: async ({ id, campos, imagen_url }) => llamarMutacionProducto('/api/productos/actualizar', 'PATCH', {
-      id,
-      codigo: campos.codigo?.trim() || null,
-      nombre: campos.nombre.trim(),
-      descripcion: campos.descripcion?.trim() || null,
-      categoria: campos.categoria?.trim() || null,
-      unidad: campos.unidad?.trim() || 'und',
-      precio_usd: Number(campos.precio_usd) || 0,
-      costo_usd: campos.costo_usd ? Number(campos.costo_usd) : null,
-      stock_actual: Number(campos.stock_actual) || 0,
-      stock_minimo: Number(campos.stock_minimo) || 0,
-      precio_2: campos.precio_2 !== '' && campos.precio_2 != null ? Number(campos.precio_2) : null,
-      precio_3: campos.precio_3 !== '' && campos.precio_3 != null ? Number(campos.precio_3) : null,
-      precio1_porcentaje: campos.precio1_porcentaje !== '' && campos.precio1_porcentaje != null ? Number(campos.precio1_porcentaje) : null,
-      precio2_porcentaje: campos.precio2_porcentaje !== '' && campos.precio2_porcentaje != null ? Number(campos.precio2_porcentaje) : null,
-      precio3_porcentaje: campos.precio3_porcentaje !== '' && campos.precio3_porcentaje != null ? Number(campos.precio3_porcentaje) : null,
-      imagen_url: imagen_url ?? null,
-    }, 'Error al actualizar producto'),
+    mutationFn: async ({ id, campos, imagen_url, idempotencyKey: explicitKey = null }) => {
+      const payloadBase = {
+        id,
+        codigo: campos.codigo?.trim() || null,
+        nombre: campos.nombre.trim(),
+        descripcion: campos.descripcion?.trim() || null,
+        categoria: campos.categoria?.trim() || null,
+        unidad: campos.unidad?.trim() || 'und',
+        precio_usd: Number(campos.precio_usd) || 0,
+        costo_usd: campos.costo_usd ? Number(campos.costo_usd) : null,
+        stock_actual: Number(campos.stock_actual) || 0,
+        stock_minimo: Number(campos.stock_minimo) || 0,
+        precio_2: campos.precio_2 !== '' && campos.precio_2 != null ? Number(campos.precio_2) : null,
+        precio_3: campos.precio_3 !== '' && campos.precio_3 != null ? Number(campos.precio_3) : null,
+        precio1_porcentaje: campos.precio1_porcentaje !== '' && campos.precio1_porcentaje != null ? Number(campos.precio1_porcentaje) : null,
+        precio2_porcentaje: campos.precio2_porcentaje !== '' && campos.precio2_porcentaje != null ? Number(campos.precio2_porcentaje) : null,
+        precio3_porcentaje: campos.precio3_porcentaje !== '' && campos.precio3_porcentaje != null ? Number(campos.precio3_porcentaje) : null,
+        imagen_url: imagen_url ?? null,
+      }
+      const claveGen = obtenerClaveGen()
+      const idempotencyKey = explicitKey || claveGen.resolver(payloadBase)
+      const res = await llamarMutacionProducto('/api/productos/actualizar', 'PATCH', {
+        ...payloadBase,
+        idempotencyKey,
+      }, 'Error al actualizar producto')
+      claveGen.limpiar(payloadBase)
+      return res
+    },
     onSuccess: async () => {
       await qc.cancelQueries({ queryKey: INVENTARIO_KEY })
       await qc.cancelQueries({ queryKey: MOVIMIENTOS_KEY })
@@ -390,12 +416,24 @@ export function useActualizarProducto() {
 // Usa RPC que registra egreso del stock restante antes de borrar
 export function useBorrarProducto() {
   const qc = useQueryClient()
+  const claveGenRef = useRef(null)
+  const obtenerClaveGen = () => (claveGenRef.current ??= crearGeneradorClaveIdempotente())
 
   return useMutation({
-    mutationFn: async (id) => llamarMutacionProducto('/api/productos/borrar', 'DELETE', {
-      id,
-    }, 'Error al borrar producto'),
-    onSuccess: (_, id) => {
+    mutationFn: async (arg) => {
+      const id = typeof arg === 'object' ? arg.id : arg
+      const explicitKey = typeof arg === 'object' ? arg.idempotencyKey : null
+      const claveGen = obtenerClaveGen()
+      const idempotencyKey = explicitKey || claveGen.resolver(id)
+      const res = await llamarMutacionProducto('/api/productos/borrar', 'DELETE', {
+        id,
+        idempotencyKey,
+      }, 'Error al borrar producto')
+      claveGen.limpiar(id)
+      return res
+    },
+    onSuccess: (_, arg) => {
+      const id = typeof arg === 'object' ? arg.id : arg
       // Remover optimísticamente del cache para respuesta inmediata en UI
       qc.cancelQueries({ queryKey: INVENTARIO_KEY })
       qc.setQueriesData({ queryKey: INVENTARIO_KEY }, (old) => {

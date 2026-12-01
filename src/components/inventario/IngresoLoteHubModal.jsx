@@ -6,7 +6,7 @@
 // 3. Foto de factura/remisión (OCR simulado Side-by-Side)
 // Y unifica todo en una grilla interactiva antes de la persistencia transaccional.
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react'
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { 
   X, Clipboard, FileText, Camera, Check, AlertTriangle, 
   Trash2, Plus, Sparkles, RefreshCw, UploadCloud, Eye, Info, CheckCircle2 
@@ -15,6 +15,7 @@ import { Modal } from '../ui/Modal'
 import CustomSelect from '../ui/CustomSelect'
 import { showToast } from '../ui/Toast'
 import { authFetch } from '../../services/authFetch'
+import { crearGeneradorClaveIdempotente } from '../../utils/idempotencyKey'
 import { 
   smartSearchProductos, 
   canonicalizeOcr, 
@@ -74,6 +75,8 @@ export default function IngresoLoteHubModal({ isOpen, onClose, productos = [], c
   const [filas, setFilas] = useState([])
   const [motivoIngreso, setMotivoIngreso] = useState('Ingreso de mercancía por lote')
   const [isSaving, setIsSaving] = useState(false)
+  const claveGenRef = useRef(null)
+  if (!claveGenRef.current) claveGenRef.current = crearGeneradorClaveIdempotente()
 
   // Opciones de categorías consolidadas
   const catOptions = useMemo(() => {
@@ -88,6 +91,7 @@ export default function IngresoLoteHubModal({ isOpen, onClose, productos = [], c
       setTab('excel')
       setPaso(1)
       setExcelText('')
+      claveGenRef.current.reiniciar()
       setFreeText('')
       setSelectedFile(null)
       setFilePreviewUrl(null)
@@ -464,16 +468,20 @@ export default function IngresoLoteHubModal({ isOpen, onClose, productos = [], c
         }))
       }
 
+      const idempotencyKey = claveGenRef.current.resolver(payload)
       const res = await authFetch('/api/inventario/batch-ingest', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify({ ...payload, idempotencyKey })
       })
 
       if (!res.ok) {
+        if ([400, 403, 404, 409].includes(res.status)) claveGenRef.current.limpiar(payload)
         const err = await res.json()
         throw new Error(err.error || 'Error al procesar el lote en el servidor')
       }
 
+      claveGenRef.current.limpiar(payload)
       const data = await res.json()
       showToast(`¡Ingreso masivo exitoso! Se procesaron ${data.procesados} productos.`, 'success')
       

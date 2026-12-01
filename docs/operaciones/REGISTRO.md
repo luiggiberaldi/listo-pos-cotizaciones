@@ -143,7 +143,8 @@
 | OP-2026-124 | 2026-12-01 | Corrección N55–N58 y 3 fallas de "Reutilizar despacho" | Publicado 2026-12-01 (migración 330; 1.437 pruebas OK) | [#131](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/131) | [informe](OP-2026-124_correccion-n55-n56-n57-n58-staging.md) · [plan](../plans/OP-2026-124_plan-correccion-n55-n56-n57-n58.md) |
 | OP-2026-125 | 2026-12-01 | Sábado 28-nov (Josué Marciales): recálculo de 6 despachos | Aplicado en producción 2026-12-01 (sin código) | [#128](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/128) | [OP-2026-125_designado-sabado-28-josue.md](OP-2026-125_designado-sabado-28-josue.md) |
 | OP-2026-126 | 2026-12-01 | Diagrama de flujos actualizado (8 dibujos) y auditoría | Publicado 2026-12-01 | #132 (`a2522616`) | [OP-2026-126_diagrama-flujos-y-auditoria.md](OP-2026-126_diagrama-flujos-y-auditoria.md) · [OP-2026-015](OP-2026-015_mapa-de-negocio.md) |
-| OP-2026-127 | 2026-12-01 | Mejora de documentación para vibe coders (5 fases: Registro liviano, archivo oct, Memoria Viva, plantilla y guardián CI) | **Ejecutado en rama** (pendiente de publicar en `main`) | rama `docs/op-127-plan-documentacion-vibe-coders` | [plan](../plans/OP-2026-127_plan-mejora-documentacion-vibe-coders.md) · [ESTADO-ACTUAL](../ESTADO-ACTUAL.md) |
+| OP-2026-127 | 2026-12-01 | Mejora de documentación para vibe coders (5 fases: Registro liviano, archivo oct, Memoria Viva, plantilla y guardián CI) | **Publicado en `main` el 2026-12-01** (solo documentación + 1 prueba CI; sin cambios en producción) | rama `docs/op-127-plan-documentacion-vibe-coders` | [plan](../plans/OP-2026-127_plan-mejora-documentacion-vibe-coders.md) · [ESTADO-ACTUAL](../ESTADO-ACTUAL.md) |
+| OP-2026-128 | 2026-12-01 | Protección contra envíos duplicados (`Idempotency-Key`) en pantallas de inventario, despachos y préstamos (N29/N43) | Publicado 2026-12-01 (solo pantallas; 1.441 pruebas OK) | [#133](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/133) | [OP-2026-128_proteccion-envios-duplicados-pantallas.md](OP-2026-128_proteccion-envios-duplicados-pantallas.md) |
 
 ## Carpetas de referencia
 
@@ -156,7 +157,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-128**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-129**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.
