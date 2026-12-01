@@ -496,11 +496,12 @@ export async function handleRestore(request, env) {
     return jsonError('Server misconfigured', 500, request);
   }
 
-  const user = await verifyAuth(request, env);
-  if (!user?.id) return jsonError('No autenticado', 401, request);
-
-  const isSupervisor = await verifyAdminRole(user.operator_id, env);
-  if (!isSupervisor) return jsonError('Acceso denegado: solo jefe, administración o desarrollador', 403, request);
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador } = v;
+  if (operador.rol !== 'desarrollador') {
+    return jsonError('Acceso denegado: solo el rol desarrollador puede restaurar respaldos', 403, request);
+  }
 
   let backup;
   try {
@@ -985,10 +986,12 @@ export async function handleGetConfig(request, env) {
 
 export async function handleResetOperacional(request, env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return jsonError('Server misconfigured', 500, request);
-  const user = await verifyAuth(request, env);
-  if (!user?.id) return jsonError('No autenticado', 401, request);
-  const isSup = await verifyAdminRole(user.operator_id, env);
-  if (!isSup) return jsonError('Solo jefe, administración o desarrollador', 403, request);
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador } = v;
+  if (operador.rol !== 'desarrollador') {
+    return jsonError('Solo el rol desarrollador puede ejecutar el reinicio operacional', 403, request);
+  }
 
   const start = Date.now();
   const log = [];
@@ -1052,10 +1055,12 @@ export async function handleResetOperacional(request, env) {
 
 export async function handleTesterClearAll(request, env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return jsonError('Server misconfigured', 500, request);
-  const user = await verifyAuth(request, env);
-  if (!user?.id) return jsonError('No autenticado', 401, request);
-  const isSup = await verifyAdminRole(user.operator_id, env);
-  if (!isSup) return jsonError('Solo jefe, administración o desarrollador', 403, request);
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador } = v;
+  if (operador.rol !== 'desarrollador') {
+    return jsonError('Solo el rol desarrollador puede limpiar datos del Tester', 403, request);
+  }
 
   const start = Date.now();
   const log = [];
@@ -1258,10 +1263,12 @@ export async function handleTesterCleanupFixtures(request, env) {
 
 export async function handleTesterSeedDemo(request, env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return jsonError('Server misconfigured', 500, request);
-  const user = await verifyAuth(request, env);
-  if (!user?.id) return jsonError('No autenticado', 401, request);
-  const isSup = await verifyAdminRole(user.operator_id, env);
-  if (!isSup) return jsonError('Solo jefe, administración o desarrollador', 403, request);
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador } = v;
+  if (operador.rol !== 'desarrollador') {
+    return jsonError('Solo el rol desarrollador puede ejecutar Seed Demo', 403, request);
+  }
 
   const start = Date.now();
   const log = [];
@@ -1448,10 +1455,12 @@ export async function handleTesterSeedDemo(request, env) {
 
 export async function handleTesterStressSeed(request, env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return jsonError('Server misconfigured', 500, request);
-  const user = await verifyAuth(request, env);
-  if (!user?.id) return jsonError('No autenticado', 401, request);
-  const isSup = await verifyAdminRole(user.operator_id, env);
-  if (!isSup) return jsonError('Solo jefe, administración o desarrollador', 403, request);
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador } = v;
+  if (operador.rol !== 'desarrollador') {
+    return jsonError('Solo el rol desarrollador puede ejecutar Stress Seed', 403, request);
+  }
 
   let body;
   try { body = await request.json(); } catch { body = {}; }

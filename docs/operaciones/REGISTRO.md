@@ -145,6 +145,7 @@
 | OP-2026-126 | 2026-12-01 | Diagrama de flujos actualizado (8 dibujos) y auditoría | Publicado 2026-12-01 | #132 (`a2522616`) | [OP-2026-126_diagrama-flujos-y-auditoria.md](OP-2026-126_diagrama-flujos-y-auditoria.md) · [OP-2026-015](OP-2026-015_mapa-de-negocio.md) |
 | OP-2026-127 | 2026-12-01 | Mejora de documentación para vibe coders (5 fases: Registro liviano, archivo oct, Memoria Viva, plantilla y guardián CI) | **Publicado en `main` el 2026-12-01** (solo documentación + 1 prueba CI; sin cambios en producción) | [#134](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/134) | [plan](../plans/OP-2026-127_plan-mejora-documentacion-vibe-coders.md) · [ESTADO-ACTUAL](../ESTADO-ACTUAL.md) |
 | OP-2026-128 | 2026-12-01 | Protección contra envíos duplicados (`Idempotency-Key`) en pantallas de inventario, despachos y préstamos (N29/N43) | Publicado 2026-12-01 (solo pantallas; 1.441 pruebas OK) | [#133](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/133) | [OP-2026-128_proteccion-envios-duplicados-pantallas.md](OP-2026-128_proteccion-envios-duplicados-pantallas.md) |
+| OP-2026-129 | 2026-12-01 | Herramientas destructivas solo para desarrollador (N41) y cierre verificado de PDF de Crédito (N24) | Publicado 2026-12-01 (servidor + pantalla; 0 cambios en BD) | [#136](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/136) | [OP-2026-129_n41-destructivas-solo-desarrollador-y-n24.md](OP-2026-129_n41-destructivas-solo-desarrollador-y-n24.md) |
 
 ## Carpetas de referencia
 
@@ -157,7 +158,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-129**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-130**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.
