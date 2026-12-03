@@ -1,5 +1,7 @@
 // src/components/auth/LoginAvatar.jsx
 // Paleta corporativa oscura — profesional/enterprise
+import { calcularVariantesAvatarHex as hexVariants } from '../../constants/coloresUsuarios'
+
 const COLORES_ROL = {
   supervisor: {
     from: '#1e4a7a', to: '#0f2d52',
@@ -19,17 +21,6 @@ const COLORES_ROL = {
 
 const COLOR_PLATEADO = '#E2E8F0'
 const COLOR_DORADO = '#D4AF37'
-
-function hexVariants(hex) {
-  const r = parseInt(hex.slice(1,3), 16)
-  const g = parseInt(hex.slice(3,5), 16)
-  const b = parseInt(hex.slice(5,7), 16)
-  const darker  = `rgb(${Math.max(r-50,0)},${Math.max(g-50,0)},${Math.max(b-50,0)})`
-  const darkest = `rgb(${Math.max(r-80,0)},${Math.max(g-80,0)},${Math.max(b-80,0)})`
-  const glow    = `rgba(${r},${g},${b},0.25)`
-  const border  = `rgba(${Math.min(r+40,255)},${Math.min(g+40,255)},${Math.min(b+40,255)},0.5)`
-  return { from: darker, to: darkest, border, shadow: darkest, shadowGlow: glow, accent: hex }
-}
 
 export default function LoginAvatar({ user, size = 'lg', className = '' }) {
   const inicial = (user?.nombre || 'U').trim().charAt(0).toUpperCase() || 'U'
