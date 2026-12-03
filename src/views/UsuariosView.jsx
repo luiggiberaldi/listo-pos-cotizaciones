@@ -23,6 +23,16 @@ import EmptyState  from '../components/ui/EmptyState'
 import PageHeader  from '../components/ui/PageHeader'
 import { showToast } from '../components/ui/Toast'
 import { apiUrl } from '../services/apiBase'
+import {
+  COLORES_VENDEDOR,
+  COLOR_NOMBRES,
+  COLOR_PLATEADO,
+  COLOR_DORADO,
+  COLOR_EXTERNO,
+  esColorFijoPorRolOCondicion,
+  obtenerColoresUsados,
+  primerColorDisponible,
+} from '../constants/coloresUsuarios'
 
 const ROL_CONFIG = {
   supervisor: {
@@ -69,28 +79,9 @@ const ROL_CONFIG = {
   },
 }
 
-// Colores predefinidos para vendedores
-const COLORES_VENDEDOR = [
-  '#DC2626', // rojo vivo
-  '#EA580C', // naranja fuerte
-  '#CA8A04', // ámbar oscuro
-  '#16A34A', // verde esmeralda
-  '#0D9488', // teal profundo
-  '#0284C7', // azul cielo
-  '#2563EB', // azul real
-  '#7C3AED', // violeta
-  '#A21CAF', // magenta/púrpura
-  '#DB2777', // rosa fuerte
-  '#9F1239', // carmesí
-  '#4D7C0F', // verde oliva
-]
-
-const COLOR_PLATEADO = '#E2E8F0' // slate-200 (plateado brillante)
-const COLOR_DORADO = '#B8860B' // Metallic gold base
-
 // ─── Formulario crear usuario ─────────────────────────────────────────────────
 function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
-  const primerColorLibre = COLORES_VENDEDOR.find(c => !coloresUsados.includes(c)) ?? COLORES_VENDEDOR[0]
+  const primerColorLibre = primerColorDisponible(coloresUsados) ?? COLORES_VENDEDOR[0]
   const [campos, setCampos] = useState({ nombre: '', pin: '', rol: 'vendedor', color: primerColorLibre, telefono: '', es_externo: false })
   const [mostrarPass, setMostrarPass] = useState(false)
   const [error, setError] = useState('')
@@ -100,14 +91,15 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
   function submit(e) {
     e.preventDefault()
     const pinLen = (campos.rol === 'vendedor' || campos.rol === 'vendedor_sin_comision') ? 4 : 6
+    const usaColorFijo = esColorFijoPorRolOCondicion(campos.rol, campos.es_externo)
     if (!campos.nombre.trim())                   { setError('El nombre es obligatorio'); return }
     if (!new RegExp(`^\\d{${pinLen}}$`).test(campos.pin)) { setError(`El PIN debe ser exactamente ${pinLen} dígitos numéricos`); return }
-    if (coloresUsados.includes(campos.color))    { setError('Ese color ya está en uso por otro usuario'); return }
+    if (!usaColorFijo && coloresUsados.includes(campos.color)) { setError('Ese color ya está en uso por otro usuario activo'); return }
     onGuardar({
       nombre: campos.nombre,
       pin: campos.pin,
       rol: campos.rol,
-      color: campos.color,
+      color: campos.es_externo ? COLOR_EXTERNO : campos.color,
       telefono: campos.telefono.trim() || undefined,
       es_externo: campos.es_externo,
     })
@@ -165,7 +157,7 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
           cambiar('rol', v)
           if (v === 'jefe') cambiar('color', COLOR_DORADO)
           else if (['administracion', 'logistica'].includes(v)) cambiar('color', COLOR_PLATEADO)
-          else if (campos.color === COLOR_PLATEADO || campos.color === COLOR_DORADO) cambiar('color', primerColorLibre)
+          else if (campos.color === COLOR_PLATEADO || campos.color === COLOR_DORADO || campos.color === COLOR_EXTERNO) cambiar('color', primerColorLibre)
           // Al cambiar a rol sin comisión, limpiar flag de externo si no corresponde
           if (!['vendedor', 'vendedor_sin_comision'].includes(v)) {
             cambiar('es_externo', false)
@@ -190,7 +182,11 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
           <input
             type="checkbox"
             checked={campos.es_externo}
-            onChange={e => cambiar('es_externo', e.target.checked)}
+            onChange={e => {
+              const checked = e.target.checked
+              cambiar('es_externo', checked)
+              cambiar('color', checked ? COLOR_EXTERNO : primerColorLibre)
+            }}
             className="w-4.5 h-4.5 border-amber-300 text-amber-600 focus:ring-amber-500 rounded cursor-pointer accent-amber-600"
             disabled={cargando}
           />
@@ -208,10 +204,15 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
           <div className="text-xs font-medium text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
             Color fijo asignado automáticamente por el rol.
           </div>
+        ) : campos.es_externo ? (
+          <div className="text-xs font-medium text-amber-700 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
+            Vendedor externo usa color bronce fijo (no ocupa color de la paleta).
+          </div>
         ) : (
           <div className="flex flex-wrap gap-1.5 sm:gap-2">
             {COLORES_VENDEDOR.map(c => {
             const enUso = coloresUsados.includes(c)
+            const nombreColor = COLOR_NOMBRES[c] || c
             return (
               <button key={c} type="button" onClick={() => !enUso && cambiar('color', c)} disabled={enUso}
                 className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg transition-all ${
@@ -220,7 +221,7 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
                   : 'hover:scale-105'
                 }`}
                 style={{ backgroundColor: c }}
-                title={enUso ? 'En uso por otro usuario' : 'Seleccionar'} />
+                title={enUso ? `${nombreColor} — En uso por otro usuario` : `${nombreColor} — Seleccionar`} />
             )
           })}
         </div>
@@ -277,17 +278,18 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
       setError('Los PIN no coinciden')
       return
     }
-    // Color en uso por otro usuario (excluir el color actual del propio usuario)
+    // Color en uso por otro usuario activo (excluir el color actual del propio usuario y roles/externos fijos)
+    const usaColorFijo = esColorFijoPorRolOCondicion(campos.rol, campos.es_externo)
     const otrosColores = coloresUsados.filter(c => c !== usuario.color)
-    if (otrosColores.includes(campos.color)) {
-      setError('Ese color ya está en uso por otro usuario')
+    if (!usaColorFijo && usuario.activo !== false && otrosColores.includes(campos.color)) {
+      setError('Ese color ya está en uso por otro usuario activo')
       return
     }
     onGuardar({
       nombre: campos.nombre,
       rol: campos.rol,
       pin: campos.pin || undefined,
-      color: campos.color,
+      color: campos.es_externo ? COLOR_EXTERNO : campos.color,
       telefono: campos.telefono.trim(),
       es_externo: campos.es_externo,
       markup_pct: null,
@@ -336,8 +338,8 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
               updates.color = COLOR_DORADO
             } else if (['administracion', 'logistica'].includes(v)) {
               updates.color = COLOR_PLATEADO
-            } else if (p.color === COLOR_PLATEADO || p.color === COLOR_DORADO) {
-              updates.color = COLORES_VENDEDOR.find(c => !coloresUsados.includes(c)) || COLORES_VENDEDOR[0]
+            } else if (p.color === COLOR_PLATEADO || p.color === COLOR_DORADO || p.color === COLOR_EXTERNO) {
+              updates.color = primerColorDisponible(coloresUsados) || COLORES_VENDEDOR[0]
             }
             if (!['vendedor', 'vendedor_sin_comision'].includes(v)) {
               updates.es_externo = false
@@ -364,7 +366,16 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
           <input
             type="checkbox"
             checked={campos.es_externo}
-            onChange={e => setCampos(p => ({ ...p, es_externo: e.target.checked }))}
+            onChange={e => {
+              const checked = e.target.checked
+              setCampos(p => ({
+                ...p,
+                es_externo: checked,
+                color: checked
+                  ? COLOR_EXTERNO
+                  : (p.color === COLOR_EXTERNO ? (primerColorDisponible(coloresUsados) || COLORES_VENDEDOR[0]) : p.color),
+              }))
+            }}
             className="w-4.5 h-4.5 border-amber-300 text-amber-600 focus:ring-amber-500 rounded cursor-pointer accent-amber-600"
             disabled={cargando}
           />
@@ -382,10 +393,15 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
           <div className="text-xs font-medium text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
             Color fijo asignado automáticamente por el rol.
           </div>
+        ) : campos.es_externo ? (
+          <div className="text-xs font-medium text-amber-700 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
+            Vendedor externo usa color bronce fijo (no ocupa color de la paleta).
+          </div>
         ) : (
           <div className="flex flex-wrap gap-2">
             {COLORES_VENDEDOR.map(c => {
             const enUso = coloresUsados.filter(x => x !== usuario.color).includes(c)
+            const nombreColor = COLOR_NOMBRES[c] || c
             return (
               <button key={c} type="button"
                 onClick={() => !enUso && setCampos(p => ({ ...p, color: c }))} disabled={enUso}
@@ -395,7 +411,7 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
                   : 'hover:scale-105'
                 }`}
                 style={{ backgroundColor: c }}
-                title={enUso ? 'En uso por otro usuario' : campos.color === c ? 'Color actual' : 'Seleccionar'} />
+                title={enUso ? `${nombreColor} — En uso por otro usuario` : campos.color === c ? `${nombreColor} — Color actual` : `${nombreColor} — Seleccionar`} />
             )
           })}
         </div>
@@ -575,6 +591,7 @@ function UsuarioCard({ usuario, propio, onEditar, onCambiarActivo, onEliminar, c
           <div className="flex flex-wrap gap-1.5">
             {COLORES_VENDEDOR.map(c => {
               const enUso = coloresUsados.includes(c) && c !== usuario.color
+              const nombreColor = COLOR_NOMBRES[c] || c
               return (
                 <button key={c} type="button" disabled={enUso}
                   onClick={() => { onCambiarColor(usuario.id, c); setShowColors(false) }}
@@ -585,7 +602,7 @@ function UsuarioCard({ usuario, propio, onEditar, onCambiarActivo, onEliminar, c
                       : 'hover:scale-110'
                   }`}
                   style={{ backgroundColor: c }}
-                  title={enUso ? 'En uso por otro usuario' : c === usuario.color ? 'Color actual' : 'Seleccionar'} />
+                  title={enUso ? `${nombreColor} — En uso por otro usuario` : c === usuario.color ? `${nombreColor} — Color actual` : `${nombreColor} — Seleccionar`} />
               )
             })}
           </div>
@@ -833,12 +850,9 @@ export default function UsuariosView() {
   const eliminar      = useEliminarUsuario()
   const qc = useQueryClient()
 
-  // Solo contar como "en uso" los colores de roles que SÍ usan color libre (vendedor, supervisor)
-  // jefe, administracion y logistica tienen colores fijos por rol — no bloquean la paleta
-  const ROLES_COLOR_LIBRE = ['vendedor', 'vendedor_sin_comision', 'supervisor']
-  const coloresUsados = usuarios
-    .filter(u => ROLES_COLOR_LIBRE.includes(u.rol) && u.color)
-    .map(u => u.color)
+  // Solo contar como "en uso" los colores de usuarios ACTIVOS con rol de color libre que NO sean externos
+  // jefe, administracion, logistica y vendedores externos tienen colores fijos; los inactivos liberan su color
+  const coloresUsados = obtenerColoresUsados(usuarios)
 
   function abrirNuevo()   { setEditando(null); setModalAbierto(true) }
   function abrirEditar(u) { setEditando(u);    setModalAbierto(true) }
