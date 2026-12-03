@@ -1,12 +1,12 @@
 # OP-2026-130 — Auditoría y ampliación de colores de trabajadores (12 → 20)
 
-**Fecha:** 2026-12-03 · **Estado:** Listo para revisión en rama `feat/op-130-colores-trabajadores` (Producción: sin tocar) · **Solicitud / commit:** —
+**Fecha:** 2026-12-03 · **Estado:** Publicado en producción (2026-12-03) · **Solicitud / commit:** [#137](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/137) · `2978eacd`
 
 ## En resumen
 
 - **Qué se hizo:** Se auditó la paleta de colores de trabajadores, se amplió de **12 a 20 colores** añadiendo 8 tonos nuevos bien diferenciados y legibles, se liberaron los colores que bloqueaban innecesariamente los **vendedores externos** y los **trabajadores inactivos**, y se ajustó el oscurecimiento del avatar de inicio de sesión para que los tonos profundos no se vean negros.
 - **Qué significa para el negocio:** Ahora hay muchos más colores distintos para identificar vendedores y supervisores sin confundirse, se recuperan los colores retenidos por externos o usuarios desactivados, y cada cuadrito muestra su nombre al pasar el cursor.
-- **Estado y siguiente paso:** Cambios aplicados y probados en la carpeta de trabajo `construacero-op130-colores` (rama `feat/op-130-colores-trabajadores`). Pendiente de autorización del usuario para abrir la solicitud de cambio y publicar.
+- **Estado y siguiente paso:** Publicado en `main` (producción) mediante la solicitud de cambio [#137](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/137). Sin pasos pendientes.
 
 ---
 
