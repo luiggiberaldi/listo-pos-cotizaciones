@@ -65,4 +65,24 @@ describe('ventasDiaPDF', () => {
     expect(texto).not.toContain('Leidys Serrado') // es del 26-10: no aparece en la hoja del 24
     if (process.env.GUARDAR_PDF) fs.writeFileSync('tmp/ventas-dia/ejemplo-24-10-2026.pdf', Buffer.from(doc.output('arraybuffer')))
   })
+
+  it('imprime notasInformativas de intercambio sin alerta ámbar (OP-2026-132)', () => {
+    const despachos = [
+      nota('Mauricio Andrade', 5091, [['USDT', 73.41]], { total_usd: 100.95, tiene_devoluciones: true }),
+    ]
+    const movimientosCxc = [
+      { id: 'm1', despacho_id: 'd5091', tipo: 'cargo', monto_usd: 27.54, forma_pago_abono: null, descripcion: 'Cargo por diferencia en intercambio — Despacho #5091' },
+      { id: 'm2', despacho_id: 'd5091', tipo: 'abono', monto_usd: 27.54, forma_pago_abono: 'USDT', descripcion: 'Cobro de diferencia en intercambio — Despacho #5091' },
+    ]
+    const reporte = {
+      ...construirVentasDia({ fecha: '2026-10-24', despachos, clientes: [{ id: 'Mauricio Andrade', nombre: 'Mauricio Andrade' }], movimientosCxc }),
+      preparadoPor: 'Logística (prueba)', generadoEn: '2026-10-24T22:00:00Z',
+    }
+    expect(reporte.filas[0].avisos).toEqual([])
+    const { doc } = generarVentasDiaPDF({ reporte, tasa, comprimir: false })
+    const texto = doc.output()
+    expect(texto).toContain('Intercambio')
+    expect(texto).toContain('+27.54 $')
+    expect(texto).not.toContain('no cuadran')
+  })
 })

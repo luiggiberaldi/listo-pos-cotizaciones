@@ -342,10 +342,14 @@ if (stagingCuentaId) {
 }
 
 // ── 6. Validaciones de negocio y generación real de PDFs ────────────────────────────────────
+const movsCxcUnicos = Array.from(
+  new Map([...(prod.histCxc || []), ...(prod.movsCxc || [])].filter(m => m?.id).map(m => [m.id, m])).values()
+)
 const ventasDia = construirVentasDia({
   fecha: targetDate,
   despachos: prod.despachos,
   clientes: prod.clientes,
+  movimientosCxc: movsCxcUnicos,
 })
 
 const avisosDespachos = ventasDia.filas.filter(f => f.avisos && f.avisos.length > 0)

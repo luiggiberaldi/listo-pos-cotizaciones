@@ -77,9 +77,19 @@ const vacios = () => Object.fromEntries(COLUMNAS_PAGO.map(c => [c.id, 0]))
  * @param despachos  notas creadas ese día O entregadas ese día (todos los estados)
  *                   {id,numero,cliente_id,estado,creado_en,entregada_en,total_usd,forma_pago,referencia_pago}
  * @param clientes   {id,nombre}
+ * @param movimientosCxc opcional: movimientos de cuentas_por_cobrar asociados a los despachos
+ *                       para reconocer diferencias causadas por intercambios/devoluciones (OP-2026-132)
  */
-export function construirVentasDia({ fecha, despachos = [], clientes = [] }) {
+export function construirVentasDia({ fecha, despachos = [], clientes = [], movimientosCxc = [] }) {
   const clientePorId = new Map(clientes.map(c => [c.id, c]))
+  const cxcPorDespacho = new Map()
+  for (const m of movimientosCxc || []) {
+    if (!m?.despacho_id) continue
+    if (!cxcPorDespacho.has(m.despacho_id)) cxcPorDespacho.set(m.despacho_id, [])
+    cxcPorDespacho.get(m.despacho_id).push(m)
+  }
+  const esMovIntercambio = m => String(m?.descripcion || '').toLowerCase().includes('intercambio')
+  const esMovDevolucion = m => /devoluci|intercambio/i.test(String(m?.descripcion || ''))
   const fCre = d => fechaVenezuela(d.creado_en)
   const fEnt = d => (d.entregada_en ? fechaVenezuela(d.entregada_en) : null)
   const creadasHoy = despachos.filter(d => fCre(d) === fecha)
@@ -136,8 +146,41 @@ export function construirVentasDia({ fecha, despachos = [], clientes = [] }) {
     totalVendido += total
 
     const avisos = []
+    const notasInformativas = []
     if (sumaPagos === 0) avisos.push('Sin pago registrado')
-    else if (Math.abs(sumaPagos - total) > 0.01) avisos.push(`Los pagos (${sumaPagos.toFixed(2)} $) no cuadran con el total`)
+    else if (Math.abs(sumaPagos - total) > 0.01) {
+      const movs = cxcPorDespacho.get(d.id) || []
+      let explicadoPorCxc = false
+
+      if (total > sumaPagos) {
+        const cargosIntercambio = movs.filter(m => m.tipo === 'cargo' && esMovIntercambio(m))
+        const cargoIntercambioUsd = r2(cargosIntercambio.reduce((s, m) => s + n(m.monto_usd), 0))
+        if (cargoIntercambioUsd > 0 && Math.abs((sumaPagos + cargoIntercambioUsd) - total) <= 0.01) {
+          explicadoPorCxc = true
+          const abonosIntercambio = movs.filter(m => m.tipo === 'abono' && esMovIntercambio(m))
+          const abonoIntercambioUsd = r2(abonosIntercambio.reduce((s, m) => s + n(m.monto_usd), 0))
+          const metodos = [...new Set(abonosIntercambio.map(m => String(m.forma_pago_abono || '').trim()).filter(Boolean))].join(', ')
+          if (abonoIntercambioUsd >= cargoIntercambioUsd - 0.01) {
+            notasInformativas.push(`Intercambio (+${cargoIntercambioUsd.toFixed(2)} $ cobrado en CxC${metodos ? `: ${metodos}` : ''})`)
+          } else if (abonoIntercambioUsd > 0) {
+            notasInformativas.push(`Intercambio (+${cargoIntercambioUsd.toFixed(2)} $: ${abonoIntercambioUsd.toFixed(2)} $ cobrado en CxC, ${(cargoIntercambioUsd - abonoIntercambioUsd).toFixed(2)} $ pendiente)`)
+          } else {
+            notasInformativas.push(`Intercambio (+${cargoIntercambioUsd.toFixed(2)} $ quedó por cobrar en CxC)`)
+          }
+        }
+      } else if (total < sumaPagos) {
+        const ajustesDev = movs.filter(m => (m.tipo === 'abono' || m.tipo === 'credito') && esMovDevolucion(m))
+        const devolucionCxcUsd = r2(ajustesDev.reduce((s, m) => s + n(m.monto_usd), 0))
+        if (devolucionCxcUsd > 0 && Math.abs((sumaPagos - devolucionCxcUsd) - total) <= 0.01) {
+          explicadoPorCxc = true
+          notasInformativas.push(`Devolución (-${devolucionCxcUsd.toFixed(2)} $ ajustado en CxC)`)
+        }
+      }
+
+      if (!explicadoPorCxc) {
+        avisos.push(`Los pagos (${sumaPagos.toFixed(2)} $) no cuadran con el total`)
+      }
+    }
 
     return {
       item: i + 1,
@@ -150,6 +193,7 @@ export function construirVentasDia({ fecha, despachos = [], clientes = [] }) {
       totalUsd: total,
       referencias: [...new Set(referencias.filter(Boolean))],
       otrosDetalle: [...new Set(etiquetasOtros)],
+      notasInformativas,
       avisos,
     }
   })
