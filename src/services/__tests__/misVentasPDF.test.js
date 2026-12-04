@@ -54,4 +54,14 @@ describe('PDF Mis ventas', () => {
     expect(nombreArchivoMisVentas({ vendedor: { nombre: 'Josué  Marciales' }, periodo: { desde: '2026-11-01', hasta: '2026-11-07' } }))
       .toBe('Mis_Ventas_Josue_Marciales_2026-11-01_2026-11-07.pdf')
   })
+
+  it('incluye etiquetas de origen (Atendido por / Guardia sábado) cuando aplica (OP-2026-131)', () => {
+    const rep = reporte()
+    rep.despachos[0].atendidoPor = 'María'
+    rep.despachos[0].esGuardiaSabado = true
+    const { doc } = generarMisVentasPDF({ reporte: rep, comprimir: false })
+    const texto = doc.output()
+    expect(texto).toContain('Atendido por: Mar')
+    expect(texto).toContain('Guardia s')
+  })
 })

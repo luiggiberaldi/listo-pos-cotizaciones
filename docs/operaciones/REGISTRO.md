@@ -147,6 +147,7 @@
 | OP-2026-128 | 2026-12-01 | Protección contra envíos duplicados (`Idempotency-Key`) en pantallas de inventario, despachos y préstamos (N29/N43) | Publicado 2026-12-01 (solo pantallas; 1.441 pruebas OK) | [#133](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/133) | [OP-2026-128_proteccion-envios-duplicados-pantallas.md](OP-2026-128_proteccion-envios-duplicados-pantallas.md) |
 | OP-2026-129 | 2026-12-01 | Herramientas destructivas solo para desarrollador (N41) y cierre verificado de PDF de Crédito (N24) | Publicado 2026-12-01 (servidor + pantalla; 0 cambios en BD) | [#136](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/136) | [OP-2026-129_n41-destructivas-solo-desarrollador-y-n24.md](OP-2026-129_n41-destructivas-solo-desarrollador-y-n24.md) |
 | OP-2026-130 | 2026-12-03 | Auditoría y ampliación de colores de trabajadores (12 → 20), liberación de externos/inactivos y contraste en login | Publicado 2026-12-03 (solo pantallas; 0 cambios en BD) | [#137](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/137) · `2978eacd` | [OP-2026-130_auditoria-y-ampliacion-colores-trabajadores.md](OP-2026-130_auditoria-y-ampliacion-colores-trabajadores.md) |
+| OP-2026-131 | 2026-12-04 | "Mis ventas": todo lo comisionable (guardias de sábado, reasignados, quién atendió) y 100% responsiva en móvil | Publicado 2026-12-04 (0 cambios en BD) | [#138](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/138) | [OP-2026-131_mis-ventas-comisiones-y-movil.md](OP-2026-131_mis-ventas-comisiones-y-movil.md) |
 
 ## Carpetas de referencia
 
@@ -159,7 +160,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-131**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-132**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.

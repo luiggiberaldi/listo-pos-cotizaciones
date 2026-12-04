@@ -55,38 +55,79 @@ export async function handleMisVentas(request, env) {
 
   try {
     const cuenta = `eq.${user.id}`
-    // Las ventas "de un vendedor" son las de SUS clientes: si otro usuario le vende a un cliente suyo, también cuenta.
+    // Las ventas "de un vendedor" son todo lo que le genera comisión:
+    // 1) ventas propias o de otros vendedores a SUS clientes,
+    // 2) guardias de sábado en clientes ajenos/EMPRESA donde tiene comisión, y
+    // 3) clientes reasignados cuya comisión quedó a su nombre (sin mezclar ventas viejas cuya comisión es solo de otro).
     const despachosParams = new URLSearchParams({
-      select: 'id,numero,cotizacion_id,cliente_id,estado,creado_en,total_usd,flete_usd,descuento_total_usd,forma_pago,tiene_devoluciones',
+      select: 'id,numero,cotizacion_id,cliente_id,vendedor_id,estado,creado_en,total_usd,flete_usd,descuento_total_usd,forma_pago,tiene_devoluciones',
       cuenta_id: cuenta,
       estado: 'in.(despachada,entregada)',
     })
     despachosParams.append('creado_en', `gte.${rango.desdeTs}`)
     despachosParams.append('creado_en', `lt.${rango.hastaTs}`)
-    // Una sola consulta de los despachos aprobados del rango (en vez de una por cada 50 clientes) y,
-    // a la vez, los clientes del vendedor; el cruce se hace aquí y al navegador solo llega lo suyo.
     const [misClientes, despachosRango] = await Promise.all([
       leerTodo(env, headers, 'clientes', { select: 'id,nombre,rif_cedula', cuenta_id: cuenta, vendedor_id: `eq.${operador.id}` }, request.signal),
       leerTodo(env, headers, 'notas_despacho', despachosParams, request.signal),
     ])
     const idsMios = new Set(misClientes.map(c => c.id))
-    const despachos = despachosRango.filter(d => idsMios.has(d.cliente_id))
-
     const conComision = operador.rol !== 'vendedor_sin_comision'
+    const idsRango = despachosRango.map(d => d.id)
+
+    const todasComisiones = conComision && idsRango.length
+      ? await leerPorIds(env, headers, 'comisiones', 'despachoid', idsRango,
+        { select: 'despachoid,vendedorid,totalcomision,calculo_evidencia', cuentaid: cuenta }, request.signal)
+      : []
+
+    const despachosConMiComision = new Set()
+    const despachosConComisionAjena = new Set()
+    const comisionesMias = []
+    for (const c of todasComisiones) {
+      if (c.vendedorid === operador.id) {
+        despachosConMiComision.add(c.despachoid)
+        comisionesMias.push(c)
+      } else if (c.vendedorid) {
+        despachosConComisionAjena.add(c.despachoid)
+      }
+    }
+
+    const despachos = despachosRango.filter(d => {
+      if (despachosConMiComision.has(d.id)) return true
+      // Opción A (OP-2026-131): mostrar despachos de sus clientes sin comisión aún (crédito/COD, préstamo, donación),
+      // pero no mostrar ventas viejas de clientes reasignados cuya comisión pertenece únicamente a otro vendedor.
+      return idsMios.has(d.cliente_id) && !despachosConComisionAjena.has(d.id)
+    })
+
     const ids = despachos.map(d => d.id)
-    const clientes = misClientes
-    const [items, cotizaciones, comisiones] = await Promise.all([
+    const clientesFaltantesIds = despachos.map(d => d.cliente_id).filter(cid => cid && !idsMios.has(cid))
+    const otrosVendedoresIds = despachos.map(d => d.vendedor_id).filter(vid => vid && vid !== operador.id)
+    const [items, cotizaciones, clientesExtra, otrosVendedores] = await Promise.all([
       leerPorIds(env, headers, 'notas_despacho_items', 'despacho_id', ids,
         { select: 'despacho_id,codigo_snap,nombre_snap,unidad_snap,cantidad,precio_unit_usd,descuento_pct,total_linea_usd,orden', cuenta_id: cuenta }, request.signal),
       leerPorIds(env, headers, 'cotizaciones', 'id', despachos.map(d => d.cotizacion_id),
         { select: 'id,numero', cuenta_id: cuenta }, request.signal),
-      conComision
-        ? leerPorIds(env, headers, 'comisiones', 'despachoid', ids,
-          { select: 'despachoid,totalcomision', cuentaid: cuenta, vendedorid: `eq.${operador.id}` }, request.signal)
+      clientesFaltantesIds.length
+        ? leerPorIds(env, headers, 'clientes', 'id', clientesFaltantesIds,
+          { select: 'id,nombre,rif_cedula', cuenta_id: cuenta }, request.signal)
+        : [],
+      otrosVendedoresIds.length
+        ? leerPorIds(env, headers, 'usuarios', 'id', otrosVendedoresIds,
+          { select: 'id,nombre', cuenta_id: cuenta }, request.signal)
         : [],
     ])
 
-    const reporte = construirReporteMisVentas({ despachos, items, clientes, cotizaciones, comisiones, conComision })
+    const clientesTodos = [...misClientes, ...clientesExtra]
+    const reporte = construirReporteMisVentas({
+      despachos,
+      items,
+      clientes: clientesTodos,
+      cotizaciones,
+      comisiones: comisionesMias,
+      vendedores: otrosVendedores,
+      operadorId: operador.id,
+      idsClientesPropios: idsMios,
+      conComision,
+    })
     return sinCache(json({
       vendedor: { nombre: operador.nombre, rol: operador.rol },
       periodo: { desde: rango.desde, hasta: rango.hasta },

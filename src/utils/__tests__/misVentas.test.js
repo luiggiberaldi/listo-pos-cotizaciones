@@ -75,4 +75,26 @@ describe('construirReporteMisVentas', () => {
       resumen: { totalUsd: 0, despachos: 0, clientes: 0, unidades: 0, comisionUsd: 0 }, despachos: [], porArticulo: [], porCliente: [],
     })
   })
+
+  it('marca atendidoPor y esGuardiaSabado según el origen de la venta (OP-2026-131)', () => {
+    const r = construirReporteMisVentas({
+      despachos: [
+        { id: 'd1', numero: 21, cliente_id: 'cl1', vendedor_id: 'v2', estado: 'entregada', creado_en: '2026-11-01T10:00:00Z', total_usd: 50, forma_pago: '[]' },
+        { id: 'd2', numero: 22, cliente_id: 'clAjeno', vendedor_id: 'v1', estado: 'entregada', creado_en: '2026-11-01T11:00:00Z', total_usd: 90, forma_pago: '[]' },
+      ],
+      clientes: [
+        { id: 'cl1', nombre: 'Mi Cliente', rif_cedula: 'J-1' },
+        { id: 'clAjeno', nombre: 'Cliente Ajeno', rif_cedula: 'J-2' },
+      ],
+      comisiones: [
+        { despachoid: 'd1', totalcomision: 1.5 },
+        { despachoid: 'd2', totalcomision: 2.25, calculo_evidencia: { split_designado_id: 'v1' } },
+      ],
+      vendedores: [{ id: 'v2', nombre: 'Carlos' }],
+      operadorId: 'v1',
+      idsClientesPropios: new Set(['cl1']),
+    })
+    expect(r.despachos[0]).toMatchObject({ atendidoPor: 'Carlos', esGuardiaSabado: false, origenComision: 'otro_vendedor' })
+    expect(r.despachos[1]).toMatchObject({ atendidoPor: null, esGuardiaSabado: true, origenComision: 'guardia_sabado' })
+  })
 })

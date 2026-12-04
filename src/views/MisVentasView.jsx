@@ -25,25 +25,41 @@ const fmtDia = ymd => { const [y, m, d] = ymd.split('-'); return `${d}/${m}/${y}
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const fmtDiaSemana = ymd => `${DIAS[new Date(`${ymd}T12:00:00Z`).getUTCDay()]} ${fmtDia(ymd)}`
 
-function Kpi({ label, value }) {
+function Kpi({ label, value, className = '', valueClassName = 'text-slate-800' }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
+    <div className={`rounded-xl border border-slate-200 bg-white p-3 ${className}`}>
       <p className="text-[11px] font-semibold text-slate-500">{label}</p>
-      <p className="mt-1 text-lg font-black text-slate-800">{value}</p>
+      <p className={`mt-1 text-lg font-black ${valueClassName}`}>{value}</p>
     </div>
   )
 }
 
+const esExcluidoSinComision = formasPago =>
+  Array.isArray(formasPago) && formasPago.some(m => /pr[eé]stamo|donac/i.test(String(m || '')))
+
 function Despacho({ d, conComision }) {
   const [abierto, setAbierto] = useState(false)
+  const etiquetaSinComision = esExcluidoSinComision(d.formasPago) ? 'Sin comisión' : 'Sin comisión aún'
   return (
     <div className="border-b border-slate-100 last:border-0">
       <button type="button" onClick={() => setAbierto(v => !v)} className="flex w-full items-start gap-2 px-3 py-3 text-left hover:bg-slate-50">
         {abierto ? <ChevronDown size={16} className="mt-0.5 shrink-0 text-slate-400" /> : <ChevronRight size={16} className="mt-0.5 shrink-0 text-slate-400" />}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-slate-800">
-            DES-{pad(d.numero)}{d.cotizacion ? <span className="font-semibold text-slate-500"> · COT-{pad(d.cotizacion)}</span> : null}
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="text-sm font-bold text-slate-800">
+              DES-{pad(d.numero)}{d.cotizacion ? <span className="font-semibold text-slate-500"> · COT-{pad(d.cotizacion)}</span> : null}
+            </p>
+            {d.esGuardiaSabado && (
+              <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200">
+                Guardia sábado
+              </span>
+            )}
+            {d.atendidoPor && (
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 border border-slate-200">
+                Atendido por: {d.atendidoPor}
+              </span>
+            )}
+          </div>
           <p className="truncate text-xs text-slate-600">{d.cliente}{d.clienteRif ? ` (${d.clienteRif})` : ''}</p>
           <p className="text-[11px] text-slate-400">
             {fmtFecha(d.fecha)} · {ESTADOS[d.estado] || d.estado} · {d.formasPago.length ? d.formasPago.join(', ') : 'Sin especificar'}
@@ -52,35 +68,55 @@ function Despacho({ d, conComision }) {
         </div>
         <div className="shrink-0 text-right">
           <p className="text-sm font-black text-slate-800">{fmtUsd(d.totalUsd)}</p>
-          {conComision && d.comisionUsd ? <p className="text-[11px] font-semibold text-emerald-600">Comisión {fmtUsd(d.comisionUsd)}</p> : null}
+          {conComision && (
+            d.comisionUsd > 0
+              ? <p className="text-[11px] font-semibold text-emerald-600">Comisión {fmtUsd(d.comisionUsd)}</p>
+              : <p className="text-[11px] font-medium text-slate-400">{etiquetaSinComision}</p>
+          )}
         </div>
       </button>
       {abierto && (
-        <div className="overflow-x-auto px-3 pb-3">
-          <table className="w-full min-w-[520px] text-xs">
-            <thead>
-              <tr className="text-left text-[11px] text-slate-400">
-                <th className="py-1 pr-2 font-semibold">Código</th>
-                <th className="py-1 pr-2 font-semibold">Artículo</th>
-                <th className="py-1 pr-2 text-right font-semibold">Cant.</th>
-                <th className="py-1 pr-2 font-semibold">Und.</th>
-                <th className="py-1 pr-2 text-right font-semibold">Precio</th>
-                <th className="py-1 text-right font-semibold">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.articulos.map((a, i) => (
-                <tr key={i} className="border-t border-slate-100 text-slate-700">
-                  <td className="py-1 pr-2 text-slate-500">{a.codigo}</td>
-                  <td className="py-1 pr-2">{a.nombre}</td>
-                  <td className="py-1 pr-2 text-right">{fmtNum(a.cantidad)}</td>
-                  <td className="py-1 pr-2">{a.unidad}</td>
-                  <td className="py-1 pr-2 text-right">{fmtUsd(a.precioUnitUsd)}</td>
-                  <td className="py-1 text-right font-semibold">{fmtUsd(a.totalUsd)}</td>
+        <div className="px-3 pb-3">
+          {/* Vista móvil: tarjetas compactas sin desplazamiento lateral */}
+          <div className="space-y-2 md:hidden">
+            {d.articulos.map((a, i) => (
+              <div key={i} className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5 text-xs">
+                <p className="font-semibold text-slate-800 leading-snug">{a.nombre}</p>
+                {a.codigo && <p className="text-[11px] text-slate-400">{a.codigo}</p>}
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span>{fmtNum(a.cantidad)} {a.unidad} × {fmtUsd(a.precioUnitUsd)}</span>
+                  <span className="text-xs font-bold text-slate-800">{fmtUsd(a.totalUsd)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          {/* Vista tablet/computadora: tabla */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full min-w-[520px] text-xs">
+              <thead>
+                <tr className="text-left text-[11px] text-slate-400">
+                  <th className="py-1 pr-2 font-semibold">Código</th>
+                  <th className="py-1 pr-2 font-semibold">Artículo</th>
+                  <th className="py-1 pr-2 text-right font-semibold">Cant.</th>
+                  <th className="py-1 pr-2 font-semibold">Und.</th>
+                  <th className="py-1 pr-2 text-right font-semibold">Precio</th>
+                  <th className="py-1 text-right font-semibold">Total</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {d.articulos.map((a, i) => (
+                  <tr key={i} className="border-t border-slate-100 text-slate-700">
+                    <td className="py-1 pr-2 text-slate-500">{a.codigo}</td>
+                    <td className="py-1 pr-2">{a.nombre}</td>
+                    <td className="py-1 pr-2 text-right">{fmtNum(a.cantidad)}</td>
+                    <td className="py-1 pr-2">{a.unidad}</td>
+                    <td className="py-1 pr-2 text-right">{fmtUsd(a.precioUnitUsd)}</td>
+                    <td className="py-1 text-right font-semibold">{fmtUsd(a.totalUsd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="mt-2 text-right text-[11px] text-slate-500">
             Artículos {fmtUsd(d.subtotalArticulosUsd)}
             {d.descuentoUsd ? ` · Descuento -${fmtUsd(d.descuentoUsd)}` : ''}
@@ -118,7 +154,9 @@ export default function MisVentasView() {
   const despachosVisibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
     if (!data || !q) return data?.despachos ?? []
-    return data.despachos.filter(d => `${d.cliente} ${d.clienteRif}`.toLowerCase().includes(q))
+    return data.despachos.filter(d =>
+      `${d.cliente} ${d.clienteRif} ${d.atendidoPor || ''} ${d.esGuardiaSabado ? 'guardia sabado sábado' : ''}`.toLowerCase().includes(q)
+    )
   }, [data, busqueda])
 
   async function exportar(accion) {
@@ -164,15 +202,15 @@ export default function MisVentasView() {
         action={
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <button type="button" onClick={() => exportar('pdf')} disabled={!data || sinDatos || isPlaceholderData || generando !== null}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 min-h-9 text-xs font-bold text-slate-700 disabled:opacity-50 whitespace-nowrap">
+              className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 min-h-10 text-xs font-bold text-slate-700 disabled:opacity-50 whitespace-nowrap">
               {generando === 'pdf' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Descargar PDF
             </button>
             <button type="button" onClick={() => exportar('imprimir')} disabled={!data || sinDatos || isPlaceholderData || generando !== null}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 min-h-9 text-xs font-bold text-slate-700 disabled:opacity-50 whitespace-nowrap">
+              className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 min-h-10 text-xs font-bold text-slate-700 disabled:opacity-50 whitespace-nowrap">
               {generando === 'imprimir' ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />} Imprimir
             </button>
             <button type="button" onClick={() => exportar('whatsapp')} disabled={!data || sinDatos || isPlaceholderData || generando !== null}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 min-h-9 text-xs font-bold text-white disabled:opacity-50 whitespace-nowrap">
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 min-h-10 text-xs font-bold text-white disabled:opacity-50 whitespace-nowrap">
               {generando === 'whatsapp' ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} />} Enviar por WhatsApp
             </button>
           </div>
@@ -193,12 +231,19 @@ export default function MisVentasView() {
 
       {data && (
         <div className={`space-y-4 transition-opacity ${isPlaceholderData ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className={`grid grid-cols-2 gap-3 ${conComision ? 'md:grid-cols-5' : 'md:grid-cols-4'}`}>
+          <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 ${conComision ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
             <Kpi label="Total vendido" value={fmtUsd(data.resumen.totalUsd)} />
             <Kpi label="Despachos" value={data.resumen.despachos} />
             <Kpi label="Clientes" value={data.resumen.clientes} />
             <Kpi label="Unidades" value={fmtNum(data.resumen.unidades)} />
-            {conComision && <Kpi label="Comisión" value={fmtUsd(data.resumen.comisionUsd)} />}
+            {conComision && (
+              <Kpi
+                label="Comisión"
+                value={fmtUsd(data.resumen.comisionUsd)}
+                className="col-span-2 sm:col-span-1 border-emerald-200 bg-emerald-50/40"
+                valueClassName="text-emerald-700"
+              />
+            )}
           </div>
 
           {sinDatos ? (
@@ -210,46 +255,72 @@ export default function MisVentasView() {
                   <h3 className="text-sm font-black text-slate-800">Detalle de ventas ({despachosVisibles.length})</h3>
                   <label className="relative block sm:w-64">
                     <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar cliente"
-                      className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-2 text-xs" />
+                    <input value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar cliente o vendedor"
+                      className="w-full rounded-lg border border-slate-200 py-2 sm:py-1.5 pl-8 pr-2 text-base sm:text-xs" />
                   </label>
                 </div>
                 {despachosVisibles.map(d => <Despacho key={d.id} d={d} conComision={conComision} />)}
                 {!despachosVisibles.length && <p className="p-4 text-sm text-slate-500">Ningún despacho coincide con la búsqueda.</p>}
               </section>
 
-              <section className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-3">
+              <section className="rounded-xl border border-slate-200 bg-white p-3">
                 <h3 className="mb-2 text-sm font-black text-slate-800">Resumen por artículo</h3>
-                <table className="w-full min-w-[480px] text-xs">
-                  <thead><tr className="text-left text-[11px] text-slate-400">
-                    <th className="py-1 pr-2 font-semibold">Código</th><th className="py-1 pr-2 font-semibold">Artículo</th>
-                    <th className="py-1 pr-2 text-right font-semibold">Cantidad</th><th className="py-1 pr-2 font-semibold">Und.</th>
-                    <th className="py-1 pr-2 text-right font-semibold">Despachos</th><th className="py-1 text-right font-semibold">Total</th>
-                  </tr></thead>
-                  <tbody>{data.porArticulo.map((a, i) => (
-                    <tr key={i} className="border-t border-slate-100 text-slate-700">
-                      <td className="py-1 pr-2 text-slate-500">{a.codigo}</td><td className="py-1 pr-2">{a.nombre}</td>
-                      <td className="py-1 pr-2 text-right">{fmtNum(a.cantidad)}</td><td className="py-1 pr-2">{a.unidad}</td>
-                      <td className="py-1 pr-2 text-right">{a.despachos}</td><td className="py-1 text-right font-semibold">{fmtUsd(a.totalUsd)}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {data.porArticulo.map((a, i) => (
+                    <div key={i} className="py-2 first:pt-0 last:pb-0">
+                      <p className="text-xs font-semibold text-slate-800 leading-snug">{a.nombre}</p>
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span className="truncate">{a.codigo ? `${a.codigo} · ` : ''}{fmtNum(a.cantidad)} {a.unidad} · {a.despachos} {a.despachos === 1 ? 'desp.' : 'desp.'}</span>
+                        <span className="shrink-0 text-xs font-bold text-slate-800">{fmtUsd(a.totalUsd)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full min-w-[480px] text-xs">
+                    <thead><tr className="text-left text-[11px] text-slate-400">
+                      <th className="py-1 pr-2 font-semibold">Código</th><th className="py-1 pr-2 font-semibold">Artículo</th>
+                      <th className="py-1 pr-2 text-right font-semibold">Cantidad</th><th className="py-1 pr-2 font-semibold">Und.</th>
+                      <th className="py-1 pr-2 text-right font-semibold">Despachos</th><th className="py-1 text-right font-semibold">Total</th>
+                    </tr></thead>
+                    <tbody>{data.porArticulo.map((a, i) => (
+                      <tr key={i} className="border-t border-slate-100 text-slate-700">
+                        <td className="py-1 pr-2 text-slate-500">{a.codigo}</td><td className="py-1 pr-2">{a.nombre}</td>
+                        <td className="py-1 pr-2 text-right">{fmtNum(a.cantidad)}</td><td className="py-1 pr-2">{a.unidad}</td>
+                        <td className="py-1 pr-2 text-right">{a.despachos}</td><td className="py-1 text-right font-semibold">{fmtUsd(a.totalUsd)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
               </section>
 
-              <section className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-3">
+              <section className="rounded-xl border border-slate-200 bg-white p-3">
                 <h3 className="mb-2 text-sm font-black text-slate-800">Resumen por cliente</h3>
-                <table className="w-full min-w-[400px] text-xs">
-                  <thead><tr className="text-left text-[11px] text-slate-400">
-                    <th className="py-1 pr-2 font-semibold">Cliente</th><th className="py-1 pr-2 font-semibold">RIF / Cédula</th>
-                    <th className="py-1 pr-2 text-right font-semibold">Despachos</th><th className="py-1 text-right font-semibold">Total</th>
-                  </tr></thead>
-                  <tbody>{data.porCliente.map((c, i) => (
-                    <tr key={i} className="border-t border-slate-100 text-slate-700">
-                      <td className="py-1 pr-2">{c.nombre}</td><td className="py-1 pr-2 text-slate-500">{c.rif}</td>
-                      <td className="py-1 pr-2 text-right">{c.despachos}</td><td className="py-1 text-right font-semibold">{fmtUsd(c.totalUsd)}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+                <div className="divide-y divide-slate-100 md:hidden">
+                  {data.porCliente.map((c, i) => (
+                    <div key={i} className="py-2 first:pt-0 last:pb-0">
+                      <p className="text-xs font-semibold text-slate-800 leading-snug">{c.nombre}</p>
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span className="truncate">{c.rif ? `${c.rif} · ` : ''}{c.despachos} {c.despachos === 1 ? 'despacho' : 'despachos'}</span>
+                        <span className="shrink-0 text-xs font-bold text-slate-800">{fmtUsd(c.totalUsd)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full min-w-[400px] text-xs">
+                    <thead><tr className="text-left text-[11px] text-slate-400">
+                      <th className="py-1 pr-2 font-semibold">Cliente</th><th className="py-1 pr-2 font-semibold">RIF / Cédula</th>
+                      <th className="py-1 pr-2 text-right font-semibold">Despachos</th><th className="py-1 text-right font-semibold">Total</th>
+                    </tr></thead>
+                    <tbody>{data.porCliente.map((c, i) => (
+                      <tr key={i} className="border-t border-slate-100 text-slate-700">
+                        <td className="py-1 pr-2">{c.nombre}</td><td className="py-1 pr-2 text-slate-500">{c.rif}</td>
+                        <td className="py-1 pr-2 text-right">{c.despachos}</td><td className="py-1 text-right font-semibold">{fmtUsd(c.totalUsd)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
               </section>
             </>
           )}

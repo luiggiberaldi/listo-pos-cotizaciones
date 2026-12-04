@@ -32,6 +32,7 @@
 ## 4. Comisiones y sábados designados
 
 - **Regla general (`OP-2026-032`):** los clientes de `EMPRESA` no generan comisión. En cobro a destino (COD) con cliente ajeno, la comisión corresponde al dueño del cliente al cobrarse.
+- **Pantalla "Mis ventas" (`OP-2026-131`):** muestra todo lo que genera comisión al vendedor (ventas propias, de otros vendedores a sus clientes, guardias de sábado y respeto a clientes reasignados) con tarjetas adaptadas a celular.
 - **Sábados (`OP-2026-027`, `OP-2026-036`):** existe un calendario mensual para designar vendedores de sábado con anticipación usando hora de Venezuela.
 
 ## 5. Propiedad de clientes y Auditoría 2.0

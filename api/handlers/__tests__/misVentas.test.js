@@ -24,10 +24,10 @@ function stubDb() {
     const tabla = url.pathname.split('/').at(-1)
     llamadas.push({ tabla, params: url.searchParams, metodo: init.method || 'GET' })
     const filas = {
-      notas_despacho: [{ id: desp, numero: 7, cotizacion_id: null, cliente_id: cli, estado: 'entregada', creado_en: '2026-11-01T15:00:00Z', total_usd: 50, forma_pago: '[]' }],
+      notas_despacho: [{ id: desp, numero: 7, cotizacion_id: null, cliente_id: cli, vendedor_id: yo, estado: 'entregada', creado_en: '2026-11-01T15:00:00Z', total_usd: 50, forma_pago: '[]' }],
       notas_despacho_items: [{ despacho_id: desp, codigo_snap: 'A', nombre_snap: 'Art', unidad_snap: 'und', cantidad: 2, precio_unit_usd: 25, total_linea_usd: 50, orden: 1 }],
       clientes: [{ id: cli, nombre: 'Cliente', rif_cedula: 'J-1' }],
-      comisiones: [{ despachoid: desp, totalcomision: 2 }],
+      comisiones: [{ despachoid: desp, vendedorid: yo, totalcomision: 2, calculo_evidencia: null }],
     }[tabla] || []
     return new Response(JSON.stringify(filas), { status: 200 })
   }))
@@ -55,11 +55,10 @@ describe('GET /api/reportes/mis-ventas', () => {
     expect(d.get('cuenta_id')).toBe(`eq.${cuenta}`)
     expect(d.get('estado')).toBe('in.(despachada,entregada)')
     expect(d.getAll('creado_en')).toEqual(['gte.2026-10-30T00:00:00-04:00', 'lt.2026-11-06T00:00:00-04:00'])
-    // todo lo demás también queda limitado a la cuenta, y las comisiones al operador
+    // todo lo demás también queda limitado a la cuenta
     for (const l of llamadas.filter(l => l.tabla !== 'comisiones')) expect(l.params.get('cuenta_id')).toBe(`eq.${cuenta}`)
     const c = llamadas.find(l => l.tabla === 'comisiones').params
     expect(c.get('cuentaid')).toBe(`eq.${cuenta}`)
-    expect(c.get('vendedorid')).toBe(`eq.${yo}`)
     expect(llamadas.every(l => l.metodo === 'GET')).toBe(true)
     expect(res.headers.get('Cache-Control')).toContain('no-store')
   })
@@ -111,6 +110,52 @@ describe('GET /api/reportes/mis-ventas', () => {
     const body = await (await pedir('desde=2026-10-30&hasta=2026-11-05')).json()
     expect(body.despachos.map(d => d.numero)).toEqual([7])
     expect(body.resumen.totalUsd).toBe(50)
+  })
+
+  it('OP-2026-131: incluye venta de otro vendedor a tu cliente, guardia de sábado en cliente ajeno, respeta reasignados y mantiene sin comisión aún (Opción A)', async () => {
+    auth('vendedor')
+    const despOtroVendedor = '30000000-0000-4000-8000-000000000002'
+    const despGuardia = '30000000-0000-4000-8000-000000000003'
+    const despReasignadoAjeno = '30000000-0000-4000-8000-000000000004'
+    const despSinComisionAun = '30000000-0000-4000-8000-000000000005'
+    const cliAjeno = '40000000-0000-4000-8000-000000000099'
+
+    vi.stubGlobal('fetch', vi.fn(async (u) => {
+      const url = new URL(u)
+      const tabla = url.pathname.split('/').at(-1)
+      let filas = []
+      if (tabla === 'clientes') {
+        filas = url.searchParams.get('vendedor_id')
+          ? [{ id: cli, nombre: 'Mi Cliente', rif_cedula: 'J-1' }]
+          : [{ id: cliAjeno, nombre: 'Cliente Empresa', rif_cedula: 'J-99' }]
+      } else if (tabla === 'notas_despacho') {
+        filas = [
+          { id: despOtroVendedor, numero: 10, cotizacion_id: null, cliente_id: cli, vendedor_id: otro, estado: 'entregada', creado_en: '2026-11-01T10:00:00Z', total_usd: 100, forma_pago: '[]' },
+          { id: despGuardia, numero: 11, cotizacion_id: null, cliente_id: cliAjeno, vendedor_id: yo, estado: 'entregada', creado_en: '2026-11-01T11:00:00Z', total_usd: 200, forma_pago: '[]' },
+          { id: despReasignadoAjeno, numero: 12, cotizacion_id: null, cliente_id: cli, vendedor_id: otro, estado: 'entregada', creado_en: '2026-11-01T12:00:00Z', total_usd: 300, forma_pago: '[]' },
+          { id: despSinComisionAun, numero: 13, cotizacion_id: null, cliente_id: cli, vendedor_id: yo, estado: 'despachada', creado_en: '2026-11-01T13:00:00Z', total_usd: 80, forma_pago: '[{"metodo":"Cta por cobrar"}]' },
+        ]
+      } else if (tabla === 'comisiones') {
+        filas = [
+          { despachoid: despOtroVendedor, vendedorid: yo, totalcomision: 3, calculo_evidencia: null },
+          { despachoid: despGuardia, vendedorid: yo, totalcomision: 4, calculo_evidencia: { split_designado_id: yo } },
+          { despachoid: despReasignadoAjeno, vendedorid: otro, totalcomision: 9, calculo_evidencia: null },
+        ]
+      } else if (tabla === 'usuarios') {
+        filas = [{ id: otro, nombre: 'María' }]
+      }
+      return new Response(JSON.stringify(filas), { status: 200 })
+    }))
+
+    const body = await (await pedir('desde=2026-10-30&hasta=2026-11-05')).json()
+    // Incluye 10 (otro vendedor a mi cliente), 11 (guardia sábado en cliente ajeno) y 13 (mi cliente sin comisión aún).
+    // Excluye 12 (cliente reasignado cuya comisión pertenece solo a otro vendedor).
+    expect(body.despachos.map(d => d.numero)).toEqual([10, 11, 13])
+    expect(body.despachos[0]).toMatchObject({ numero: 10, atendidoPor: 'María', esGuardiaSabado: false, origenComision: 'otro_vendedor', comisionUsd: 3 })
+    expect(body.despachos[1]).toMatchObject({ numero: 11, cliente: 'Cliente Empresa', atendidoPor: null, esGuardiaSabado: true, origenComision: 'guardia_sabado', comisionUsd: 4 })
+    expect(body.despachos[2]).toMatchObject({ numero: 13, atendidoPor: null, esGuardiaSabado: false, origenComision: 'propia', comisionUsd: 0 })
+    expect(body.resumen.comisionUsd).toBe(7)
+    expect(body.resumen.totalUsd).toBe(380)
   })
 
   it('otros roles no pueden usarlo', async () => {
