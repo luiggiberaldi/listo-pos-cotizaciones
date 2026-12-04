@@ -97,8 +97,12 @@ export function generarMisVentasPDF({ reporte, config = {}, comprimir = true }) 
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C_GRAY)
     const estado = ESTADOS[d.estado] || d.estado
     const pago = d.formasPago.length ? d.formasPago.join(', ') : 'Sin especificar'
-    doc.text(cortar(doc, `${d.cliente}${d.clienteRif ? ` (${d.clienteRif})` : ''}  ·  ${estado}  ·  ${pago}${d.tieneDevoluciones ? '  ·  Con devoluciones' : ''}`, CONTENT_W - 40), MARGIN + 2, y + 4.8)
-    if (conComision && d.comisionUsd) doc.text(`Comisión ${fmtUsd(d.comisionUsd)}`, col.total, y + 4.8, { align: 'right' })
+    const origen = [
+      d.esGuardiaSabado ? 'Guardia sábado' : null,
+      d.atendidoPor ? `Atendido por: ${d.atendidoPor}` : null,
+    ].filter(Boolean).join('  ·  ')
+    doc.text(cortar(doc, `${d.cliente}${d.clienteRif ? ` (${d.clienteRif})` : ''}${origen ? `  ·  ${origen}` : ''}  ·  ${estado}  ·  ${pago}${d.tieneDevoluciones ? '  ·  Con devoluciones' : ''}`, CONTENT_W - 40), MARGIN + 2, y + 4.8)
+    if (conComision && d.comisionUsd > 0) doc.text(`Comisión ${fmtUsd(d.comisionUsd)}`, col.total, y + 4.8, { align: 'right' })
     y += 10
 
     const dibujarHeaderArticulos = () => {

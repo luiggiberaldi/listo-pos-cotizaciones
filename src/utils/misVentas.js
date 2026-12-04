@@ -41,16 +41,34 @@ export function metodosDePago(formaPago) {
   return [...new Set(fps.map(f => f?.metodo).filter(Boolean))]
 }
 
-export function construirReporteMisVentas({ despachos = [], items = [], clientes = [], cotizaciones = [], comisiones = [], conComision = true }) {
+export function construirReporteMisVentas({
+  despachos = [],
+  items = [],
+  clientes = [],
+  cotizaciones = [],
+  comisiones = [],
+  vendedores = [],
+  operadorId = null,
+  idsClientesPropios = null,
+  conComision = true,
+}) {
   const clientePorId = new Map(clientes.map(c => [c.id, c]))
   const cotPorId = new Map(cotizaciones.map(c => [c.id, c]))
+  const vendedorPorId = new Map(vendedores.map(v => [v.id, v]))
   const itemsPorDespacho = new Map()
   for (const it of items) {
     if (!itemsPorDespacho.has(it.despacho_id)) itemsPorDespacho.set(it.despacho_id, [])
     itemsPorDespacho.get(it.despacho_id).push(it)
   }
   const comisionPorDespacho = new Map()
-  for (const c of comisiones) comisionPorDespacho.set(c.despachoid, n(comisionPorDespacho.get(c.despachoid)) + n(c.totalcomision))
+  const guardiaPorDespacho = new Set()
+  for (const c of comisiones) {
+    comisionPorDespacho.set(c.despachoid, n(comisionPorDespacho.get(c.despachoid)) + n(c.totalcomision))
+    const ev = c.calculo_evidencia
+    if (operadorId && ev && typeof ev === 'object' && ev.split_designado_id === operadorId) {
+      guardiaPorDespacho.add(c.despachoid)
+    }
+  }
 
   const ordenados = [...despachos].sort((a, b) => String(a.creado_en).localeCompare(String(b.creado_en)) || n(a.numero) - n(b.numero))
   const porArticulo = new Map()
@@ -92,6 +110,16 @@ export function construirReporteMisVentas({ despachos = [], items = [], clientes
     porCliente.set(claveCliente, c)
 
     const cot = cotPorId.get(d.cotizacion_id)
+    const esGuardiaSabado = guardiaPorDespacho.has(d.id)
+      || Boolean(operadorId && idsClientesPropios && !idsClientesPropios.has(d.cliente_id) && d.vendedor_id === operadorId)
+    const atendidoPor = operadorId && d.vendedor_id && d.vendedor_id !== operadorId
+      ? (vendedorPorId.get(d.vendedor_id)?.nombre || 'Otro vendedor')
+      : null
+    const origenComision = esGuardiaSabado
+      ? 'guardia_sabado'
+      : atendidoPor
+        ? 'otro_vendedor'
+        : 'propia'
     return {
       id: d.id,
       numero: d.numero,
@@ -100,6 +128,9 @@ export function construirReporteMisVentas({ despachos = [], items = [], clientes
       estado: d.estado,
       cliente: cliente?.nombre || 'Cliente no disponible',
       clienteRif: cliente?.rif_cedula || '',
+      atendidoPor,
+      esGuardiaSabado,
+      origenComision,
       formasPago: metodosDePago(d.forma_pago),
       subtotalArticulosUsd: subtotalArticulos,
       descuentoUsd: r2(n(d.descuento_total_usd)),

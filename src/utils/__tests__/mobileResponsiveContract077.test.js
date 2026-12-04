@@ -31,6 +31,10 @@ describe('OP-2026-074 — Contrato de responsividad móvil', () => {
     expect(personal).toContain('flex flex-wrap items-center gap-2 min-w-0')
     expect(transportistas).toContain('flex flex-wrap items-center gap-2 min-w-0')
     expect(misVentas).toContain('flex flex-wrap items-center gap-2 min-w-0')
+    // OP-2026-131: tarjetas móviles sin scroll lateral y buscador sin zoom en iOS
+    expect(misVentas).toContain('md:hidden')
+    expect(misVentas).toContain('text-base sm:text-xs')
+    expect(misVentas).toContain('col-span-2 sm:col-span-1')
   })
 
   it('ComisionesView no bloquea la barra de tasas/exportar con shrink-0 y muestra texto legible en móvil', () => {
