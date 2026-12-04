@@ -1,12 +1,12 @@
 # OP-2026-132 — Reporte "Ventas del día" y verificador diario reconocen intercambios
 
-**Fecha:** 2026-12-04 · **Estado:** Listo para publicar (solicitud de cambio abierta; producción sin tocar todavía) · **Solicitud / commit:** pendiente de publicar
+**Fecha:** 2026-12-04 · **Estado:** Publicado en producción (2026-12-04) · **Solicitud / commit:** [#139](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/139)
 
 ## En resumen
 
 - **Qué se hizo:** enseñamos al reporte **"Ventas del día"** (pantalla y PDF) y al **Verificador diario nocturno** a cruzar las diferencias de pago contra los ajustes por intercambio o devolución registrados en Cuentas por Cobrar.
 - **Qué significa para el negocio:** cuando un cliente cambie mercancía por una más cara o más barata (como ocurrió en la nota **DES-05091** de Mauricio Andrade el martes 1 de diciembre), el sistema ya no levantará una falsa alarma de "pagos no cuadran" ni contará el dinero dos veces en caja; en su lugar mostrará una nota informativa clara explicando la diferencia. Si de verdad falta dinero por otra razón, la alerta sigue encendiéndose normalmente.
-- **Estado y siguiente paso:** probado en la carpeta de trabajo aislada con pruebas automáticas y compilación limpia; pendiente de aprobar y publicar la solicitud de cambio.
+- **Estado y siguiente paso:** publicado en producción el 2026-12-04 mediante la solicitud **#139**; el verificador diario lo aplicará automáticamente a partir de su próxima corrida.
 
 ---
 
