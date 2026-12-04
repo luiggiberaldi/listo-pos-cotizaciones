@@ -148,3 +148,59 @@ describe('ventasDia: regla creadas Y entregadas el mismo día', () => {
     expect(montoMostrado('efectivoUsd', 10, 0)).toBe(10)
   })
 })
+
+describe('ventasDia: intercambios y devoluciones en CxC (OP-2026-132)', () => {
+  it('caso real DES-05091: intercambio cobrado en CxC no levanta falsa alarma ni duplica cobro', () => {
+    const despachos = [
+      D(5091, [{ metodo: 'USDT', monto: 73.41 }], { total_usd: 100.95, tiene_devoluciones: true }),
+    ]
+    const movimientosCxc = [
+      { id: 'm1', despacho_id: 'd5091', tipo: 'cargo', monto_usd: 27.54, forma_pago_abono: null, descripcion: 'Cargo por diferencia en intercambio — Despacho #5091' },
+      { id: 'm2', despacho_id: 'd5091', tipo: 'abono', monto_usd: 27.54, forma_pago_abono: 'USDT', descripcion: 'Cobro de diferencia en intercambio — Despacho #5091' },
+    ]
+    const r = construirVentasDia({ fecha: DIA, despachos, clientes: [{ id: 'c1', nombre: 'Mauricio Andrade' }], movimientosCxc })
+    expect(r.filas[0].avisos).toEqual([])
+    expect(r.filas[0].notasInformativas).toEqual(['Intercambio (+27.54 $ cobrado en CxC: USDT)'])
+    expect(r.resumen.cobradoUsd).toBe(73.41)
+    expect(r.resumen.totalVendidoUsd).toBe(100.95)
+  })
+
+  it('intercambio a crédito (cargo sin abono) explica que quedó por cobrar en CxC sin alerta', () => {
+    const despachos = [
+      D(5092, [{ metodo: 'USDT', monto: 73.41 }], { total_usd: 100.95, tiene_devoluciones: true }),
+    ]
+    const movimientosCxc = [
+      { id: 'm1', despacho_id: 'd5092', tipo: 'cargo', monto_usd: 27.54, forma_pago_abono: null, descripcion: 'Cargo por diferencia en intercambio — Despacho #5092' },
+    ]
+    const r = construirVentasDia({ fecha: DIA, despachos, movimientosCxc })
+    expect(r.filas[0].avisos).toEqual([])
+    expect(r.filas[0].notasInformativas).toEqual(['Intercambio (+27.54 $ quedó por cobrar en CxC)'])
+  })
+
+  it('devolución parcial (total menor que forma_pago) explica ajuste en CxC sin alerta', () => {
+    const despachos = [
+      D(5093, [{ metodo: 'USDT', monto: 100 }], { total_usd: 70, tiene_devoluciones: true }),
+    ]
+    const movimientosCxc = [
+      { id: 'm1', despacho_id: 'd5093', tipo: 'credito', monto_usd: 30, forma_pago_abono: 'Devolución', descripcion: 'Crédito por devolución de mercancía — Despacho #5093' },
+    ]
+    const r = construirVentasDia({ fecha: DIA, despachos, movimientosCxc })
+    expect(r.filas[0].avisos).toEqual([])
+    expect(r.filas[0].notasInformativas).toEqual(['Devolución (-30.00 $ ajustado en CxC)'])
+  })
+
+  it('descuadre real (sin movimiento CxC o con monto distinto) sigue emitiendo alerta', () => {
+    const despachos = [
+      D(5094, [{ metodo: 'USDT', monto: 73.41 }], { total_usd: 100.95 }),
+      D(5095, [{ metodo: 'USDT', monto: 73.41 }], { total_usd: 100.95, tiene_devoluciones: true }),
+    ]
+    const movimientosCxc = [
+      { id: 'm1', despacho_id: 'd5095', tipo: 'cargo', monto_usd: 10, forma_pago_abono: null, descripcion: 'Cargo por diferencia en intercambio — Despacho #5095' },
+    ]
+    const r = construirVentasDia({ fecha: DIA, despachos, movimientosCxc })
+    expect(r.filas[0].avisos[0]).toMatch(/no cuadran/)
+    expect(r.filas[0].notasInformativas).toEqual([])
+    expect(r.filas[1].avisos[0]).toMatch(/no cuadran/)
+    expect(r.filas[1].notasInformativas).toEqual([])
+  })
+})

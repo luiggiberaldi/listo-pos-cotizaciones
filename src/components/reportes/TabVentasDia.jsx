@@ -199,6 +199,7 @@ export default function TabVentasDia() {
                         <td className="py-1.5 text-[11px]">
                           {f.referencias.length > 0 && <div className="text-slate-600">Ref. {f.referencias.join(', ')}</div>}
                           {f.otrosDetalle.length > 0 && <div className="text-slate-500">{f.otrosDetalle.join(', ')}</div>}
+                          {(f.notasInformativas || []).map(nota => <div key={nota} className="text-sky-700">{nota}</div>)}
                           {f.avisos.map(a => <div key={a} className="flex items-center gap-1 font-semibold text-amber-700"><AlertTriangle size={11} /> {a}</div>)}
                         </td>
                       </tr>

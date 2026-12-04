@@ -51,16 +51,22 @@ export async function handleVentasDia(request, env) {
     // Notas creadas ese día O entregadas ese día; el cruce (creadas Y entregadas) se hace en construirVentasDia.
     const dia = c => `and(${c}.gte.${rango.desdeTs},${c}.lt.${rango.hastaTs})`
     const params = new URLSearchParams({
-      select: 'id,numero,cliente_id,estado,creado_en,entregada_en,total_usd,forma_pago,referencia_pago',
+      select: 'id,numero,cliente_id,estado,creado_en,entregada_en,total_usd,forma_pago,referencia_pago,tiene_devoluciones',
       cuenta_id: cuenta,
       or: `(${dia('creado_en')},${dia('entregada_en')})`,
     })
     const despachos = await leerTodo(env, headers, 'notas_despacho', params, request.signal)
 
     const idsClientes = despachos.map(d => d.cliente_id).filter(isValidUuid)
-    const clientes = await leerEnTandas(env, headers, 'clientes', 'id', idsClientes, { select: 'id,nombre', cuenta_id: cuenta }, request.signal)
+    const idsConDevolucion = despachos.filter(d => d.tiene_devoluciones && d.estado !== 'anulada').map(d => d.id).filter(isValidUuid)
+    const [clientes, movimientosCxc] = await Promise.all([
+      leerEnTandas(env, headers, 'clientes', 'id', idsClientes, { select: 'id,nombre', cuenta_id: cuenta }, request.signal),
+      idsConDevolucion.length > 0
+        ? leerEnTandas(env, headers, 'cuentas_por_cobrar', 'despacho_id', idsConDevolucion, { select: 'id,despacho_id,tipo,monto_usd,forma_pago_abono,descripcion', cuenta_id: cuenta }, request.signal)
+        : Promise.resolve([]),
+    ])
 
-    const reporte = construirVentasDia({ fecha: rango.fecha, despachos, clientes })
+    const reporte = construirVentasDia({ fecha: rango.fecha, despachos, clientes, movimientosCxc })
     const res = json({ ...reporte, preparadoPor: operador.nombre || '', generadoEn: new Date().toISOString() }, 200, request)
     res.headers.set('Cache-Control', 'private, no-store, max-age=0')
     return res

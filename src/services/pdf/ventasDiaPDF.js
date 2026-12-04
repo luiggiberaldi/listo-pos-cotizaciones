@@ -90,6 +90,7 @@ export function generarVentasDiaPDF({ reporte, tasa = 0, config = {}, comprimir 
       const notas = [
         ...(f.referencias.length ? [`Ref. ${f.referencias.join(', ')}`] : []),
         ...(f.otrosDetalle.length ? [f.otrosDetalle.join(', ')] : []),
+        ...(f.notasInformativas || []),
         ...f.avisos.map(a => `! ${a}`),
       ]
       doc.setFontSize(6.5)
