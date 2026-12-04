@@ -1,12 +1,12 @@
 # OP-2026-131 — "Mis ventas": todo lo comisionable y 100% responsiva en móvil
 
-**Fecha:** 2026-12-04 · **Estado:** 🧪 **Listo y verificado en rama `fix/op131-mis-ventas-comisiones-movil` (pendiente de revisión y publicación; producción sin tocar)** · **Solicitud / commit:** —
+**Fecha:** 2026-12-04 · **Estado:** ✅ **Publicado en producción (unido a `main` el 2026-12-04)** · **Solicitud / commit:** [#138](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/138)
 
 ## En resumen
 
 - **Qué se hizo:** se actualizaron la pantalla **Mis ventas**, su reporte en el servidor y su PDF para incluir **todas las ventas que le generan comisión al vendedor** (propias a sus clientes, de otros vendedores a sus clientes, guardias de sábado en clientes ajenos y respeto a clientes reasignados) y para dejar la vista **100% adaptada a celular** sin tablas que obliguen a deslizar de lado.
 - **Qué significa para el negocio:** el vendedor ve en un solo lugar todo lo que realmente le genera comisión, sabe quién atendió cada venta (*Atendido por: Nombre* o *Guardia sábado*), ve sus ventas de cartera que aún están sin comisión (*Sin comisión aún* / *Sin comisión*, Opción A) y puede consultar los totales cómodamente desde el teléfono.
-- **Estado y siguiente paso:** cambios listos y verificados en la carpeta de trabajo aparte (`construacero-op131`, sin cambios en base de datos ni en producción). Cuando el dueño apruebe, se abre la solicitud de cambio para publicar.
+- **Estado y siguiente paso:** publicado en `main` mediante la solicitud [#138](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/138) (sin cambios en base de datos). La carpeta de trabajo aparte fue eliminada tras publicar.
 
 ---
 
