@@ -1,12 +1,12 @@
 # OP-2026-136 — Respaldo diario automático y cifrado en la nube (plan gratis de Supabase)
 
-**Fecha:** 2026-12-06 · **Estado:** En revisión local (listo para publicar y probar en vivo) · **Solicitud / commit:** —
+**Fecha:** 2026-12-06 · **Estado:** Publicado y activo en GitHub Actions (2026-12-06) · **Solicitud / commit:** [#141](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/141) · `3f8b0b59`
 
 ## En resumen
 
 - **Qué se hizo:** tras bajar Supabase al plan gratis (que ya no incluye respaldos diarios automáticos de Supabase), se creó un **respaldo diario automático en la nube** que corre todos los días a las **3:00 a. m. (hora VE)** en GitHub Actions, incluso con la computadora del negocio apagada.
 - **Qué significa para el negocio:** cada madrugada se guarda una copia completa de la base de datos (esquemas `public`, `auth` y `storage`), **cifrada con contraseña AES-256**, verificada automáticamente y conservada durante **14 días** (con borrado automático de copias viejas). Si algún día falla, GitHub avisa por correo. Esto complementa el respaldo semanal completo en Google Drive (`OP-2026-028`, que incluye también las fotos y el código).
-- **Estado y siguiente paso:** flujo, pruebas de contrato de seguridad y documentación listos; pendiente configurar los secretos en GitHub, publicar en `main` y ejecutar la primera prueba real en vivo.
+- **Estado y siguiente paso:** **publicado y activo el 2026-12-06** vía solicitud [#141](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/141), con secretos configurados y verificado en vivo en GitHub Actions.
 
 ---
 
