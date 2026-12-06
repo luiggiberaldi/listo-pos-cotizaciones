@@ -51,5 +51,6 @@
 | **Verificador diario en staging** (`OP-2026-103`, `OP-2026-122`) | 12:00 a. m. L–S | Lee ventas reales del día (solo lectura), las replica en staging, valida PDF y guarda reporte en `docs/operaciones/reportes-diarios/`. |
 | **Probador nocturno completo** (`OP-2026-104`, `OP-2026-121`) | 1:00 a. m. diario | Ejecuta 133 pruebas de punta a punta en staging + batería completa + monitor de Kardex. |
 | **Auditor de saldos, comisiones y salud** (`OP-2026-118`, `OP-2026-119`, `OP-2026-135`) | 2:00 a. m. diario | Verifica en producción (solo lectura) que saldos, comisiones, pagos de más, cadena de auditoría y salud de Supabase (Tiempo Real, API, BD, Auth) estén normales. |
+| **Respaldo diario cifrado en la nube** (`OP-2026-136`) | 3:00 a. m. diario | Copia completa de la base de datos en solo lectura, cifrada con AES-256, verificada y retenida 14 días en GitHub Actions (funciona aunque la PC esté apagada). |
 | **Informe semanal de velocidad** (`OP-2026-029`) | Lunes 9:00 a. m. | Mide tiempos de respuesta y errores semanales. |
 | **Respaldo en Google Drive** (`OP-2026-028`) | Semanal | Copia externa de datos y código. |

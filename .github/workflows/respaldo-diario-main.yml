@@ -1,0 +1,192 @@
+name: Respaldo diario cifrado — principal
+
+on:
+  schedule:
+    # 03:00 Venezuela (07:00 UTC), una hora después del Auditor nocturno.
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo-diario-main
+  cancel-in-progress: false
+
+jobs:
+  respaldo:
+    name: Copia diaria solo lectura + cifrado AES-256
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MAIN_PROJECT_REF: oyfyuszgjwcepjpngclv
+      PGHOST: aws-1-us-west-2.pooler.supabase.com
+      PGPORT: "5432"
+      PGUSER: postgres.oyfyuszgjwcepjpngclv
+      PGDATABASE: postgres
+      PGSSLMODE: require
+      PGPASSWORD: ${{ secrets.MAIN_DB_PASSWORD }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+      MAIN_ALERT_WEBHOOK: ${{ secrets.MAIN_ALERT_WEBHOOK }}
+
+    steps:
+      - name: Validar secretos requeridos
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$PGPASSWORD" || { echo 'Falta secreto MAIN_DB_PASSWORD'; exit 1; }
+          test -n "$BACKUP_ENCRYPTION_KEY" || { echo 'Falta secreto BACKUP_ENCRYPTION_KEY'; exit 1; }
+          test "${#BACKUP_ENCRYPTION_KEY}" -ge 16 || { echo 'BACKUP_ENCRYPTION_KEY debe tener al menos 16 caracteres'; exit 1; }
+
+      - name: Instalar cliente PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates gnupg lsb-release
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          pg_dump --version
+
+      - name: Generar, verificar y cifrar respaldo (solo lectura)
+        id: backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          FECHA=$(TZ="America/Caracas" date +"%Y-%m-%d")
+          HORA=$(TZ="America/Caracas" date +"%H:%M:%S VE")
+          WORKDIR=$(mktemp -d)
+          OUTDIR="$WORKDIR/out"
+          mkdir -p "$OUTDIR"
+
+          RAW_DUMP="$WORKDIR/respaldo-main-$FECHA.dump"
+          TEST_DEC="$WORKDIR/test-decrypt.dump"
+          ENC_DUMP="$OUTDIR/respaldo-main-$FECHA.dump.enc"
+          SHA_FILE="$OUTDIR/respaldo-main-$FECHA.sha256"
+          RESUMEN="$OUTDIR/resumen-verificacion.txt"
+
+          trap 'rm -f "$RAW_DUMP" "$TEST_DEC"' EXIT
+
+          # 1. Respaldo lógico completo (solo lectura, sin bloqueos)
+          pg_dump \
+            --format=custom \
+            --compress=9 \
+            --no-owner \
+            --no-acl \
+            --schema=public \
+            --schema=auth \
+            --schema=storage \
+            --file="$RAW_DUMP"
+
+          # 2. Verificar tamaño mínimo (>= 500 KB)
+          RAW_BYTES=$(stat -c%s "$RAW_DUMP")
+          if [ "$RAW_BYTES" -lt 500000 ]; then
+            echo "ERROR: respaldo demasiado pequeño ($RAW_BYTES bytes)"
+            exit 1
+          fi
+
+          # 3. Verificar integridad del archivo y presencia de tablas críticas
+          LISTA=$(pg_restore --list "$RAW_DUMP")
+          for tabla in clientes notas_despacho cuentas_por_cobrar productos comisiones usuarios cotizaciones configuracion_negocio auditoria_cambios; do
+            if ! printf '%s\n' "$LISTA" | grep -qE "TABLE DATA public ${tabla}\b"; then
+              echo "ERROR: falta la tabla crítica '$tabla' en el respaldo"
+              exit 1
+            fi
+          done
+
+          # 4. Conteos de referencia (solo números, sin datos personales)
+          CONTEOS=$(psql --tuples-only --no-align -c "
+            SELECT 'clientes=' || (SELECT count(*) FROM public.clientes)
+            UNION ALL SELECT 'notas_despacho=' || (SELECT count(*) FROM public.notas_despacho)
+            UNION ALL SELECT 'cuentas_por_cobrar=' || (SELECT count(*) FROM public.cuentas_por_cobrar)
+            UNION ALL SELECT 'productos=' || (SELECT count(*) FROM public.productos)
+            UNION ALL SELECT 'comisiones=' || (SELECT count(*) FROM public.comisiones)
+            UNION ALL SELECT 'usuarios=' || (SELECT count(*) FROM public.usuarios)
+            UNION ALL SELECT 'cotizaciones=' || (SELECT count(*) FROM public.cotizaciones)
+            UNION ALL SELECT 'auditoria_cambios=' || (SELECT count(*) FROM public.auditoria_cambios);
+          ")
+
+          # 5. Cifrar con AES-256-CBC + PBKDF2 (600.000 iteraciones)
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -in "$RAW_DUMP" -out "$ENC_DUMP" -pass env:BACKUP_ENCRYPTION_KEY
+
+          # 6. Auto-prueba de descifrado: garantiza que el archivo cifrado abre limpio
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -in "$ENC_DUMP" -out "$TEST_DEC" -pass env:BACKUP_ENCRYPTION_KEY
+          pg_restore --list "$TEST_DEC" >/dev/null
+
+          # 7. Borrar copias sin cifrar inmediatamente antes de subir
+          rm -f "$RAW_DUMP" "$TEST_DEC"
+
+          ENC_BYTES=$(stat -c%s "$ENC_DUMP")
+          ENC_MB=$(awk "BEGIN { printf \"%.2f\", $ENC_BYTES / 1048576 }")
+          (cd "$OUTDIR" && sha256sum "respaldo-main-$FECHA.dump.enc" > "$SHA_FILE")
+          SHA=$(awk '{print $1}' "$SHA_FILE")
+
+          {
+            echo "Respaldo diario cifrado — Construacero ($MAIN_PROJECT_REF)"
+            echo "Fecha: $FECHA ($HORA)"
+            echo "Archivo cifrado: respaldo-main-$FECHA.dump.enc ($ENC_MB MB)"
+            echo "SHA-256: $SHA"
+            echo "Esquemas: public, auth, storage"
+            echo "Verificación: pg_restore --list OK + prueba de descifrado AES-256 OK"
+            echo ""
+            echo "Conteos de tablas clave:"
+            printf '%s\n' "$CONTEOS" | sed 's/^/  - /'
+          } > "$RESUMEN"
+
+          cat "$RESUMEN"
+
+          echo "fecha=$FECHA" >> "$GITHUB_OUTPUT"
+          echo "outdir=$OUTDIR" >> "$GITHUB_OUTPUT"
+          echo "enc_mb=$ENC_MB" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Respaldo diario cifrado — principal"
+            echo ""
+            echo "- **Fecha:** \`$FECHA\` ($HORA)"
+            echo "- **Proyecto:** \`$MAIN_PROJECT_REF\` (solo lectura)"
+            echo "- **Archivo cifrado:** \`respaldo-main-$FECHA.dump.enc\` (**$ENC_MB MB**, AES-256)"
+            echo "- **SHA-256:** \`$SHA\`"
+            echo "- **Retención automática:** 14 días"
+            echo "- **Verificación:** ✅ 9 tablas críticas presentes + prueba de descifrado OK"
+            echo ""
+            echo "### Conteos de referencia"
+            printf '%s\n' "$CONTEOS" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Subir respaldo cifrado (retención 14 días)
+        uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-main-${{ steps.backup.outputs.fecha }}
+          path: ${{ steps.backup.outputs.outdir }}
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Alertar fallo por webhook opcional
+        if: ${{ failure() && env.MAIN_ALERT_WEBHOOK != '' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY' > /tmp/backup-alert.json
+          import json
+          import os
+          message = (
+              '❌ Respaldo diario cifrado: falló la copia de producción\n'
+              f"Run: {os.environ['RUN_URL']}\n"
+              'Acción: revisar el registro del run y ejecutar respaldo manual si es necesario.'
+          )
+          print(json.dumps({'text': message, 'content': message}))
+          PY
+          curl --fail-with-body --silent --show-error \
+            -H 'Content-Type: application/json' \
+            --data-binary @/tmp/backup-alert.json \
+            "$MAIN_ALERT_WEBHOOK"
