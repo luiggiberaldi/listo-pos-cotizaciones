@@ -1,12 +1,12 @@
 # OP-2026-135 — Corrección de bucle de reconexión en Tiempo Real y Vigilante de Salud de Supabase
 
-**Fecha:** 2026-12-06 · **Estado:** En revisión local (carpeta `construacero-op135`, listo para publicar en `main`) · **Solicitud / commit:** —
+**Fecha:** 2026-12-06 · **Estado:** Publicado en producción (2026-12-06) · **Solicitud / commit:** [#140](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/140) · `e086c800`
 
 ## En resumen
 
 - **Qué se revisó y arregló:** se auditó la tormenta de **33.715 errores** de Tiempo Real en Supabase (40.605 en total entre el sábado 5-dic 8:09 a. m. y el domingo 6-dic 8:11 a. m. hora VE). La causa fue un bucle infinito de reconexión en la pantalla (`SocketJoinRateLimitReached`) disparado tras dos tiempos agotados puntuales de conexión (`IncreaseSubscriptionConnectionPool`), agravado porque el código reintentaba cada 3 segundos fijos sin descanso ni pausa en segundo plano.
 - **Qué significa para el negocio:** **no se perdió ningún dato ni falló ninguna venta, pago o ajuste de inventario** (0 errores en consultas de la app). Con el arreglo, si una computadora sufre un microcorte de internet, espera progresivamente y se reconecta sin bloquearse ni llenar de errores a Supabase. Además, el **Auditor nocturno (2:00 a. m.)** ahora vigila la salud de Supabase y avisa automáticamente si vuelve a ocurrir un pico de errores.
-- **Estado y siguiente paso:** código, pruebas automáticas y prueba en vivo del vigilante (solo lectura) verificados en la carpeta aislada `construacero-op135`; pendiente de aprobación del dueño para publicar en producción (`main`).
+- **Estado y siguiente paso:** **publicado en producción el 2026-12-06** vía solicitud [#140](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/140). A partir de la próxima madrugada (2:00 a. m. VE), el Auditor nocturno incluye la vigilancia automática de salud de Supabase.
 
 ---
 
