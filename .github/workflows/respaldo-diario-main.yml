@@ -91,13 +91,15 @@ jobs:
           fi
 
           # 3. Verificar integridad del archivo y presencia de tablas críticas
-          LISTA=$(pg_restore --list "$RAW_DUMP")
+          TOC_FILE="$WORKDIR/toc.txt"
+          pg_restore --list "$RAW_DUMP" > "$TOC_FILE"
           for tabla in clientes notas_despacho cuentas_por_cobrar productos comisiones usuarios cotizaciones configuracion_negocio auditoria_cambios; do
-            if ! printf '%s\n' "$LISTA" | grep -qE "TABLE DATA public ${tabla}\b"; then
+            if ! grep -qE "TABLE DATA public ${tabla}\b" "$TOC_FILE"; then
               echo "ERROR: falta la tabla crítica '$tabla' en el respaldo"
               exit 1
             fi
           done
+          rm -f "$TOC_FILE"
 
           # 4. Conteos de referencia (solo números, sin datos personales)
           CONTEOS=$(psql --tuples-only --no-align -c "
