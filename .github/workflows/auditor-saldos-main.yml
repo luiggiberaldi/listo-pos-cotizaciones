@@ -54,10 +54,9 @@ jobs:
           import json
           import os
           message = (
-              '❌ Auditor de saldos: clientes divergentes en el principal\n'
+              '❌ Auditor nocturno: se detectaron problemas en el principal (saldos, comisiones, pagos de más o salud de Supabase)\n'
               f"Run: {os.environ['RUN_URL']}\n"
-              'Acción: revisar el reporte del run y reparar con el script con guardas '
-              '(NO auto-reparar).'
+              'Acción: revisar el reporte del run antes de intervenir (NO auto-reparar).'
           )
           print(json.dumps({'text': message, 'content': message}))
           PY

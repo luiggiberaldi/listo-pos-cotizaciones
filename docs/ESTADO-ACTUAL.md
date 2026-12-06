@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Construacero hoy
 
-**Última actualización:** 2026-12-01 · **Última migración en producción:** `330` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
+**Última actualización:** 2026-12-06 · **Última migración en producción:** `330` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
 
 ## En resumen
 
@@ -20,7 +20,7 @@
 
 - **Abonos en un solo paso (`OP-2026-059`, `OP-2026-123`):** cada abono valida monto, evita doble clic, permite **pagos combinados** y maneja **sobrantes** (Saldo a Favor, Vuelto o Ajuste a deuda exacta) cuadrando el Cierre Diario sin doble conteo. Anular un movimiento lo anula en pareja con motivo y guarda copia en `cxc_movimientos_borrados`.
 - **Pantalla "Por cobrar" simplificada (`OP-2026-114`, `OP-2026-120`):** abre en "Todas las deudas" con 3 números principales (Te deben · Vencido · Cobrado), semáforo único y lista ordenada por urgencia. Los recuadros de cuadre solo aparecen si algo no cuadra.
-- **Actualización en vivo (`OP-2026-061`):** la deuda y el historial del cliente se refrescan solos en pantallas abiertas sin recargar.
+- **Actualización en vivo (`OP-2026-061`, `OP-2026-135`):** la deuda y el historial del cliente se refrescan solos en pantallas abiertas sin recargar, con reconexión progresiva (5 s → 60 s), límite de intentos y pausa en segundo plano para evitar bloqueos de Tiempo Real.
 
 ## 3. Inventario, préstamos y devoluciones
 
@@ -50,6 +50,6 @@
 |---|---|---|
 | **Verificador diario en staging** (`OP-2026-103`, `OP-2026-122`) | 12:00 a. m. L–S | Lee ventas reales del día (solo lectura), las replica en staging, valida PDF y guarda reporte en `docs/operaciones/reportes-diarios/`. |
 | **Probador nocturno completo** (`OP-2026-104`, `OP-2026-121`) | 1:00 a. m. diario | Ejecuta 133 pruebas de punta a punta en staging + batería completa + monitor de Kardex. |
-| **Auditor de saldos y comisiones** (`OP-2026-118`, `OP-2026-119`) | 2:00 a. m. diario | Verifica en producción (solo lectura) que saldos, comisiones, pagos de más y cadena de auditoría cuadren al centavo. |
+| **Auditor de saldos, comisiones y salud** (`OP-2026-118`, `OP-2026-119`, `OP-2026-135`) | 2:00 a. m. diario | Verifica en producción (solo lectura) que saldos, comisiones, pagos de más, cadena de auditoría y salud de Supabase (Tiempo Real, API, BD, Auth) estén normales. |
 | **Informe semanal de velocidad** (`OP-2026-029`) | Lunes 9:00 a. m. | Mide tiempos de respuesta y errores semanales. |
 | **Respaldo en Google Drive** (`OP-2026-028`) | Semanal | Copia externa de datos y código. |

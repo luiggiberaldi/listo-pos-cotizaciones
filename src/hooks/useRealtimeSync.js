@@ -45,7 +45,8 @@ const ENTIDAD_KEYS = {
 const CXC_KEY          = ['cuentas-cobrar']
 
 export const TABLAS_LAZY = [
-  { tabla: 'comisiones', keys: [COMISIONES_KEY], debounceMs: 500 },
+  // OP-2026-135: 'comisiones' se quitó de postgres_changes porque no está en la publicación
+  // supabase_realtime (y ya se actualiza al instante vía broadcastEntidad('comisiones')).
   { tabla: 'usuarios',   keys: [USUARIOS_KEY],   debounceMs: 500 },
 ]
 
@@ -60,7 +61,17 @@ export const TABLAS_INMEDIATAS = [
   { tabla: 'cuentas_por_cobrar',    keys: [CXC_KEY, CLIENTES_KEY],         debounceMs: 1000 },
 ]
 
-const RECONNECT_DELAY_MS = 3000
+// OP-2026-135: espera progresiva (5s → 15s → 30s → 60s) con límite de intentos
+// para evitar bucles infinitos de SocketJoinRateLimitReached en Supabase Realtime.
+export const RECONNECT_BACKOFF_MS = [5000, 15000, 30000, 60000]
+export const MAX_RECONNECT_ATTEMPTS = 5
+
+export function computeReconnectDelay(attempt, jitterFn = Math.random) {
+  const idx = Math.min(Math.max(0, attempt), RECONNECT_BACKOFF_MS.length - 1)
+  const base = RECONNECT_BACKOFF_MS[idx]
+  // Variación ±20 % para evitar que varias computadoras reconecten en el mismo milisegundo
+  return Math.round(base * (0.8 + jitterFn() * 0.4))
+}
 
 // Contador global: garantiza nombre de canal único por reconexión del canal de DB
 let _chSeq = 0
@@ -72,10 +83,12 @@ export function useRealtimeSync() {
   // user.id (el auth user), no el perfil del operador.
   const cuentaId = useAuthStore(useCallback(s => s.user?.id, []))
   const perfilId = useAuthStore(useCallback(s => s.perfil?.id, []))
-  const timers          = useRef({})
-  const dbCh            = useRef(null)
-  const busCh           = useRef(null)
-  const reconnectTimers = useRef({})
+  const timers            = useRef({})
+  const dbCh              = useRef(null)
+  const busCh             = useRef(null)
+  const reconnectTimers   = useRef({})
+  const reconnectAttempts = useRef({ db: 0, bus: 0 })
+  const pausedChannels    = useRef({ db: false, bus: false })
 
   useEffect(() => {
     if (!cuentaId || !perfilId) return
@@ -88,17 +101,42 @@ export function useRealtimeSync() {
       }, ms)
     }
 
+    function teardownChannel(refObj, isBus = false) {
+      const prev = refObj.current
+      if (!prev) return
+      // Limpiar la referencia ANTES de removeChannel: si el cierre dispara CLOSED
+      // síncronamente, ch !== refObj.current evita programar otro reintento.
+      refObj.current = null
+      if (isBus) setRealtimeChannel(null)
+      try { supabase.removeChannel(prev) } catch { /* noop */ }
+    }
+
     function scheduleReconnect(label, createFn) {
       if (reconnectTimers.current[label]) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        pausedChannels.current[label] = true
+        return
+      }
+      const attempt = reconnectAttempts.current[label] || 0
+      if (attempt >= MAX_RECONNECT_ATTEMPTS) {
+        pausedChannels.current[label] = true
+        return
+      }
+      reconnectAttempts.current[label] = attempt + 1
+      const delay = computeReconnectDelay(attempt)
       reconnectTimers.current[label] = setTimeout(() => {
         delete reconnectTimers.current[label]
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          pausedChannels.current[label] = true
+          return
+        }
         createFn()
-      }, RECONNECT_DELAY_MS)
+      }, delay)
     }
 
     // ── Canal 1: postgres_changes (RESPALDO) ─────────────────────────────────
     function createDbChannel() {
-      if (dbCh.current) { supabase.removeChannel(dbCh.current); dbCh.current = null }
+      teardownChannel(dbCh, false)
 
       const name = `db-changes-${++_chSeq}-${Math.random().toString(36).substring(2, 9)}`
       const ch   = supabase.channel(name)
@@ -112,23 +150,24 @@ export function useRealtimeSync() {
           () => debouncedInvalidate(tabla, keys, 'active', debounceMs))
       }
 
+      dbCh.current = ch
       ch.subscribe((status) => {
         if (ch !== dbCh.current) return
+        if (status === 'SUBSCRIBED') {
+          reconnectAttempts.current.db = 0
+          pausedChannels.current.db = false
+          return
+        }
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           scheduleReconnect('db', createDbChannel)
         }
       })
-      dbCh.current = ch
     }
 
     // ── Canal 2: broadcast por cuenta (INSTANTÁNEO) ──────────────────────────
     // Nombre estable → todos los dispositivos de la cuenta comparten el canal
     function createBusChannel() {
-      if (busCh.current) {
-        setRealtimeChannel(null)
-        supabase.removeChannel(busCh.current)
-        busCh.current = null
-      }
+      teardownChannel(busCh, true)
 
       const ch = supabase
         .channel(`cuenta-${cuentaId}`, { config: { broadcast: { self: false } } })
@@ -142,22 +181,50 @@ export function useRealtimeSync() {
             debouncedInvalidate(`bus-${entidad}`, keys, 'active', 400)
           }
         })
-        .subscribe((status) => {
-          if (ch !== busCh.current) return
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            setRealtimeChannel(null)
-            scheduleReconnect('bus', createBusChannel)
-          }
-        })
 
       busCh.current = ch
       setRealtimeChannel(ch) // registrar para que las mutations puedan emitir
+      ch.subscribe((status) => {
+        if (ch !== busCh.current) return
+        if (status === 'SUBSCRIBED') {
+          reconnectAttempts.current.bus = 0
+          pausedChannels.current.bus = false
+          setRealtimeChannel(ch)
+          return
+        }
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          setRealtimeChannel(null)
+          scheduleReconnect('bus', createBusChannel)
+        }
+      })
+    }
+
+    function resumePausedChannels() {
+      if (pausedChannels.current.db) {
+        pausedChannels.current.db = false
+        reconnectAttempts.current.db = 0
+        if (reconnectTimers.current.db) {
+          clearTimeout(reconnectTimers.current.db)
+          delete reconnectTimers.current.db
+        }
+        createDbChannel()
+      }
+      if (pausedChannels.current.bus) {
+        pausedChannels.current.bus = false
+        reconnectAttempts.current.bus = 0
+        if (reconnectTimers.current.bus) {
+          clearTimeout(reconnectTimers.current.bus)
+          delete reconnectTimers.current.bus
+        }
+        createBusChannel()
+      }
     }
 
     createDbChannel()
     createBusChannel()
     const refreshAuthorized = () => qc.invalidateQueries({ queryKey: DASHBOARD_KEY, refetchType: 'active' })
     window.addEventListener('construacero-refresh-authorized', refreshAuthorized)
+    window.addEventListener('online', resumePausedChannels)
 
     // Refetch al volver de fondo (cubre caso de móvil en background)
     // Solo si estuvo >3 min oculta — el canal realtime ya cubre ausencias cortas,
@@ -169,6 +236,7 @@ export function useRealtimeSync() {
         return
       }
       if (document.visibilityState === 'visible') {
+        resumePausedChannels()
         if (hiddenAt && Date.now() - hiddenAt < 3 * 60 * 1000) return
         qc.invalidateQueries({ queryKey: INVENTARIO_KEY, refetchType: 'active' })
         qc.invalidateQueries({ queryKey: DESPACHOS_KEY, refetchType: 'active' })
@@ -184,13 +252,12 @@ export function useRealtimeSync() {
       timers.current = {}
       Object.values(reconnectTimers.current).forEach(clearTimeout)
       reconnectTimers.current = {}
-      if (dbCh.current)  { supabase.removeChannel(dbCh.current);  dbCh.current  = null }
-      if (busCh.current) {
-        setRealtimeChannel(null)
-        supabase.removeChannel(busCh.current)
-        busCh.current = null
-      }
+      reconnectAttempts.current = { db: 0, bus: 0 }
+      pausedChannels.current = { db: false, bus: false }
+      teardownChannel(dbCh, false)
+      teardownChannel(busCh, true)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('online', resumePausedChannels)
       window.removeEventListener('construacero-refresh-authorized', refreshAuthorized)
     }
   }, [cuentaId, perfilId, qc])
