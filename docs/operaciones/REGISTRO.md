@@ -150,6 +150,7 @@
 | OP-2026-131 | 2026-12-04 | "Mis ventas": todo lo comisionable (guardias de sábado, reasignados, quién atendió) y 100% responsiva en móvil | Publicado 2026-12-04 (0 cambios en BD) | [#138](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/138) | [OP-2026-131_mis-ventas-comisiones-y-movil.md](OP-2026-131_mis-ventas-comisiones-y-movil.md) |
 | OP-2026-132 | 2026-12-04 | Reporte "Ventas del día" y verificador diario reconocen intercambios y devoluciones en CxC (DES-05091) | Publicado 2026-12-04 (0 cambios en BD) | [#139](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/139) | [OP-2026-132_ventas-dia-intercambios.md](OP-2026-132_ventas-dia-intercambios.md) |
 | OP-2026-135 | 2026-12-06 | Corrección bucle reconexión Tiempo Real (`useRealtimeSync`) + Vigilante de Salud Supabase en Auditor nocturno | Publicado 2026-12-06 (0 cambios en BD) | [#140](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/140) · `e086c800` | [OP-2026-135_fix-realtime-y-vigilante-salud-supabase.md](OP-2026-135_fix-realtime-y-vigilante-salud-supabase.md) |
+| OP-2026-136 | 2026-12-06 | Respaldo diario automático y cifrado (AES-256, 3:00 a. m. VE, 14 días) en GitHub Actions para plan gratis | Publicado y activo 2026-12-06 (0 cambios en BD) | [#141](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/141) · `3f8b0b59` | [OP-2026-136_respaldo-diario-cifrado-nube.md](OP-2026-136_respaldo-diario-cifrado-nube.md) |
 
 ## Carpetas de referencia
 
@@ -162,7 +163,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-136**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-137**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.
