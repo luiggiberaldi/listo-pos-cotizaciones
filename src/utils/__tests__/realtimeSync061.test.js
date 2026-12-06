@@ -25,6 +25,7 @@ describe('OP-2026-061 — clientes y cuentas por cobrar se actualizan solos', ()
 
   it('las demás tablas siguen igual', () => {
     expect(TABLAS_INMEDIATAS.map(t => t.tabla)).toEqual(expect.arrayContaining(['configuracion_negocio', 'cotizaciones', 'notas_despacho']))
-    expect(TABLAS_LAZY.map(t => t.tabla)).toEqual(['comisiones', 'usuarios'])
+    // OP-2026-135: 'comisiones' se retiró de TABLAS_LAZY (no está en publicación supabase_realtime; usa broadcast)
+    expect(TABLAS_LAZY.map(t => t.tabla)).toEqual(['usuarios'])
   })
 })

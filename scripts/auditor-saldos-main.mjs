@@ -5,6 +5,8 @@ import fs from 'node:fs'
 // SECCIÓN 2: integridad del ledger de comisiones vs despachos entregados.
 // SECCIÓN 3 (OP-2026-119): "pagos de más" — clientes cuyos pagos superan sus
 // deudas (el sobrante queda escondido y se come la próxima compra a crédito).
+// SECCIÓN 4 (OP-2026-135): salud de Supabase (Tiempo Real, API, BD y Auth en
+// las últimas 24h) — detecta tormentas de reconexión o picos de errores.
 //
 // Regla sección 1: el ledger (cuentas_por_cobrar) es la fuente de verdad. Las
 // columnas saldo_pendiente / saldo_a_favor de clientes deben coincidir con el
@@ -62,6 +64,86 @@ async function q(sql) {
   const t = await r.text()
   if (!r.ok) throw new Error(`Management API ${r.status}: ${t.slice(0, 400)}`)
   return JSON.parse(t)
+}
+
+// ─── Sección 4 (OP-2026-135): salud de Supabase (solo lectura, últimas 24h) ──
+const UMBRALES_SALUD = {
+  realtimeRateLimit: 100,   // SocketJoinRateLimitReached / ChannelRateLimitReached
+  realtimePoolTimeout: 20,  // IncreaseSubscriptionConnectionPool
+  realtimeOtros: 100,       // Otros ERROR en realtime_logs
+  postgrestErrores: 30,     // Errores en API REST (postgrest_logs)
+  postgresErrores: 30,      // Errores graves en BD (postgres_logs)
+  authErrores: 30,          // Errores en sesiones (auth_logs)
+}
+
+async function consultarSaludSupabase() {
+  const end = new Date()
+  const start = new Date(end.getTime() - (23 * 60 + 55) * 60 * 1000)
+  const sql = [
+    "select source, severity_text, event_message, count() as cnt, min(timestamp) as first_ts, max(timestamp) as last_ts",
+    "from logs",
+    "where source in ('realtime_logs', 'postgrest_logs', 'postgres_logs', 'auth_logs')",
+    "  and severity_text in ('ERROR', 'FATAL', 'PANIC')",
+    "group by source, severity_text, event_message",
+    "order by cnt desc",
+    "limit 40",
+  ].join(' ')
+  const url = `https://api.supabase.com/v1/projects/${ref}/analytics/endpoints/logs`
+    + `?iso_timestamp_start=${encodeURIComponent(start.toISOString())}`
+    + `&iso_timestamp_end=${encodeURIComponent(end.toISOString())}`
+    + `&sql=${encodeURIComponent(sql)}`
+  try {
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    const t = await r.text()
+    if (!r.ok) return { ok: false, error: `HTTP ${r.status}: ${t.slice(0, 200)}`, alertas: [], resumen: null }
+    const parsed = JSON.parse(t)
+    if (parsed.error) return { ok: false, error: String(parsed.error), alertas: [], resumen: null }
+    const filas = Array.isArray(parsed.result) ? parsed.result : []
+
+    let rtRateLimit = 0, rtPoolTimeout = 0, rtOtros = 0
+    let postgrestErr = 0, postgresErr = 0, authErr = 0
+    for (const f of filas) {
+      const n = Number(f.cnt) || 0
+      const msg = String(f.event_message || '')
+      if (f.source === 'realtime_logs') {
+        if (msg.includes('SocketJoinRateLimitReached') || msg.includes('ChannelRateLimitReached')) rtRateLimit += n
+        else if (msg.includes('IncreaseSubscriptionConnectionPool')) rtPoolTimeout += n
+        else rtOtros += n
+      } else if (f.source === 'postgrest_logs') postgrestErr += n
+      else if (f.source === 'postgres_logs') postgresErr += n
+      else if (f.source === 'auth_logs') authErr += n
+    }
+
+    const alertas = []
+    if (rtRateLimit > UMBRALES_SALUD.realtimeRateLimit) {
+      alertas.push({ tipo: 'realtime_rate_limit', n: rtRateLimit, umbral: UMBRALES_SALUD.realtimeRateLimit, texto: `Tiempo Real bloqueado por exceso de reconexiones (${rtRateLimit} errores > ${UMBRALES_SALUD.realtimeRateLimit})` })
+    }
+    if (rtPoolTimeout > UMBRALES_SALUD.realtimePoolTimeout) {
+      alertas.push({ tipo: 'realtime_pool_timeout', n: rtPoolTimeout, umbral: UMBRALES_SALUD.realtimePoolTimeout, texto: `Tiempo Real con tiempos de espera agotados en BD (${rtPoolTimeout} errores > ${UMBRALES_SALUD.realtimePoolTimeout})` })
+    }
+    if (rtOtros > UMBRALES_SALUD.realtimeOtros) {
+      alertas.push({ tipo: 'realtime_otros', n: rtOtros, umbral: UMBRALES_SALUD.realtimeOtros, texto: `Otros errores en Tiempo Real (${rtOtros} errores > ${UMBRALES_SALUD.realtimeOtros})` })
+    }
+    if (postgrestErr > UMBRALES_SALUD.postgrestErrores) {
+      alertas.push({ tipo: 'postgrest_errores', n: postgrestErr, umbral: UMBRALES_SALUD.postgrestErrores, texto: `Errores en consultas de la app / PostgREST (${postgrestErr} > ${UMBRALES_SALUD.postgrestErrores})` })
+    }
+    if (postgresErr > UMBRALES_SALUD.postgresErrores) {
+      alertas.push({ tipo: 'postgres_errores', n: postgresErr, umbral: UMBRALES_SALUD.postgresErrores, texto: `Errores graves en base de datos Postgres (${postgresErr} > ${UMBRALES_SALUD.postgresErrores})` })
+    }
+    if (authErr > UMBRALES_SALUD.authErrores) {
+      alertas.push({ tipo: 'auth_errores', n: authErr, umbral: UMBRALES_SALUD.authErrores, texto: `Errores en inicios de sesión / Auth (${authErr} > ${UMBRALES_SALUD.authErrores})` })
+    }
+
+    return {
+      ok: true,
+      error: null,
+      alertas,
+      filas,
+      resumen: { rtRateLimit, rtPoolTimeout, rtOtros, postgrestErr, postgresErr, authErr },
+    }
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err), alertas: [], resumen: null }
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -219,7 +301,12 @@ const fmt = (n) => Number(n).toLocaleString('es-VE', { minimumFractionDigits: 2,
 
 // ─── Ejecución ───────────────────────────────────────────────────────────────
 const started = Date.now()
-const [rows, comRowsCrudos, pagadoDeMasRows] = await Promise.all([q(SQL), q(SQL_COMISIONES), q(SQL_PAGADO_DE_MAS)])
+const [rows, comRowsCrudos, pagadoDeMasRows, saludSupabase] = await Promise.all([
+  q(SQL),
+  q(SQL_COMISIONES),
+  q(SQL_PAGADO_DE_MAS),
+  consultarSaludSupabase(),
+])
 const pagadoDeMasPendientes = []
 const pagadoDeMasNuevos = []
 for (const r of pagadoDeMasRows) {
@@ -323,6 +410,22 @@ if (comRows.length === 0) {
   console.log('\nAcción deliberada: revisar el reporte y reparar con script con guardas (NO auto-reparar).')
 }
 
+// ─── Sección 4: salud de Supabase (OP-2026-135) ──────────────────────────────
+console.log('')
+if (!saludSupabase.ok) {
+  console.log(`⚠️ SALUD SUPABASE (24h): no se pudo consultar el registro de eventos (${saludSupabase.error}).`)
+} else if (saludSupabase.alertas.length === 0) {
+  const s = saludSupabase.resumen
+  console.log(`✅ SALUD SUPABASE (24h): normal — Tiempo Real=${s.rtRateLimit + s.rtPoolTimeout + s.rtOtros}, API=${s.postgrestErr}, BD=${s.postgresErr}, Auth=${s.authErr} errores.`)
+} else {
+  console.log(`❌ SALUD SUPABASE (24h): ${saludSupabase.alertas.length} alerta(s) detectada(s):`)
+  for (const a of saludSupabase.alertas) console.log(`   • ${a.texto}`)
+  console.log('   Detalle (top eventos):')
+  for (const f of (saludSupabase.filas || []).slice(0, 8)) {
+    console.log(`   - [${f.source}] (${f.cnt}x, ${f.first_ts} → ${f.last_ts}) ${String(f.event_message || '').slice(0, 140)}`)
+  }
+}
+
 // ─── Resumen en GitHub Actions (pestaña Summary del run) ─────────────────────
 if (process.env.GITHUB_STEP_SUMMARY) {
   const lines = ['## Auditor de saldos y comisiones — principal', '',
@@ -341,6 +444,11 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     pagadoDeMasNuevos.length === 0
       ? `- Pagos de más: ✅ 0 nuevos${pagadoDeMasPendientes.length ? ` (${pagadoDeMasPendientes.length} viejos esperando respuesta, OP-2026-119)` : ''}`
       : `- Pagos de más: ❌ **${pagadoDeMasNuevos.length} cliente(s)**: ${pagadoDeMasNuevos.map(r => `${r.nombre} $${fmt(r.monto)}`).join(', ')}`,
+    !saludSupabase.ok
+      ? `- Salud Supabase (24h): ⚠️ sin lectura (${saludSupabase.error})`
+      : saludSupabase.alertas.length === 0
+        ? `- Salud Supabase (24h): ✅ normal (Tiempo Real=${saludSupabase.resumen.rtRateLimit + saludSupabase.resumen.rtPoolTimeout + saludSupabase.resumen.rtOtros}, API=${saludSupabase.resumen.postgrestErr}, BD=${saludSupabase.resumen.postgresErr}, Auth=${saludSupabase.resumen.authErr})`
+        : `- Salud Supabase (24h): ❌ **${saludSupabase.alertas.length} alerta(s)**: ${saludSupabase.alertas.map(a => a.texto).join(' · ')}`,
     '']
   if (total > 0) {
     lines.push('| Cliente | Deuda col | Deuda ledger | Δ | Favor col | Favor ledger | Δ |',
@@ -361,12 +469,13 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n')
 }
 
-// Exit: hard fails de comisiones o divergencias de saldo tumban el run (correo +
-// webhook). Warnings solo se reportan.
-const exitCode = (total > 0 || hardFails.length > 0 || pagadoDeMasNuevos.length > 0) ? 1 : 0
+// Exit: hard fails de comisiones, divergencias de saldo, pagos de más nuevos o
+// alertas de salud de Supabase tumban el run (correo + webhook). Warnings solo se reportan.
+const saludFallo = saludSupabase.ok && saludSupabase.alertas.length > 0
+const exitCode = (total > 0 || hardFails.length > 0 || saludFallo || pagadoDeMasNuevos.length > 0) ? 1 : 0
 if (exitCode === 1) {
-  console.log('\n❌ Resultado: FALLO (saldos divergentes, invariantes de comisiones rotos o pagos de más nuevos).')
-} else if (warnings.length > 0) {
+  console.log('\n❌ Resultado: FALLO (saldos divergentes, invariantes de comisiones rotos, pagos de más nuevos o alerta de salud en Supabase).')
+} else if (warnings.length > 0 || !saludSupabase.ok) {
   console.log('\n⚠️ Resultado: OK con advertencias (revisar reporte).')
 } else {
   console.log('\n✅ Resultado: todo consistente.')
