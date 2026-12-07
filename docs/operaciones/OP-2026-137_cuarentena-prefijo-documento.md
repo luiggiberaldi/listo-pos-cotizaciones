@@ -1,7 +1,7 @@
 # OP-2026-137 — Cuarentena de clientes con mismo número de documento y distinto prefijo
 
 **Fecha:** 2026-12-07 · **Rama:** `feat/op-137-cuarentena-prefijo-documento` · **Plan:** [plan](../plans/OP-2026-137_plan-cuarentena-prefijo-documento.md)
-**Estado:** ✅ **Listo para paso a producción (probado en staging y revisado en vivo por el dueño el 2026-12-07).** Migración `331` verificada en staging, pruebas automáticas y compilación en verde. **Producción:** sin tocar (pendiente el "sí" del dueño para aplicar migración `331` y fusionar el PR).
+**Estado:** ✅ **Publicado en producción el 2026-12-07** ([PR #143](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/143) · migración `331` aplicada en `oyfyuszgjwcepjpngclv` tras respaldo de 1.370 clientes en `construacero-backups/op137-produccion-2026-12-07/`; 158/158 suites de pruebas en verde).
 
 ## En resumen
 
