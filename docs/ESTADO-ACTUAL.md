@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Construacero hoy
 
-**Última actualización:** 2026-12-06 · **Última migración en producción:** `330` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
+**Última actualización:** 2026-12-07 · **Última migración en producción:** `331` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
 
 ## En resumen
 
@@ -38,6 +38,7 @@
 ## 5. Propiedad de clientes y Auditoría 2.0
 
 - **Propiedad de clientes (`OP-2026-113`):** publicado en producción con migraciones `323`–`327`. **Etapa A encendida (2026-11-30):** reasignación atómica con comisiones y avisos de posibles duplicados. Etapas B y C pendientes de encendido gradual.
+- **Cuarentena por documento con distinto prefijo (`OP-2026-137`):** si un vendedor registra un número de documento ya usado con otra letra (ej. `J-12345678-9` existiendo `V-12345678`), el cliente nace desactivado en cuarentena y avisa por push + campanita + contador rojo en el menú a **Administración y Jefe** (quienes deciden con confirmación: **Activar** o **Descartar**, notificando en vivo al vendedor). Administración también puede eliminar/reactivar clientes normales respetando los 3 candados de deuda e historial.
 - **Auditoría 2.0 (`OP-2026-111`):** 17 tablas tienen cámara automática (`auditoria_cambios`), el servidor tiene Portero (`auditoria_peticiones`), catálogo único (`auditoria_catalogo`), sellos de integridad SHA-256 y candado anti-borrado (`AUDITORIA_INMUTABLE`). Los supervisores no ven precios ni dinero.
 
 ## 6. Documentos PDF y reportes

@@ -14,7 +14,7 @@ const buscar = (lista, tabla) => lista.find(t => t.tabla === tabla)
 describe('OP-2026-061 — clientes y cuentas por cobrar se actualizan solos', () => {
   it('un cambio en clientes redibuja la pantalla abierta (no solo marca el dato como viejo)', () => {
     expect(buscar(TABLAS_LAZY, 'clientes')).toBeUndefined()
-    expect(buscar(TABLAS_INMEDIATAS, 'clientes')?.keys).toEqual([['clientes']])
+    expect(buscar(TABLAS_INMEDIATAS, 'clientes')?.keys).toEqual([['clientes'], ['clientes-cuarentena'], ['clientes-cuarentena-avisos']])
   })
 
   it('un abono o cargo nuevo actualiza la ficha (cuentas por cobrar) y la deuda del cliente', () => {

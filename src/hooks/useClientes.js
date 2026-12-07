@@ -261,6 +261,65 @@ export function useRevisionClientes(activo) {
   })
 }
 
+// ─── Query: bandeja de cuarentena por prefijo de documento (OP-2026-137; solo admin y jefe) ──
+export const CUARENTENA_CLIENTES_KEY = ['clientes-cuarentena']
+export const CUARENTENA_AVISOS_KEY = ['clientes-cuarentena-avisos']
+
+export function useCuarentenaClientes(activo) {
+  return useQuery({
+    queryKey: CUARENTENA_CLIENTES_KEY,
+    enabled: !!activo,
+    staleTime: 30_000,
+    refetchInterval: activo ? 45_000 : false,
+    queryFn: async () => {
+      const res = await authFetch('/api/clientes/cuarentena')
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error || 'No se pudo cargar la bandeja de clientes por revisar')
+      return result
+    },
+  })
+}
+
+export function useAvisosCuarentenaVendedor(activo) {
+  return useQuery({
+    queryKey: CUARENTENA_AVISOS_KEY,
+    enabled: !!activo,
+    staleTime: 30_000,
+    refetchInterval: activo ? 45_000 : false,
+    queryFn: async () => {
+      const res = await authFetch('/api/clientes/cuarentena/avisos')
+      if (!res.ok) return { avisos: [] }
+      return res.json()
+    },
+  })
+}
+
+export function useResolverCuarentenaCliente() {
+  const qc = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ clienteId, accion, motivo }) => {
+      const res = await authFetch('/api/clientes/cuarentena/resolver', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clienteId, accion, motivo }),
+      })
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error || 'No se pudo procesar la decisión')
+      return result
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: CLIENTES_KEY }),
+        qc.cancelQueries({ queryKey: CUARENTENA_CLIENTES_KEY }),
+      ])
+      qc.invalidateQueries({ queryKey: CLIENTES_KEY, exact: false })
+      qc.invalidateQueries({ queryKey: CUARENTENA_CLIENTES_KEY })
+      broadcastEntidad('clientes')
+    },
+  })
+}
+
 // ─── Query: cotizaciones de un cliente (historial) ──────────────────────────
 export function useCotizacionesCliente(clienteId) {
   return useQuery({

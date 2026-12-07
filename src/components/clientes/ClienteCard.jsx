@@ -62,10 +62,14 @@ export default function ClienteCard({ cliente, onEditar, onReasignar, onCotizar,
     }`}
       style={{ '--card-color': color }}>
 
-      {/* Badge Desactivado (Absolute top-right corner to avoid horizontal flex overflow) */}
+      {/* Badge Desactivado / En revisión (Absolute top-right corner to avoid horizontal flex overflow) */}
       {!cliente.activo && (
-        <span className="absolute top-2.5 right-2.5 z-20 text-[9px] font-black px-2 py-0.5 rounded-lg bg-rose-600 text-white border border-rose-500 shadow-md uppercase tracking-wider animate-pulse select-none">
-          DESACTIVADO
+        <span className={`absolute top-2.5 right-2.5 z-20 text-[9px] font-black px-2 py-0.5 rounded-lg text-white border shadow-md uppercase tracking-wider animate-pulse select-none ${
+          cliente.pendiente_revision_duplicado
+            ? 'bg-amber-500 border-amber-400'
+            : 'bg-rose-600 border-rose-500'
+        }`}>
+          {cliente.pendiente_revision_duplicado ? 'EN REVISIÓN' : 'DESACTIVADO'}
         </span>
       )}
 
@@ -253,13 +257,13 @@ export default function ClienteCard({ cliente, onEditar, onReasignar, onCotizar,
             <Briefcase size={14} />
           </button>
         )}
-        {!cliente.activo && onActivar && (esPersonalSection ? ['administracion', 'jefe', 'desarrollador'].includes(perfil?.rol) : (!esAdministracion && (esPropio || esSupervisor))) && (
+        {!cliente.activo && !cliente.pendiente_revision_duplicado && onActivar && (esPersonalSection ? ['administracion', 'jefe', 'desarrollador'].includes(perfil?.rol) : (esAdministracion || esPropio || esSupervisor)) && (
           <button onClick={() => onActivar(cliente)} title="Reactivar cliente"
             className="p-1.5 rounded-lg text-emerald-500 hover:bg-emerald-50 active:bg-emerald-100 transition-colors">
             <UserCheck size={14} />
           </button>
         )}
-        {onBorrar && cliente.activo && (esPersonalSection ? ['administracion', 'jefe', 'desarrollador'].includes(perfil?.rol) : (!esAdministracion && (esPropio || esSupervisor))) && (
+        {onBorrar && cliente.activo && (esPersonalSection ? ['administracion', 'jefe', 'desarrollador'].includes(perfil?.rol) : (esAdministracion || esPropio || esSupervisor)) && (
           <button onClick={() => onBorrar(cliente)} title="Eliminar cliente"
             className="ml-auto p-1.5 rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 active:bg-red-100 transition-colors">
             <Trash2 size={14} />

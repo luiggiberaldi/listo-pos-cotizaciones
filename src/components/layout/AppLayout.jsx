@@ -24,6 +24,7 @@ import { useRealtimeSync } from '../../hooks/useRealtimeSync'
 import { useAdminAlerts } from '../../hooks/useAdminAlerts'
 import { useRecordatoriosCotizaciones } from '../../hooks/useRecordatoriosCotizaciones'
 import { useAvisoCobranza } from '../../hooks/useAvisoCobranza'
+import { useAvisosCuarentena } from '../../hooks/useAvisosCuarentena'
 import { useAvisoBuzon } from '../../hooks/useAvisoBuzon'
 import { usePushNotifications } from '../../hooks/usePushNotifications'
 import { showToast } from '../ui/Toast'
@@ -65,6 +66,9 @@ const NOTIF_ICON_MAP = {
   [NOTIF_TYPES.COBRANZA_VENCIDA]:               { icon: DollarSign,    color: 'text-red-600',     bg: 'bg-red-50' },
   [NOTIF_TYPES.COBRANZA_POR_VENCER]:            { icon: DollarSign,    color: 'text-amber-600',   bg: 'bg-amber-50' },
   [NOTIF_TYPES.BUZON_NUEVO]:                    { icon: MessageSquare, color: 'text-indigo-600',  bg: 'bg-indigo-50' },
+  [NOTIF_TYPES.CLIENTE_CUARENTENA]:             { icon: AlertCircle,   color: 'text-amber-600',   bg: 'bg-amber-50' },
+  [NOTIF_TYPES.CLIENTE_CUARENTENA_APROBADO]:    { icon: CheckCircle,   color: 'text-emerald-600', bg: 'bg-emerald-50' },
+  [NOTIF_TYPES.CLIENTE_CUARENTENA_DESCARTADO]:  { icon: Ban,           color: 'text-rose-600',    bg: 'bg-rose-50' },
 }
 const DEFAULT_NOTIF_ICON = { icon: Bell, color: 'text-slate-400', bg: 'bg-slate-50' }
 
@@ -213,6 +217,7 @@ export default function AppLayout() {
   // Resumen diario de cuentas por cobrar vencidas / por vencer (jefe y administración)
   useAvisoCobranza()
   const { pendientes: buzonPendientes } = useAvisoBuzon()
+  const { totalCuarentena } = useAvisosCuarentena()
 
   // Notificaciones
   const { unreadCount, notifications, markAllRead, clearAll } = useAdminAlerts()
@@ -443,6 +448,9 @@ export default function AppLayout() {
                       [NOTIF_TYPES.COTIZACION_ENVIADA]: '/cotizaciones',
                       [NOTIF_TYPES.COTIZACION_ACEPTADA]: '/cotizaciones',
                       [NOTIF_TYPES.COTIZACION_ACEPTADA_DESPACHO]: '/cotizaciones',
+                      [NOTIF_TYPES.CLIENTE_CUARENTENA]: '/clientes',
+                      [NOTIF_TYPES.CLIENTE_CUARENTENA_APROBADO]: '/clientes',
+                      [NOTIF_TYPES.CLIENTE_CUARENTENA_DESCARTADO]: '/clientes',
                       [NOTIF_TYPES.DESPACHO_CREADO]: '/despachos',
                       [NOTIF_TYPES.DESPACHO_EN_RUTA]: '/despachos',
                       [NOTIF_TYPES.DESPACHO_ENTREGADO]: '/despachos',
@@ -611,7 +619,7 @@ export default function AppLayout() {
               return (!item.excludeRoles || !item.excludeRoles.includes(perfil?.rol)) && (!item.onlyRoles || item.onlyRoles.includes(perfil?.rol))
             })
             .map(({ path, label, labelByRole, icono: Icono }) => (
-            <NavItem key={path} path={path} label={labelByRole?.[perfil?.rol] || label} Icono={Icono} onClick={cerrarMenu} collapsed={collapsed} badge={path === '/logs' ? buzonPendientes : 0} />
+            <NavItem key={path} path={path} label={labelByRole?.[perfil?.rol] || label} Icono={Icono} onClick={cerrarMenu} collapsed={collapsed} badge={path === '/logs' ? buzonPendientes : (path === '/clientes' ? totalCuarentena : 0)} />
           ))}
           {/* Logística entra al bloque solo por Reportes (sus filtros le ocultan el resto) */}
           {(esPrivilegiado || perfil?.rol === 'logistica') && (
@@ -705,7 +713,7 @@ export default function AppLayout() {
       </main>
 
       {/* ── Bottom Navigation — solo móvil ──────────────────────────────── */}
-      <BottomNav esSupervisor={esSupervisor} esAdministracion={esAdministracion} rol={perfil?.rol} />
+      <BottomNav esSupervisor={esSupervisor} esAdministracion={esAdministracion} rol={perfil?.rol} clientesBadge={totalCuarentena} />
 
       {/* ── FAB Cotización Rápida — solo móvil, no para administracion ── */}
       {!esAdministracion && <QuickQuoteFAB />}

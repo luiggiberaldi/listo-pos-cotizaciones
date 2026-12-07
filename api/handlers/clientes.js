@@ -4,6 +4,7 @@ import { rankSearch } from '../lib/entitySearch.js'
 import { verifyAuth, validateOperator } from '../lib/auth.js'
 import { registrarAuditoria } from '../lib/audit.js'
 import { recalcularSaldoPendienteCliente } from '../lib/cxcUtils.js'
+import { enviarPush, programar } from '../lib/notificarPush.js'
 
 function resolverIdempotencyKey(request, body) {
   const fromBody = typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.trim() : ''
@@ -70,8 +71,33 @@ export function modoAntiduplicado(env) {
   const m = String(env?.CLIENTES_ANTIDUPLICADO_MODO || '').trim().toLowerCase();
   return m === 'avisar' || m === 'bloquear' ? m : 'apagado';
 }
-const MOTIVO_PARECIDO = { documento: 'mismo documento', telefono: 'mismo teléfono', nombre: 'mismo nombre', telefono_trabajador: 'teléfono de un trabajador' };
+const MOTIVO_PARECIDO = {
+  documento: 'mismo documento',
+  documento_otro_prefijo: 'mismo número con otra letra',
+  telefono: 'mismo teléfono',
+  nombre: 'mismo nombre',
+  telefono_trabajador: 'teléfono de un trabajador',
+};
 const textoMotivos = (motivos = []) => motivos.map(m => MOTIVO_PARECIDO[m] || m).join(', ');
+
+// ─── OP-2026-137: cuarentena por mismo número de documento y distinto prefijo ──
+// Solo Administración y Jefe reciben avisos, ven la bandeja y aprueban/descartan.
+const ROLES_CUARENTENA_ADMIN = ['administracion', 'jefe'];
+
+/** Busca clientes con el mismo número de documento pero distinta letra (V vs J, etc.). */
+async function buscarMismoNumeroDistintoPrefijo(env, headers, cuentaId, rif, excluir = null) {
+  if (!rif?.trim()) return [];
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/buscar_mismo_numero_distinto_prefijo`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_cuenta_id: cuentaId, p_rif: rif, p_excluir: excluir || null, p_limite: 5 }),
+    });
+    if (!res.ok) return [];
+    const filas = await res.json();
+    return Array.isArray(filas) ? filas : [];
+  } catch { return []; }
+}
 
 /** Llama a buscar_clientes_parecidos. Si falla, devuelve [] (nunca impide guardar por un error del aviso). */
 async function buscarParecidos(env, headers, cuentaId, { nombre, telefono, rif, excluir = null }) {
@@ -90,21 +116,53 @@ async function buscarParecidos(env, headers, cuentaId, { nombre, telefono, rif, 
 export async function handleBuscarParecidos(request, env) {
   const v = await validateOperator(request, env);
   if (v.error) return v.error;
-  const { user, headers } = v;
+  const { user, operador, headers } = v;
   let body;
   try { body = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
   const modo = modoAntiduplicado(env);
   const { nombre, telefono, rif_cedula, exclude, tipo_cliente } = body || {};
   if (exclude && !isValidUuid(exclude)) return jsonError('ID inválido', 400, request);
   if (modo === 'apagado' || tipo_cliente === 'personal') return json({ modo, parecidos: [] }, 200, request);
-  const filas = await buscarParecidos(env, headers, user.id, { nombre, telefono, rif: rif_cedula, excluir: exclude });
-  return json({
-    modo,
-    parecidos: filas.map(p => ({
-      id: p.cliente_id, nombre: p.nombre, vendedor: p.vendedor_nombre || 'Sin vendedor',
-      activo: p.activo !== false, motivos: p.motivos || [], motivo_texto: textoMotivos(p.motivos),
-    })),
-  }, 200, request);
+
+  const [filasParecidos, filasOtroPrefijo] = await Promise.all([
+    buscarParecidos(env, headers, user.id, { nombre, telefono, rif: rif_cedula, excluir: exclude }),
+    rif_cedula?.trim() ? buscarMismoNumeroDistintoPrefijo(env, headers, user.id, rif_cedula, exclude) : Promise.resolve([]),
+  ]);
+
+  const porId = new Map();
+  for (const p of filasParecidos) {
+    porId.set(p.cliente_id || `trab-${p.nombre}`, {
+      id: p.cliente_id,
+      nombre: p.nombre,
+      vendedor: p.vendedor_nombre || 'Sin vendedor',
+      activo: p.activo !== false,
+      motivos: [...(p.motivos || [])],
+    });
+  }
+  for (const p of filasOtroPrefijo) {
+    const prev = porId.get(p.cliente_id);
+    if (prev) {
+      if (!prev.motivos.includes('documento_otro_prefijo')) prev.motivos.unshift('documento_otro_prefijo');
+      prev.rif_cedula = p.rif_cedula || prev.rif_cedula;
+    } else {
+      porId.set(p.cliente_id, {
+        id: p.cliente_id,
+        nombre: p.nombre,
+        rif_cedula: p.rif_cedula || null,
+        vendedor: p.vendedor_nombre || 'Sin vendedor',
+        activo: p.activo !== false,
+        motivos: ['documento_otro_prefijo'],
+      });
+    }
+  }
+
+  const parecidos = Array.from(porId.values()).map(p => ({
+    ...p,
+    motivo_texto: textoMotivos(p.motivos),
+  }));
+  const iraACuarentena = filasOtroPrefijo.length > 0 && !ROLES_CUARENTENA_ADMIN.includes(operador.rol);
+
+  return json(iraACuarentena ? { modo, parecidos, ira_a_cuarentena: true } : { modo, parecidos }, 200, request);
 }
 
 // OP-2026-113 Fase 7: listados de revisión (solo lectura). Desde 2026-11-30, solo para el desarrollador.
@@ -181,7 +239,7 @@ export async function handleListarClientes(request, env) {
   // PostgREST tiene un límite duro de 1000 filas (max-rows).
   // Se pagina en bloques de 1000 para cargar todos los clientes (actualmente >1000),
   // evitando que clientes al final del alfabeto (como los que empiezan por Y o Z) queden truncados.
-  let baseUrl = `${env.SUPABASE_URL}/rest/v1/clientes?cuenta_id=eq.${user.id}&order=nombre.asc,id.asc&select=id,codigo_cliente,nombre,rif_cedula,telefono,email,direccion,estado,ciudad,notas,tipo_cliente,activo,vendedor_id,saldo_pendiente,saldo_a_favor,creado_en,categoria,vendedor:usuarios!clientes_vendedor_id_fkey(id,nombre,color,rol,codigo)`;
+  let baseUrl = `${env.SUPABASE_URL}/rest/v1/clientes?cuenta_id=eq.${user.id}&order=nombre.asc,id.asc&select=id,codigo_cliente,nombre,rif_cedula,telefono,email,direccion,estado,ciudad,notas,tipo_cliente,activo,pendiente_revision_duplicado,revision_duplicado_motivo,vendedor_id,saldo_pendiente,saldo_a_favor,creado_en,categoria,vendedor:usuarios!clientes_vendedor_id_fkey(id,nombre,color,rol,codigo)`;
 
   if (esExterno) {
     baseUrl += `&vendedor_id=eq.${operador.id}`;
@@ -621,10 +679,26 @@ export async function handleCrearCliente(request, env) {
     if (existente) return jsonError(mensajeRifDuplicado(existente), 409, request);
   }
 
-  // OP-2026-113 Fase 5: clientes parecidos (no bloquea en modo "avisar"; marca para revisión).
-  let posibleDuplicadoDe = null;
-  let telefonoTrabajador = null;
+  // OP-2026-137: mismo número de documento con distinta letra (ej. V-12345678 vs J-12345678).
+  // Activo siempre que CLIENTES_ANTIDUPLICADO_MODO no esté apagado (permite vuelta atrás en segundos).
+  // - Administración o Jefe: se crea activo de una vez (ya vieron el aviso amarillo) y se anota en Auditoría.
+  // - Cualquier otro rol: se crea desactivado en cuarentena y se notifica por push a Administración y Jefe.
   const modoDup = modoAntiduplicado(env);
+  let matchOtroPrefijo = null;
+  let enCuarentena = false;
+  if (modoDup !== 'apagado' && rif_cedula?.trim() && tipo_cliente !== 'personal') {
+    const matchesOtro = await buscarMismoNumeroDistintoPrefijo(env, headers, user.id, rif_cedula);
+    if (matchesOtro.length > 0) {
+      matchOtroPrefijo = matchesOtro[0];
+      if (!ROLES_CUARENTENA_ADMIN.includes(operador.rol)) {
+        enCuarentena = true;
+      }
+    }
+  }
+
+  // OP-2026-113 Fase 5: clientes parecidos (no bloquea en modo "avisar"; marca para revisión).
+  let posibleDuplicadoDe = matchOtroPrefijo?.cliente_id || null;
+  let telefonoTrabajador = null;
   if (modoDup !== 'apagado' && tipo_cliente !== 'personal') {
     const parecidos = await buscarParecidos(env, headers, user.id, { nombre, telefono, rif: rif_cedula });
     // El teléfono de un trabajador puesto a un cliente es un error de carga, no un duplicado.
@@ -641,7 +715,7 @@ export async function handleCrearCliente(request, env) {
           `Se parece a "${fuerte.nombre}" — asignado a ${fuerte.vendedor_nombre || 'sin vendedor'} (${textoMotivos(fuerte.motivos)}). Pide a administración que lo revise.`,
           409, request);
       }
-      posibleDuplicadoDe = duplicados[0].cliente_id;
+      if (!posibleDuplicadoDe) posibleDuplicadoDe = duplicados[0].cliente_id;
     }
   }
 
@@ -677,12 +751,16 @@ export async function handleCrearCliente(request, env) {
     categoria: categoria?.trim() || null,
     vendedor_id: finalVendedorId,
     cuenta_id: user.id,
-    activo: true,
+    activo: !enCuarentena,
     // OP-2026-113 Fase 1: prueba de quién creó el cliente (la base impide cambiarlo después).
     creado_por: operador.id || null,
     creado_por_nombre: operador.nombre || null,
   };
   if (posibleDuplicadoDe) payload.posible_duplicado_de = posibleDuplicadoDe;
+  if (enCuarentena) {
+    payload.pendiente_revision_duplicado = true;
+    payload.revision_duplicado_motivo = 'mismo_numero_distinto_prefijo';
+  }
 
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/clientes`, {
     method: 'POST',
@@ -705,13 +783,43 @@ export async function handleCrearCliente(request, env) {
   await registrarAuditoria(env, headers, {
     usuarioId: operador.id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
     categoria: 'CLIENTE', accion: 'CREAR_CLIENTE',
-    descripcion: `Cliente "${payload.nombre}" registrado${finalVendedorId !== operador.id ? ' a nombre de otro vendedor' : ''}`,
+    descripcion: `Cliente "${payload.nombre}" registrado${enCuarentena ? ' en cuarentena (mismo número de documento con otro prefijo)' : (finalVendedorId !== operador.id ? ' a nombre de otro vendedor' : '')}`,
     entidadTipo: 'cliente', entidadId: data?.id || null,
-    meta: { vendedor_id: finalVendedorId, creado_por: operador.id || null, tipo_cliente: payload.tipo_cliente, posible_duplicado_de: posibleDuplicadoDe, telefono_trabajador: telefonoTrabajador },
+    meta: {
+      vendedor_id: finalVendedorId,
+      creado_por: operador.id || null,
+      tipo_cliente: payload.tipo_cliente,
+      posible_duplicado_de: posibleDuplicadoDe,
+      telefono_trabajador: telefonoTrabajador,
+      en_cuarentena: enCuarentena,
+      coincidencia_otro_prefijo_con: matchOtroPrefijo?.cliente_id || null,
+    },
     ip: v.ip,
   });
 
-  return json(data, 201, request);
+  if (enCuarentena && matchOtroPrefijo) {
+    programar(env, () => enviarPush(env, {
+      title: 'Cliente en cuarentena por revisar',
+      message: `${operador.nombre} registró "${payload.nombre}" (${payload.rif_cedula}), mismo número que "${matchOtroPrefijo.nombre}" (${matchOtroPrefijo.rif_cedula}). Quedó desactivado esperando tu revisión.`,
+      tag: `cuarentena-cliente-${data?.id || Date.now()}`,
+      url: '/clientes',
+      roles: ROLES_CUARENTENA_ADMIN,
+      cuentaId: user.id,
+      excluirUsuarioId: operador.id,
+      usuarioNombre: operador.nombre,
+    }));
+  }
+
+  return json({
+    ...data,
+    en_cuarentena: enCuarentena,
+    cuarentena_coincide_con: enCuarentena && matchOtroPrefijo ? {
+      id: matchOtroPrefijo.cliente_id,
+      nombre: matchOtroPrefijo.nombre,
+      rif_cedula: matchOtroPrefijo.rif_cedula,
+      vendedor: matchOtroPrefijo.vendedor_nombre || 'Sin vendedor',
+    } : null,
+  }, 201, request);
 }
 
 export async function handleActualizarCliente(request, env) {
@@ -809,6 +917,18 @@ export async function handleActivarCliente(request, env) {
   if (!id || !isValidUuid(id)) return jsonError('ID inválido', 400, request);
 
   const esExterno = !!operador.es_externo;
+
+  // OP-2026-137 (G1): un cliente en cuarentena no se puede activar por el botón normal.
+  let checkUrl = `${env.SUPABASE_URL}/rest/v1/clientes?id=eq.${id}&cuenta_id=eq.${user.id}&select=id,pendiente_revision_duplicado&limit=1`;
+  if (esExterno) checkUrl += `&vendedor_id=eq.${operador.id}`;
+  const checkRes = await fetch(checkUrl, { headers });
+  if (checkRes.ok) {
+    const [actual] = await checkRes.json();
+    if (!actual) return jsonError('Cliente no encontrado o no tienes permisos para activarlo', 404, request);
+    if (actual.pendiente_revision_duplicado) {
+      return jsonError('Este cliente está en cuarentena esperando revisión. Solo Administración o Jefe pueden aprobarlo desde la bandeja "Por revisar".', 403, request);
+    }
+  }
 
   let activateUrl = `${env.SUPABASE_URL}/rest/v1/clientes?id=eq.${id}&cuenta_id=eq.${user.id}`;
   if (esExterno) {
@@ -1241,4 +1361,256 @@ export async function handleFacturarPrestamo(request, env) {
   } catch (e) {
     return jsonError(e.message || 'Error al facturar préstamo', 500, request);
   }
+}
+
+
+// ─── OP-2026-137: Bandeja de clientes en cuarentena (solo Administración y Jefe) ─
+export async function handleListarCuarentenaClientes(request, env) {
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador, headers } = v;
+
+  if (!ROLES_CUARENTENA_ADMIN.includes(operador.rol)) {
+    return jsonError('Solo Administración o Jefe pueden ver la bandeja de clientes en cuarentena', 403, request);
+  }
+
+  const pendUrl =
+    `${env.SUPABASE_URL}/rest/v1/clientes` +
+    `?cuenta_id=eq.${user.id}&pendiente_revision_duplicado=eq.true` +
+    `&order=creado_en.desc` +
+    `&select=id,codigo_cliente,nombre,rif_cedula,telefono,email,direccion,ciudad,estado,tipo_cliente,activo,creado_en,creado_por,creado_por_nombre,posible_duplicado_de,revision_duplicado_motivo,vendedor_id,vendedor:usuarios!clientes_vendedor_id_fkey(id,nombre,rol,color)`;
+
+  const pendRes = await fetch(pendUrl, { headers });
+  if (!pendRes.ok) {
+    const err = await pendRes.text();
+    return jsonError(`No se pudo cargar la bandeja de revisión: ${err.slice(0, 200)}`, pendRes.status, request);
+  }
+
+  const pendientes = await pendRes.json();
+  if (!Array.isArray(pendientes) || pendientes.length === 0) {
+    return json({ total: 0, items: [] }, 200, request);
+  }
+
+  const refIds = [...new Set(pendientes.map(p => p.posible_duplicado_de).filter(isValidUuid))];
+  const existentesPorId = new Map();
+
+  if (refIds.length > 0) {
+    const inIds = refIds.map(encodeURIComponent).join(',');
+    const refUrl =
+      `${env.SUPABASE_URL}/rest/v1/clientes` +
+      `?cuenta_id=eq.${user.id}&id=in.(${inIds})` +
+      `&select=id,codigo_cliente,nombre,rif_cedula,telefono,email,ciudad,estado,tipo_cliente,activo,saldo_pendiente,creado_en,creado_por,creado_por_nombre,vendedor_id,vendedor:usuarios!clientes_vendedor_id_fkey(id,nombre,rol,color)`;
+    const despUrl = `${env.SUPABASE_URL}/rest/v1/notas_despacho?cuenta_id=eq.${user.id}&cliente_id=in.(${inIds})&select=cliente_id`;
+    const cotUrl = `${env.SUPABASE_URL}/rest/v1/cotizaciones?cuenta_id=eq.${user.id}&cliente_id=in.(${inIds})&select=cliente_id`;
+
+    const [refRes, despRes, cotRes] = await Promise.all([
+      fetch(refUrl, { headers }),
+      fetch(despUrl, { headers }).catch(() => null),
+      fetch(cotUrl, { headers }).catch(() => null),
+    ]);
+
+    const despPorCliente = new Map();
+    if (despRes?.ok) {
+      const filas = await despRes.json();
+      if (Array.isArray(filas)) {
+        for (const f of filas) despPorCliente.set(f.cliente_id, (despPorCliente.get(f.cliente_id) || 0) + 1);
+      }
+    }
+    const cotPorCliente = new Map();
+    if (cotRes?.ok) {
+      const filas = await cotRes.json();
+      if (Array.isArray(filas)) {
+        for (const f of filas) cotPorCliente.set(f.cliente_id, (cotPorCliente.get(f.cliente_id) || 0) + 1);
+      }
+    }
+
+    if (refRes.ok) {
+      const refs = await refRes.json();
+      if (Array.isArray(refs)) {
+        for (const r of refs) {
+          existentesPorId.set(r.id, {
+            ...r,
+            total_despachos: despPorCliente.get(r.id) || 0,
+            total_cotizaciones: cotPorCliente.get(r.id) || 0,
+          });
+        }
+      }
+    }
+  }
+
+  const items = pendientes.map(nuevo => ({
+    nuevo,
+    existente: nuevo.posible_duplicado_de ? (existentesPorId.get(nuevo.posible_duplicado_de) || null) : null,
+  }));
+
+  return json({ total: items.length, items }, 200, request);
+}
+
+export async function handleResolverCuarentenaCliente(request, env) {
+  if (!isSameOriginRequest(request)) return jsonError('Origen de la petición no permitido', 403, request);
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { user, operador, headers, ip } = v;
+
+  if (!ROLES_CUARENTENA_ADMIN.includes(operador.rol)) {
+    return jsonError('Solo Administración o Jefe pueden aprobar o descartar clientes en cuarentena', 403, request);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
+
+  const { clienteId, accion, motivo } = body || {};
+  if (!clienteId || !isValidUuid(clienteId)) return jsonError('ID de cliente inválido', 400, request);
+  if (accion !== 'aprobar' && accion !== 'descartar') {
+    return jsonError('Acción inválida (usa "aprobar" o "descartar")', 400, request);
+  }
+  const motivoLimpio = typeof motivo === 'string' ? motivo.trim().slice(0, 300) : '';
+
+  const cRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/clientes?id=eq.${clienteId}&cuenta_id=eq.${user.id}&pendiente_revision_duplicado=eq.true&select=id,nombre,rif_cedula,telefono,saldo_pendiente,creado_por,creado_por_nombre,posible_duplicado_de,revision_duplicado_motivo&limit=1`,
+    { headers }
+  );
+  if (!cRes.ok) return jsonError('Error al consultar el cliente en cuarentena', cRes.status, request);
+  const [cliente] = await cRes.json();
+  if (!cliente) {
+    return jsonError('Cliente en cuarentena no encontrado o ya fue revisado', 404, request);
+  }
+
+  if (accion === 'aprobar') {
+    const patchRes = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/clientes?id=eq.${clienteId}&cuenta_id=eq.${user.id}&pendiente_revision_duplicado=eq.true`,
+      {
+        method: 'PATCH',
+        headers: { ...headers, Prefer: 'return=representation' },
+        body: JSON.stringify({
+          activo: true,
+          pendiente_revision_duplicado: false,
+          revision_duplicado_motivo: null,
+          posible_duplicado_de: null,
+          actualizado_en: new Date().toISOString(),
+        }),
+      }
+    );
+    if (!patchRes.ok) {
+      const err = await patchRes.text();
+      return jsonError(`No se pudo aprobar el cliente: ${err.slice(0, 200)}`, patchRes.status, request);
+    }
+    const [updated] = await patchRes.json();
+
+    await registrarAuditoria(env, headers, {
+      usuarioId: operador.id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+      categoria: 'CLIENTE', accion: 'APROBAR_CLIENTE_CUARENTENA',
+      descripcion: `Aprobó y activó cliente "${cliente.nombre}" (${cliente.rif_cedula || 'sin doc.'}) que estaba en cuarentena`,
+      entidadTipo: 'cliente', entidadId: clienteId,
+      meta: {
+        nombre: cliente.nombre,
+        rif_cedula: cliente.rif_cedula,
+        creado_por: cliente.creado_por,
+        creado_por_nombre: cliente.creado_por_nombre,
+        posible_duplicado_de: cliente.posible_duplicado_de,
+        motivo: motivoLimpio || null,
+      },
+      ip,
+    });
+
+    if (cliente.creado_por && cliente.creado_por !== operador.id) {
+      programar(env, () => enviarPush(env, {
+        title: 'Cliente aprobado',
+        message: `${operador.nombre} aprobó tu cliente "${cliente.nombre}" (${cliente.rif_cedula || 'sin doc.'}). Ya está activo para cotizar y despachar.`,
+        tag: `cuarentena-resuelta-${clienteId}`,
+        url: '/clientes',
+        userId: cliente.creado_por,
+        usuarioNombre: operador.nombre,
+      }));
+    }
+
+    return json({ ok: true, accion: 'aprobado', cliente: updated }, 200, request);
+  }
+
+  // accion === 'descartar' — G3: verificar que no tenga movimientos ni deudas antes de eliminar
+  if (Number(cliente.saldo_pendiente || 0) > 0) {
+    return jsonError('No se puede descartar: el cliente tiene saldo pendiente.', 409, request);
+  }
+  const [cotRes, ndRes] = await Promise.all([
+    fetch(`${env.SUPABASE_URL}/rest/v1/cotizaciones?cliente_id=eq.${clienteId}&select=id&limit=1`, { headers }),
+    fetch(`${env.SUPABASE_URL}/rest/v1/notas_despacho?cliente_id=eq.${clienteId}&select=id&limit=1`, { headers }),
+  ]);
+  const cots = cotRes.ok ? await cotRes.json() : [];
+  const nds = ndRes.ok ? await ndRes.json() : [];
+  if ((Array.isArray(cots) && cots.length > 0) || (Array.isArray(nds) && nds.length > 0)) {
+    return jsonError('No se puede descartar: el cliente ya tiene cotizaciones o despachos asociados.', 409, request);
+  }
+
+  const delRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/clientes?id=eq.${clienteId}&cuenta_id=eq.${user.id}&pendiente_revision_duplicado=eq.true`,
+    { method: 'DELETE', headers: { ...headers, Prefer: 'return=minimal' } }
+  );
+  if (!delRes.ok && delRes.status !== 204) {
+    const err = await delRes.text();
+    return jsonError(`No se pudo descartar el cliente: ${err.slice(0, 200)}`, delRes.status, request);
+  }
+
+  await registrarAuditoria(env, headers, {
+    usuarioId: operador.id, usuarioNombre: operador.nombre, usuarioRol: operador.rol,
+    categoria: 'CLIENTE', accion: 'DESCARTAR_CLIENTE_CUARENTENA',
+    descripcion: `Descartó y eliminó cliente en cuarentena "${cliente.nombre}" (${cliente.rif_cedula || 'sin doc.'}) por duplicado${motivoLimpio ? `. Nota: ${motivoLimpio}` : ''}`,
+    entidadTipo: 'cliente', entidadId: clienteId,
+    meta: {
+      nombre: cliente.nombre,
+      rif_cedula: cliente.rif_cedula,
+      telefono: cliente.telefono,
+      creado_por: cliente.creado_por,
+      creado_por_nombre: cliente.creado_por_nombre,
+      posible_duplicado_de: cliente.posible_duplicado_de,
+      motivo: motivoLimpio || null,
+    },
+    ip,
+  });
+
+  if (cliente.creado_por && cliente.creado_por !== operador.id) {
+    programar(env, () => enviarPush(env, {
+      title: 'Cliente descartado por duplicado',
+      message: `${operador.nombre} descartó "${cliente.nombre}" (${cliente.rif_cedula || 'sin doc.'}) porque ya existe en el sistema.${motivoLimpio ? ` Nota: ${motivoLimpio}` : ''}`,
+      tag: `cuarentena-resuelta-${clienteId}`,
+      url: '/clientes',
+      userId: cliente.creado_por,
+      usuarioNombre: operador.nombre,
+    }));
+  }
+
+  return json({ ok: true, accion: 'descartado', nombre: cliente.nombre }, 200, request);
+}
+
+
+/** GET /api/clientes/cuarentena/avisos — decisiones recientes de cuarentena para el creador del cliente. */
+export async function handleAvisosCuarentenaVendedor(request, env) {
+  const v = await validateOperator(request, env);
+  if (v.error) return v.error;
+  const { operador, headers } = v;
+
+  const desde = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const url =
+    `${env.SUPABASE_URL}/rest/v1/auditoria` +
+    `?accion=in.(APROBAR_CLIENTE_CUARENTENA,DESCARTAR_CLIENTE_CUARENTENA)` +
+    `&meta->>creado_por=eq.${encodeURIComponent(operador.id)}` +
+    `&creado_en=gte.${encodeURIComponent(desde)}` +
+    `&order=creado_en.desc&limit=15` +
+    `&select=id,accion,usuario_nombre,descripcion,meta,creado_en`;
+
+  const res = await fetch(url, { headers });
+  if (!res.ok) return json({ avisos: [] }, 200, request);
+  const filas = await res.json();
+  const avisos = Array.isArray(filas)
+    ? filas.map(r => ({
+        id: r.id,
+        accion: r.accion === 'APROBAR_CLIENTE_CUARENTENA' ? 'aprobado' : 'descartado',
+        decidido_por: r.usuario_nombre || 'Administración',
+        cliente_nombre: r.meta?.nombre || 'Cliente',
+        rif_cedula: r.meta?.rif_cedula || null,
+        motivo: r.meta?.motivo || null,
+        descripcion: r.descripcion || '',
+        creado_en: r.creado_en,
+      }))
+    : [];
+  return json({ avisos }, 200, request);
 }

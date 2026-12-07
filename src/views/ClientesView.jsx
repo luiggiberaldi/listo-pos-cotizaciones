@@ -6,7 +6,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Users, Plus, Search, RefreshCw, X, Filter, ChevronDown, Check, AlertCircle, Trash2, UserCheck, FileText, Printer, Handshake, DollarSign, ClipboardList } from 'lucide-react'
 import useAuthStore from '../store/useAuthStore'
-import { useClientes, useVendedores, useBorrarCliente, useActivarCliente } from '../hooks/useClientes'
+import { useClientes, useVendedores, useBorrarCliente, useActivarCliente, useCuarentenaClientes } from '../hooks/useClientes'
 import { filtrarClientes, resumenFiltrosClientes } from '../utils/clientesListado'
 import { limpiarVistaListaGuardada } from '../utils/vistaCuadricula'
 import { useConfigNegocio } from '../hooks/useConfigNegocio'
@@ -16,6 +16,7 @@ import ReasignacionModal from '../components/clientes/ReasignacionModal'
 import FichaClienteModal from '../components/clientes/FichaClienteModal'
 import PromocionPersonalModal from '../components/clientes/PromocionPersonalModal'
 import RevisionClientesModal from '../components/clientes/RevisionClientesModal'
+import CuarentenaClientesModal from '../components/clientes/CuarentenaClientesModal'
 import { Modal }         from '../components/ui/Modal'
 import ConfirmModal      from '../components/ui/ConfirmModal'
 import EmptyState        from '../components/ui/EmptyState'
@@ -104,6 +105,7 @@ export default function ClientesView() {
   const navigate = useNavigate()
   const esSupervisor = (perfil?.rol === 'supervisor' || perfil?.rol === 'jefe')
   const esAdministracion = perfil?.rol === 'administracion'
+  const esAdminOJefe = perfil?.rol === 'administracion' || perfil?.rol === 'jefe'
   const esDesarrollador = perfil?.rol === 'desarrollador'
   const esExterno = ['vendedor', 'vendedor_sin_comision'].includes(perfil?.rol) && Number(perfil?.markup_pct || 0) > 0
   const mostrarToggle = !esExterno && (esSupervisor || esDesarrollador || ['vendedor', 'vendedor_sin_comision'].includes(perfil?.rol))
@@ -131,6 +133,7 @@ export default function ClientesView() {
   const [clienteReasig,    setClienteReasig]    = useState(null)
   const [modalReasigOpen,  setModalReasigOpen]  = useState(false)
   const [revisionOpen, setRevisionOpen] = useState(false)   // OP-2026-113 Fase 7
+  const [cuarentenaOpen, setCuarentenaOpen] = useState(false) // OP-2026-137 (solo admin y jefe)
 
   const [clienteFicha,     setClienteFicha]     = useState(null)
   const [fichaOpen,        setFichaOpen]        = useState(false)
@@ -145,6 +148,8 @@ export default function ClientesView() {
   // La búsqueda se hace en pantalla (buscarClientes) sobre la lista ya cargada:
   // no se vuelve a pedir la lista completa al servidor en cada búsqueda.
   const { data: clientes = [], isLoading, isFetching, isError, refetch } = useClientes()
+  const { data: cuarentenaData } = useCuarentenaClientes(esAdminOJefe)
+  const totalCuarentena = cuarentenaData?.total || 0
   const { data: vendedores = [] } = useVendedores()
   const borrarCliente = useBorrarCliente()
   const activarCliente = useActivarCliente()
@@ -314,6 +319,26 @@ export default function ClientesView() {
         subtitle={isLoading ? 'Cargando...' : `${clientesFiltrados.length} cliente${clientesFiltrados.length !== 1 ? 's' : ''}`}
         action={
           <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {esAdminOJefe && (
+              <button
+                onClick={() => setCuarentenaOpen(true)}
+                data-testid="abrir-cuarentena-clientes"
+                aria-label={totalCuarentena > 0 ? `Por revisar, ${totalCuarentena} pendientes` : 'Por revisar'}
+                className={`relative flex items-center gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm px-3.5 py-2 sm:px-4 sm:py-2.5 min-h-[40px] rounded-xl transition-all active:scale-[0.98] whitespace-nowrap border ${
+                  totalCuarentena > 0
+                    ? 'bg-white hover:bg-rose-50/60 text-slate-800 border-rose-200 shadow-sm'
+                    : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200 shadow-xs'
+                }`}
+              >
+                <AlertCircle size={15} className={totalCuarentena > 0 ? 'text-rose-600' : 'text-slate-400'} />
+                Por revisar
+                {totalCuarentena > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 inline-flex items-center justify-center min-w-[20px] h-5 rounded-full bg-rose-600 text-white px-1.5 text-[11px] font-black leading-none ring-2 ring-white shadow-sm">
+                    {totalCuarentena > 99 ? '99+' : totalCuarentena}
+                  </span>
+                )}
+              </button>
+            )}
             {esDesarrollador && (   /* OP-2026-113: Revisión solo para el desarrollador (pedido del dueño, 2026-11-30) */
               <>
                 <button
@@ -609,6 +634,11 @@ export default function ClientesView() {
 
       {/* ── Modal: Revisión de clientes (OP-2026-113 Fase 7; solo desarrollador) ── */}
       {revisionOpen && <RevisionClientesModal isOpen={revisionOpen} onClose={() => setRevisionOpen(false)} />}
+
+      {/* ── Modal: Cuarentena de posibles duplicados por prefijo (OP-2026-137; solo admin y jefe) ── */}
+      {esAdminOJefe && cuarentenaOpen && (
+        <CuarentenaClientesModal isOpen={cuarentenaOpen} onClose={() => setCuarentenaOpen(false)} />
+      )}
 
       {/* ── Modal: Promocionar a Personal ─────────────────────────────────── */}
       <PromocionPersonalModal
