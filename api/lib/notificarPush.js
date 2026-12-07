@@ -14,7 +14,7 @@ const dbHeaders = env => ({ apikey: env.SUPABASE_SERVICE_KEY, Authorization: `Be
 // Envía el aviso a los dispositivos de los roles (o del usuario) indicados.
 // Si no se indica destino, avisa a todos (el llamador decide si eso está permitido).
 // Nunca lanza: devuelve un resumen.
-export async function enviarPush(env, { title, message, tag, url = '/', roles, userId, usuarioIds, excluirUsuarioId, usuarioNombre }) {
+export async function enviarPush(env, { title, message, tag, url = '/', roles, cuentaId, userId, usuarioIds, excluirUsuarioId, usuarioNombre }) {
   const headers = dbHeaders(env)
   let subsUrl = `${env.SUPABASE_URL}/rest/v1/push_subscriptions?select=endpoint,p256dh,auth,usuario_id`
 
@@ -26,7 +26,9 @@ export async function enviarPush(env, { title, message, tag, url = '/', roles, u
     if (!ids.length) return { sent: 0, failed: 0, removed: 0, destinos: 0 }
     subsUrl += `&usuario_id=in.(${ids.join(',')})`
   } else if (roles?.length) {
-    const usersRes = await fetch(`${env.SUPABASE_URL}/rest/v1/usuarios?select=id&rol=in.(${roles.join(',')})`, { headers })
+    let usersUrl = `${env.SUPABASE_URL}/rest/v1/usuarios?select=id&activo=eq.true&rol=in.(${roles.join(',')})`
+    if (isValidUuid(cuentaId)) usersUrl += `&cuenta_id=eq.${cuentaId}`
+    const usersRes = await fetch(usersUrl, { headers })
     if (!usersRes.ok) return { error: 'Error al obtener usuarios', status: 500 }
     const ids = (await usersRes.json()).map(u => u.id).filter(isValidUuid)
     if (!ids.length) return { sent: 0, failed: 0, removed: 0, destinos: 0 }

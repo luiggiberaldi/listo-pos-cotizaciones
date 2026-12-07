@@ -36,7 +36,7 @@ const ENTIDAD_KEYS = {
   inventario:  [INVENTARIO_KEY, DASHBOARD_KEY],
   despachos:   [DESPACHOS_KEY, INVENTARIO_KEY, DASHBOARD_KEY],
   cotizaciones:[COTIZACIONES_KEY, DASHBOARD_KEY],
-  clientes:    [CLIENTES_KEY, DASHBOARD_KEY],
+  clientes:    [CLIENTES_KEY, ['clientes-cuarentena'], ['clientes-cuarentena-avisos'], DASHBOARD_KEY],
   comisiones:  [COMISIONES_KEY, DASHBOARD_KEY],
   config:      [CONFIG_KEY],
   cuentas:     [['cuentas-cobrar'], DASHBOARD_KEY],
@@ -57,7 +57,7 @@ export const TABLAS_INMEDIATAS = [
   // OP-2026-061: la deuda de un cliente y su historial se ven al instante en las pantallas abiertas,
   // aunque el cambio venga de otra computadora o de una corrección hecha directo en la base.
   // (Antes 'clientes' solo marcaba el dato como viejo y la pantalla seguía mostrando la deuda anterior.)
-  { tabla: 'clientes',              keys: [CLIENTES_KEY],                  debounceMs: 1000 },
+  { tabla: 'clientes',              keys: [CLIENTES_KEY, ['clientes-cuarentena'], ['clientes-cuarentena-avisos']], debounceMs: 1000 },
   { tabla: 'cuentas_por_cobrar',    keys: [CXC_KEY, CLIENTES_KEY],         debounceMs: 1000 },
 ]
 

@@ -29,7 +29,7 @@ const MORE_ITEMS = [
   { path: '/auditoria',           label: 'Auditoría',          icon: Shield,    onlyRoles: ['desarrollador', 'jefe', 'administracion', 'supervisor'] },
 ]
 
-export default function BottomNav({ esSupervisor, esAdministracion = false, rol: rolProp }) {
+export default function BottomNav({ esSupervisor, esAdministracion = false, rol: rolProp, clientesBadge = 0 }) {
   const esDesarrollador = rolProp === 'desarrollador'
   const rol = rolProp || (esAdministracion ? 'administracion' : esSupervisor ? 'supervisor' : 'vendedor')
   const esJefe = rol === 'jefe'
@@ -116,8 +116,13 @@ export default function BottomNav({ esSupervisor, esAdministracion = false, rol:
             >
               {({ isActive }) => (
                 <>
-                  <div className={`p-1.5 rounded-lg transition-all ${isActive ? 'bg-amber-400/15' : ''}`}>
+                  <div className={`relative p-1.5 rounded-lg transition-all ${isActive ? 'bg-amber-400/15' : ''}`}>
                     <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
+                    {path === '/clientes' && clientesBadge > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center shadow">
+                        {clientesBadge > 9 ? '9+' : clientesBadge}
+                      </span>
+                    )}
                   </div>
                   <span className={`text-[10px] font-bold ${isActive ? 'text-amber-400' : ''}`}>{displayLabel}</span>
                 </>

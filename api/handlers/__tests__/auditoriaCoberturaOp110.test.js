@@ -125,6 +125,7 @@ describe('OP-2026-110 — Auditoría 2.0 (Portero, Roles y Cobertura)', () => {
       '323_clientes_creado_por.sql',
       '328_op119_catalogo_correccion_cxc.sql',
       '329_abono_sobrante_y_pareja.sql',
+      '331_op137_cuarentena_duplicados_prefijo.sql',
     ]
       .map((n) => fs.readFileSync(path.resolve(process.cwd(), 'supabase/migrations', n), 'utf8'))
       .join(String.fromCharCode(10))

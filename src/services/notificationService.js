@@ -80,6 +80,9 @@ export const NOTIF_TYPES = {
   BUZON_NUEVO:                   'buzon_nuevo',
   COBRANZA_VENCIDA:              'cobranza_vencida',
   COBRANZA_POR_VENCER:           'cobranza_por_vencer',
+  CLIENTE_CUARENTENA:            'cliente_cuarentena',
+  CLIENTE_CUARENTENA_APROBADO:   'cliente_cuarentena_aprobado',
+  CLIENTE_CUARENTENA_DESCARTADO: 'cliente_cuarentena_descartado',
 }
 
 // ─── Clasificación STATE vs EVENT para deduplicación inteligente ──────────────
@@ -118,6 +121,9 @@ const NOTIF_TARGET_ROLE = {
   [NOTIF_TYPES.SEGUIMIENTO_URGENTE]:          ['supervisor', 'jefe', 'desarrollador', 'administracion'],
   [NOTIF_TYPES.BUZON_NUEVO]:                  ['desarrollador'],
   [NOTIF_TYPES.COBRANZA_VENCIDA]:             ['jefe', 'administracion', 'desarrollador'],
+  [NOTIF_TYPES.CLIENTE_CUARENTENA]:           ['administracion', 'jefe'],
+  [NOTIF_TYPES.CLIENTE_CUARENTENA_APROBADO]:  ['vendedor', 'vendedor_sin_comision', 'supervisor', 'logistica', 'administracion', 'jefe', 'desarrollador'],
+  [NOTIF_TYPES.CLIENTE_CUARENTENA_DESCARTADO]:['vendedor', 'vendedor_sin_comision', 'supervisor', 'logistica', 'administracion', 'jefe', 'desarrollador'],
   [NOTIF_TYPES.COBRANZA_POR_VENCER]:          ['jefe', 'administracion', 'desarrollador'],
 }
 
@@ -616,4 +622,10 @@ export function notifyCobranza({ title, body, urgente, hoy }, currentRole = null
  */
 export function notifyBuzon({ title, body, cantidad }) {
   return _insertLocalNotification(NOTIF_TYPES.BUZON_NUEVO, title, body, { cantidad })
+}
+
+
+/** Inserta una notificación local de cuarentena de clientes en la campanita (sin broadcast público). */
+export function notificarLocalCuarentena({ type, title, body, meta = {} }) {
+  return _insertLocalNotification(type, title, body, meta)
 }

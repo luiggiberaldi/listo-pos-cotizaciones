@@ -117,8 +117,9 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
   const [rifPrefijo, setRifPrefijo] = useState('V')
   const [errores, setErrores] = useState({})
   const [errorGeneral, setErrorGeneral] = useState('')
-  // OP-2026-113 Fase 5: clientes parecidos (aviso amarillo, no bloquea)
+  // OP-2026-113 Fase 5 + OP-2026-137: clientes parecidos (aviso amarillo) y bandera de cuarentena
   const [parecidos, setParecidos] = useState(null)
+  const [iraACuarentena, setIraACuarentena] = useState(false)
   // Los botones quedan fijos abajo y tapaban el aviso: al aparecer, se lleva a la vista (revisión en pantalla, Fase 8).
   const avisoParecidosRef = useRef(null)
   useEffect(() => {
@@ -175,7 +176,7 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
     // Limpiar error del campo al escribir
     if (errores[name]) setErrores(prev => ({ ...prev, [name]: '' }))
     if (errorGeneral) setErrorGeneral('')
-    if (parecidos) setParecidos(null)
+    if (parecidos) { setParecidos(null); setIraACuarentena(false) }
   }
 
   function validar() {
@@ -290,11 +291,16 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
           })
           if (resP.ok) {
             const dataP = await resP.json()
-            if (dataP.parecidos?.length) { setParecidos(dataP.parecidos); return }
+            if (dataP.parecidos?.length) {
+              setParecidos(dataP.parecidos)
+              setIraACuarentena(!!dataP.ira_a_cuarentena)
+              return
+            }
           }
         } catch { /* el aviso nunca impide guardar */ }
       }
       setParecidos(null)
+      setIraACuarentena(false)
 
       let resultado
       if (esEdicion) {
@@ -302,7 +308,14 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
       } else {
         resultado = await crearCliente.mutateAsync(camposFinales)
       }
-      showToast(esEdicion ? 'Cliente actualizado' : 'Cliente registrado', 'success')
+      if (!esEdicion && resultado?.en_cuarentena) {
+        showToast(
+          'Cliente guardado en espera de revisión por Administración/Jefe (mismo número de documento con otra letra). Te avisaremos al aprobarlo.',
+          'warning'
+        )
+      } else {
+        showToast(esEdicion ? 'Cliente actualizado' : 'Cliente registrado', 'success')
+      }
       onSuccess?.(resultado)
     } catch (err) {
       const msg = err.message ?? 'Ocurrió un error. Intenta de nuevo.'
@@ -567,15 +580,19 @@ export default function ClienteForm({ cliente = null, onSuccess, onCancel, compa
                 </li>
               ))}
           </ul>
-          <p className="text-xs text-amber-700">Revisa que no sea el mismo cliente. Si lo es, pide a administración que te lo asigne en lugar de crear otro.</p>
+          <p className="text-xs text-amber-700">
+            {iraACuarentena && !esEdicion
+              ? 'Si lo creas de todos modos, quedará guardado pero desactivado en espera de revisión por Administración o Jefe.'
+              : 'Revisa que no sea el mismo cliente. Si lo es, pide a administración que te lo asigne en lugar de crear otro.'}
+          </p>
           <div className="flex gap-2 pt-1">
-            <button type="button" onClick={() => setParecidos(null)} disabled={cargando}
+            <button type="button" onClick={() => { setParecidos(null); setIraACuarentena(false) }} disabled={cargando}
               className="flex-1 py-2 rounded-lg border border-amber-300 bg-white text-amber-800 font-semibold hover:bg-amber-100">
               Revisar
             </button>
             <button type="button" onClick={() => handleSubmit(null, { saltarParecidos: true })} disabled={cargando}
               className="flex-1 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold">
-              {esEdicion ? 'Guardar de todos modos' : 'Crear de todos modos'}
+              {esEdicion ? 'Guardar de todos modos' : (iraACuarentena ? 'Enviar a revisión' : 'Crear de todos modos')}
             </button>
           </div>
         </div>

@@ -15,7 +15,7 @@ import { groqFetch, groqCounters } from './api/lib/groq.js'
 import { logToSystem, registrarAuditoria } from './api/lib/audit.js'
 import { registrarPeticionPortero } from './api/lib/portero.js'
 import { sendWebPush } from './api/lib/webpush.js'
-import { handleListarClientes, handleCheckRif, handleClientesLookup, handleReasignarCliente, handleReasignarClientesBulk, handlePreviewReasignacion, handleBuscarParecidos, handleRevisionClientes, handleCrearCliente, handleActualizarCliente, handleBorrarCliente, handleActivarCliente, handleGetPrestamosCliente, handleDevolverPrestamo, handleFacturarPrestamo } from './api/handlers/clientes.js'
+import { handleListarClientes, handleCheckRif, handleClientesLookup, handleReasignarCliente, handleReasignarClientesBulk, handlePreviewReasignacion, handleBuscarParecidos, handleRevisionClientes, handleListarCuarentenaClientes, handleResolverCuarentenaCliente, handleAvisosCuarentenaVendedor, handleCrearCliente, handleActualizarCliente, handleBorrarCliente, handleActivarCliente, handleGetPrestamosCliente, handleDevolverPrestamo, handleFacturarPrestamo } from './api/handlers/clientes.js'
 import { handlePush } from './api/handlers/push.js'
 import { handleLogFromClient, handleGetLogs, handleGetLogStats, handleDownloadLogs, handleAnalyzeLogs, handlePurgeLogs } from './api/handlers/logs.js'
 import { handleGetAudit, handleGetAuditStats, handleGetAuditCambios, handleGetAuditHistoria, handleGetAuditPeticiones, handleVerificarCadenaAuditoria, handleAnalyzeAudit } from './api/handlers/audit.js'
@@ -309,6 +309,17 @@ const worker = {
     // OP-2026-113 Fase 7: listados de revisión (solo administración, jefe y desarrollador)
     if (url.pathname === '/api/clientes/revision' && request.method === 'GET') {
       return handleRevisionClientes(request, env);
+    }
+
+    // OP-2026-137: bandeja de cuarentena por mismo número y distinto prefijo (solo administración y jefe)
+    if (url.pathname === '/api/clientes/cuarentena' && request.method === 'GET') {
+      return handleListarCuarentenaClientes(request, env);
+    }
+    if (url.pathname === '/api/clientes/cuarentena/resolver' && request.method === 'POST') {
+      return handleResolverCuarentenaCliente(request, env);
+    }
+    if (url.pathname === '/api/clientes/cuarentena/avisos' && request.method === 'GET') {
+      return handleAvisosCuarentenaVendedor(request, env);
     }
 
     // ── API: vista previa de comisiones que pasarían al reasignar (OP-2026-113) ──
