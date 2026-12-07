@@ -36,11 +36,12 @@ export function useDashboardMetrics(periodo = 'mes') {
     },
     enabled: Boolean(allowed),
     meta: { sensitive: true },
-    staleTime: 0,
-    gcTime: 0,
+    // OP-2026-138: sin reloj de 60s ni recarga al volver de otra ventana;
+    // el Inicio se actualiza en vivo vía useRealtimeSync cuando ocurre una venta o abono.
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 2,
     retry: false,
-    refetchOnWindowFocus: true,
-    refetchInterval: 60000,
+    refetchOnWindowFocus: false,
     placeholderData: undefined,
   })
   // También rechazar datos ya cacheados: enabled=false NO impide leer el caché.

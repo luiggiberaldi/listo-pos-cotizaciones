@@ -57,9 +57,36 @@ export const TABLAS_INMEDIATAS = [
   // OP-2026-061: la deuda de un cliente y su historial se ven al instante en las pantallas abiertas,
   // aunque el cambio venga de otra computadora o de una corrección hecha directo en la base.
   // (Antes 'clientes' solo marcaba el dato como viejo y la pantalla seguía mostrando la deuda anterior.)
+  // OP-2026-138: un abono actualiza cuentas_por_cobrar y la ficha abierta (cliente-fresco),
+  // mientras que el saldo en la lista de clientes se parchea en memoria desde el evento UPDATE
+  // de clientes (0 bytes extra en vez de re-descargar 1,26 MB en cada dispositivo).
   { tabla: 'clientes',              keys: [CLIENTES_KEY, ['clientes-cuarentena'], ['clientes-cuarentena-avisos']], debounceMs: 1000 },
-  { tabla: 'cuentas_por_cobrar',    keys: [CXC_KEY, CLIENTES_KEY],         debounceMs: 1000 },
+  { tabla: 'cuentas_por_cobrar',    keys: [CXC_KEY, ['cliente-fresco']], debounceMs: 1000 },
 ]
+
+// OP-2026-138: actualiza en caché un solo cliente ante un UPDATE de postgres_changes
+// sin volver a descargar los 1.370+ clientes (1,26 MB por dispositivo).
+export function parchearClienteEnLista(lista, nuevo) {
+  if (!Array.isArray(lista) || !nuevo?.id) return lista
+  let cambio = false
+  const siguiente = lista.map((c) => {
+    if (!c || c.id !== nuevo.id) return c
+    cambio = true
+    return {
+      ...c,
+      ...(nuevo.nombre !== undefined ? { nombre: nuevo.nombre } : {}),
+      ...(nuevo.rif_cedula !== undefined ? { rif_cedula: nuevo.rif_cedula } : {}),
+      ...(nuevo.telefono !== undefined ? { telefono: nuevo.telefono } : {}),
+      ...(nuevo.activo !== undefined ? { activo: nuevo.activo } : {}),
+      ...(nuevo.saldo_pendiente !== undefined ? { saldo_pendiente: nuevo.saldo_pendiente } : {}),
+      ...(nuevo.saldo_a_favor !== undefined ? { saldo_a_favor: nuevo.saldo_a_favor } : {}),
+      ...(nuevo.pendiente_revision_duplicado !== undefined ? { pendiente_revision_duplicado: nuevo.pendiente_revision_duplicado } : {}),
+      ...(nuevo.revision_duplicado_motivo !== undefined ? { revision_duplicado_motivo: nuevo.revision_duplicado_motivo } : {}),
+      ...(nuevo.tipo_cliente !== undefined ? { tipo_cliente: nuevo.tipo_cliente } : {}),
+    }
+  })
+  return cambio ? siguiente : lista
+}
 
 // OP-2026-135: espera progresiva (5s → 15s → 30s → 60s) con límite de intentos
 // para evitar bucles infinitos de SocketJoinRateLimitReached en Supabase Realtime.
@@ -146,8 +173,17 @@ export function useRealtimeSync() {
           () => debouncedInvalidate(tabla, keys, 'none', debounceMs))
       }
       for (const { tabla, keys, debounceMs } of TABLAS_INMEDIATAS) {
-        ch.on('postgres_changes', { event: '*', schema: 'public', table: tabla },
-          () => debouncedInvalidate(tabla, keys, 'active', debounceMs))
+        ch.on('postgres_changes', { event: '*', schema: 'public', table: tabla }, (payload) => {
+          // OP-2026-138: en UPDATE de clientes (ej. cambio de saldo por un abono), parchear
+          // el registro en memoria en lugar de re-descargar toda la tabla (1,26 MB).
+          if (tabla === 'clientes' && payload?.eventType === 'UPDATE' && payload?.new?.id) {
+            qc.setQueriesData({ queryKey: CLIENTES_KEY }, (old) => parchearClienteEnLista(old, payload.new))
+            qc.invalidateQueries({ queryKey: ['cliente-fresco', payload.new.id], refetchType: 'active' })
+            debouncedInvalidate('clientes-cuarentena', [['clientes-cuarentena'], ['clientes-cuarentena-avisos']], 'active', debounceMs)
+            return
+          }
+          debouncedInvalidate(tabla, keys, 'active', debounceMs)
+        })
       }
 
       dbCh.current = ch
@@ -237,12 +273,15 @@ export function useRealtimeSync() {
       }
       if (document.visibilityState === 'visible') {
         resumePausedChannels()
-        if (hiddenAt && Date.now() - hiddenAt < 3 * 60 * 1000) return
+        const ocultoMs = hiddenAt ? (Date.now() - hiddenAt) : 0
+        if (hiddenAt && ocultoMs < 3 * 60 * 1000) return
         qc.invalidateQueries({ queryKey: INVENTARIO_KEY, refetchType: 'active' })
         qc.invalidateQueries({ queryKey: DESPACHOS_KEY, refetchType: 'active' })
-        // OP-2026-061: también clientes y cuentas por cobrar al volver a la app
-        qc.invalidateQueries({ queryKey: CLIENTES_KEY, refetchType: 'active' })
         qc.invalidateQueries({ queryKey: CXC_KEY, refetchType: 'active' })
+        // OP-2026-138: solo re-descargar la lista entera de clientes si la app estuvo >15 min oculta.
+        if (!hiddenAt || ocultoMs >= 15 * 60 * 1000) {
+          qc.invalidateQueries({ queryKey: CLIENTES_KEY, refetchType: 'active' })
+        }
       }
     }
     document.addEventListener('visibilitychange', handleVisibilityChange)

@@ -152,6 +152,7 @@
 | OP-2026-135 | 2026-12-06 | Corrección bucle reconexión Tiempo Real (`useRealtimeSync`) + Vigilante de Salud Supabase en Auditor nocturno | Publicado 2026-12-06 (0 cambios en BD) | [#140](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/140) · `e086c800` | [OP-2026-135_fix-realtime-y-vigilante-salud-supabase.md](OP-2026-135_fix-realtime-y-vigilante-salud-supabase.md) |
 | OP-2026-136 | 2026-12-06 | Respaldo diario automático y cifrado (AES-256, 3:00 a. m. VE, 14 días) en GitHub Actions para plan gratis | Publicado y activo 2026-12-06 (0 cambios en BD) | [#141](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/141) · `3f8b0b59` | [OP-2026-136_respaldo-diario-cifrado-nube.md](OP-2026-136_respaldo-diario-cifrado-nube.md) |
 | OP-2026-137 | 2026-12-07 | Cuarentena por documento con distinto prefijo, avisos en vivo, modal con confirmación y eliminar clientes para Administración | Publicado en producción 2026-12-07 (migración `331`; 158/158 suites OK) | [#143](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/143) · `f3b25872` | [OP-2026-137_cuarentena-prefijo-documento.md](OP-2026-137_cuarentena-prefijo-documento.md) · [plan](../plans/OP-2026-137_plan-cuarentena-prefijo-documento.md) |
+| OP-2026-138 | 2026-12-07 | Ahorro de consumo PostgREST Egress en Supabase (parcheo en memoria de clientes y fin de polling en Inicio/Inventario/Cuarentena) | En desarrollo (`construacero-op138`, 0 cambios en BD); producción sin tocar | — | [OP-2026-138_ahorro-egress-supabase.md](OP-2026-138_ahorro-egress-supabase.md) · [plan](../plans/OP-2026-138_plan-ahorro-egress-supabase.md) |
 
 ## Carpetas de referencia
 
@@ -164,7 +165,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-138**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-139**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.
