@@ -64,6 +64,7 @@ function formatOperatorPayload(operator, markup_pct) {
     comision_pct: operator.comision_pct ?? null,
     comision_pct_cabilla: operator.comision_pct_cabilla ?? null,
     es_externo: !!operator.es_externo,
+    permisos: operator.permisos && typeof operator.permisos === 'object' ? operator.permisos : {},
   }
 }
 
@@ -86,7 +87,7 @@ export async function handleSwitchOperator(request, env) {
 
     const headers = supaServiceHeaders(env)
     const response = await fetchConTimeout(
-      `${env.SUPABASE_URL}/rest/v1/usuarios?id=eq.${operator_id}&activo=eq.true&cuenta_id=eq.${user.id}&select=id,cuenta_id,activo,nombre,rol,codigo,pin_hash,pin_salt,color,markup_pct,comision_pct,comision_pct_cabilla,es_externo`,
+      `${env.SUPABASE_URL}/rest/v1/usuarios?id=eq.${operator_id}&activo=eq.true&cuenta_id=eq.${user.id}&select=id,cuenta_id,activo,nombre,rol,codigo,pin_hash,pin_salt,color,markup_pct,comision_pct,comision_pct_cabilla,es_externo,permisos`,
       { headers },
     )
     if (!response.ok) return jsonError('Error al buscar operador', 500, request)

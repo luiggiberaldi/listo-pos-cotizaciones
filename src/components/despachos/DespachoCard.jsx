@@ -478,7 +478,7 @@ export default memo(function DespachoCard({ despacho, onCambiarEstado, onAnular,
   async function fetchItemsDespacho() {
     const res = await supabase
       .from('notas_despacho_items')
-      .select('id, producto_id, codigo_snap, nombre_snap, unidad_snap, cantidad, precio_unit_usd, total_linea_usd, orden, es_prestamo, productos(categoria)')
+      .select('id, producto_id, codigo_snap, nombre_snap, unidad_snap, cantidad, precio_unit_usd, precio_personalizado, precio_lista_usd, total_linea_usd, orden, es_prestamo, productos(categoria)')
       .eq('despacho_id', despacho.id)
       .order('orden')
     if (res.error) throw new Error(res.error.message || 'Sin items en caché — conecta a internet al menos una vez para imprimir offline')
@@ -1006,6 +1006,14 @@ export default memo(function DespachoCard({ despacho, onCambiarEstado, onAnular,
                 <Handshake size={10} /> Mixto
               </span>
             )
+          )}
+          {itemsDelDespacho.some(it => Boolean(it.precio_personalizado)) && (
+            <span
+              className="inline-flex items-center gap-1 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded border border-amber-300/60 shadow-sm uppercase tracking-wider leading-none shrink-0 select-none"
+              title="Este despacho incluye uno o más productos con precio personalizado"
+            >
+              Precio personalizado
+            </span>
           )}
           {despacho.tiene_devoluciones && (
             <span className="inline-flex items-center gap-1 bg-amber-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded border border-amber-400/50 shadow-sm uppercase tracking-wider leading-none shrink-0 select-none" title="Este despacho tiene devoluciones parciales registradas">

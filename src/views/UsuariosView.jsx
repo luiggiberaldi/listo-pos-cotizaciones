@@ -82,7 +82,7 @@ const ROL_CONFIG = {
 // ─── Formulario crear usuario ─────────────────────────────────────────────────
 function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
   const primerColorLibre = primerColorDisponible(coloresUsados) ?? COLORES_VENDEDOR[0]
-  const [campos, setCampos] = useState({ nombre: '', pin: '', rol: 'vendedor', color: primerColorLibre, telefono: '', es_externo: false })
+  const [campos, setCampos] = useState({ nombre: '', pin: '', rol: 'vendedor', color: primerColorLibre, telefono: '', es_externo: false, editar_precios_cotizacion: false })
   const [mostrarPass, setMostrarPass] = useState(false)
   const [error, setError] = useState('')
 
@@ -102,6 +102,7 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
       color: campos.es_externo ? COLOR_EXTERNO : campos.color,
       telefono: campos.telefono.trim() || undefined,
       es_externo: campos.es_externo,
+      permisos: { editar_precios_cotizacion: Boolean(campos.editar_precios_cotizacion) },
     })
   }
 
@@ -197,6 +198,21 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
         </label>
       )}
 
+      {/* OP-2026-139: Llavero de permisos especiales */}
+      <label className="flex items-center gap-3 bg-indigo-50/50 border border-indigo-200/70 p-3 rounded-xl cursor-pointer hover:bg-indigo-50 transition-colors">
+        <input
+          type="checkbox"
+          checked={Boolean(campos.editar_precios_cotizacion)}
+          onChange={e => cambiar('editar_precios_cotizacion', e.target.checked)}
+          className="w-4.5 h-4.5 border-indigo-300 text-indigo-600 focus:ring-indigo-500 rounded cursor-pointer accent-indigo-600"
+          disabled={cargando}
+        />
+        <div className="space-y-0.5">
+          <span className="text-xs font-bold text-indigo-900 select-none block">Puede editar precios en cotizaciones y venta rápida</span>
+          <span className="text-[10px] text-indigo-700 select-none block">Habilita "Otro precio" en la cesta (con aviso si queda bajo costo y confirmación al pasar a despacho).</span>
+        </div>
+      </label>
+
       {/* Color del usuario */}
       <div className="space-y-1.5">
         <label className="text-xs font-bold text-slate-500 ml-1">Color del usuario</label>
@@ -262,6 +278,7 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
     color: usuario.color || COLORES_VENDEDOR[0],
     telefono: telNorm,
     es_externo: !!usuario.es_externo,
+    editar_precios_cotizacion: Boolean(usuario.permisos?.editar_precios_cotizacion),
   })
   const [mostrarPin, setMostrarPin] = useState(false)
   const [error, setError] = useState('')
@@ -292,6 +309,10 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
       color: campos.es_externo ? COLOR_EXTERNO : campos.color,
       telefono: campos.telefono.trim(),
       es_externo: campos.es_externo,
+      permisos: {
+        ...(usuario.permisos && typeof usuario.permisos === 'object' ? usuario.permisos : {}),
+        editar_precios_cotizacion: Boolean(campos.editar_precios_cotizacion),
+      },
       markup_pct: null,
       comision_pct: null,
       comision_pct_cabilla: null,
@@ -385,6 +406,21 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
           </div>
         </label>
       )}
+
+      {/* OP-2026-139: Llavero de permisos especiales */}
+      <label className="flex items-center gap-3 bg-indigo-50/50 border border-indigo-200/70 p-3 rounded-xl cursor-pointer hover:bg-indigo-50 transition-colors">
+        <input
+          type="checkbox"
+          checked={Boolean(campos.editar_precios_cotizacion)}
+          onChange={e => setCampos(p => ({ ...p, editar_precios_cotizacion: e.target.checked }))}
+          className="w-4.5 h-4.5 border-indigo-300 text-indigo-600 focus:ring-indigo-500 rounded cursor-pointer accent-indigo-600"
+          disabled={cargando}
+        />
+        <div className="space-y-0.5">
+          <span className="text-xs font-bold text-indigo-900 select-none block">Puede editar precios en cotizaciones y venta rápida</span>
+          <span className="text-[10px] text-indigo-700 select-none block">Habilita "Otro precio" en la cesta (con aviso si queda bajo costo y confirmación al pasar a despacho).</span>
+        </div>
+      </label>
 
       {/* Color del usuario */}
       <div className="space-y-1.5">

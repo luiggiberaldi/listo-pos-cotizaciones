@@ -74,7 +74,7 @@ export async function revokeOperatorSession(env, token, accountId) {
 }
 
 const operatorQuery = (operatorId, accountId) =>
-  `usuarios?id=eq.${operatorId}&cuenta_id=eq.${accountId}&activo=eq.true&select=id,cuenta_id,activo,nombre,rol,color,markup_pct,comision_pct,comision_pct_cabilla,es_externo,pin_hash,pin_salt`
+  `usuarios?id=eq.${operatorId}&cuenta_id=eq.${accountId}&activo=eq.true&select=id,cuenta_id,activo,nombre,rol,color,markup_pct,comision_pct,comision_pct_cabilla,es_externo,permisos,pin_hash,pin_salt`
 
 // operatorIdHint (cabecera X-Operator-Id): permite pedir la sesión y el operador A LA VEZ (una ida y
 // vuelta menos a la base). Es solo una pista: la sesión guardada sigue mandando y todas las
@@ -104,7 +104,7 @@ export async function resolveOperatorSession(env, token, accountId, operatorIdHi
       virtualDeveloper: true,
       operator: {
         id: SUPER_ADMIN_UUID, cuenta_id: accountId, nombre: 'Desarrollador',
-        rol: 'desarrollador', color: '#8b5cf6', markup_pct: null, es_externo: false,
+        rol: 'desarrollador', color: '#8b5cf6', markup_pct: null, es_externo: false, permisos: {},
       },
     }
   }
@@ -130,6 +130,7 @@ export async function resolveOperatorSession(env, token, accountId, operatorIdHi
       rol: operator.rol, color: operator.color, markup_pct: operator.markup_pct ?? null,
       comision_pct: operator.comision_pct ?? null, comision_pct_cabilla: operator.comision_pct_cabilla ?? null,
       es_externo: !!operator.es_externo,
+      permisos: operator.permisos && typeof operator.permisos === 'object' ? operator.permisos : {},
     },
   }
 }

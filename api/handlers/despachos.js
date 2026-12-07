@@ -244,7 +244,7 @@ export async function handleCrearDespacho(request, env) {
     const ciSnap = await fetch(
       `${env.SUPABASE_URL}/rest/v1/cotizacion_items` +
       `?cotizacion_id=eq.${cotizacionId}` +
-      `&select=producto_id,codigo_snap,nombre_snap,unidad_snap,cantidad,precio_unit_usd,descuento_pct,total_linea_usd,orden,origen` +
+      `&select=producto_id,codigo_snap,nombre_snap,unidad_snap,cantidad,precio_unit_usd,precio_personalizado,precio_lista_usd,descuento_pct,total_linea_usd,orden,origen` +
       `&order=orden.asc`,
       { headers }
     );
@@ -307,6 +307,8 @@ export async function handleCrearDespacho(request, env) {
       precio_original:   Number(item.precio_unit_usd),
       cantidad:          Number(item.cantidad),
       precio_unit_usd:   Number(item.precio_unit_usd),
+      precio_personalizado: Boolean(item.precio_personalizado),
+      precio_lista_usd:  item.precio_personalizado && item.precio_lista_usd != null ? Number(item.precio_lista_usd) : null,
       descuento_pct:     Number(item.descuento_pct || 0),
       total_linea_usd:   Number(item.total_linea_usd),
       orden:             item.orden ?? i,

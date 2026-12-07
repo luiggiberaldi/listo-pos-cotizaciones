@@ -286,7 +286,7 @@ export function useStockCheckDespachos(despachos = [], { enabled = true } = {}) 
       const results = await Promise.all(batches.map(batch =>
         supabase
           .from('notas_despacho_items')
-          .select('despacho_id, id, producto_id, codigo_snap, nombre_snap, unidad_snap, cantidad, precio_unit_usd, total_linea_usd, orden, es_prestamo, productos(categoria)')
+          .select('despacho_id, id, producto_id, codigo_snap, nombre_snap, unidad_snap, cantidad, precio_unit_usd, precio_personalizado, precio_lista_usd, total_linea_usd, orden, es_prestamo, productos(categoria)')
           .in('despacho_id', batch)
           .order('orden')
       ))

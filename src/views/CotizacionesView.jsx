@@ -338,6 +338,13 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
 
   const numDisplay = `COT-${String(cotizacion?.numero || 0).padStart(5, '0')}`
 
+  const [confirmadoPrecioPers, setConfirmadoPrecioPers] = useState(false)
+  const itemsPrecioPersonalizado = useMemo(
+    () => (Array.isArray(items) ? items.filter(it => Boolean(it.precio_personalizado)) : []),
+    [items]
+  )
+  const requiereConfirmarPrecioPers = itemsPrecioPersonalizado.length > 0
+
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 lg:p-6 bg-slate-900/60 backdrop-blur-sm">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-100 w-full max-w-5xl max-h-[92vh] flex flex-col">
@@ -956,6 +963,33 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
               {propuestaCodCuadrado ? <span>✓</span> : (totalPropuestaCod - montoCodRequerido > 0.02) ? <span>Sobran {fmtUsd(totalPropuestaCod - montoCodRequerido)}</span> : <span>Faltan {fmtUsd(Math.abs(totalPropuestaCod - montoCodRequerido))}</span>}
             </div>
           )}
+          {requiereConfirmarPrecioPers && (
+            <div className="mx-5 mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 space-y-2">
+              <p className="font-bold text-amber-900">
+                ⚠ Esta cotización tiene {itemsPrecioPersonalizado.length} producto{itemsPrecioPersonalizado.length > 1 ? 's' : ''} con precio personalizado:
+              </p>
+              <ul className="space-y-0.5 text-[11px] text-amber-900 list-disc pl-4">
+                {itemsPrecioPersonalizado.map((it, idx) => (
+                  <li key={it.id || `${it.producto_id}-${idx}`}>
+                    <span className="font-semibold">{it.nombre_snap}</span>
+                    {it.precio_lista_usd != null ? ` — Lista ${fmtUsd(it.precio_lista_usd)} → ` : ' — '}
+                    <span className="font-black">Personalizado {fmtUsd(it.precio_unit_usd)}</span>
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={confirmadoPrecioPers}
+                  onChange={e => setConfirmadoPrecioPers(e.target.checked)}
+                  className="w-4 h-4 accent-amber-600 rounded cursor-pointer"
+                />
+                <span className="font-bold text-amber-950">
+                  Confirmo pasar a despacho conservando estos precios personalizados
+                </span>
+              </label>
+            </div>
+          )}
           <div className="flex gap-3 px-5 py-3">
             <button onClick={handleCerrar} disabled={cargando}
               className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition-colors disabled:opacity-50 whitespace-nowrap">
@@ -981,6 +1015,7 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
               }} disabled={
                 cargando ||
                 items.length === 0 ||
+                (requiereConfirmarPrecioPers && !confirmadoPrecioPers) ||
                 !(esCod ? (montoCodRequerido > 0.015 && propuestaCodCuadrado) : (pagoInmediatoCuadrado || sinCobro)) ||
                 !cxcVencimientoValido ||
                 (direccionEnvioActiva && (!direccionEnvioEstado || !direccionEnvioCiudad)) ||
