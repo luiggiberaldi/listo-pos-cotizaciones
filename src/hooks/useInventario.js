@@ -234,9 +234,11 @@ export function useInventario({ busqueda = '', categoria = '', page = 0, pageSiz
       return { productos, totalCount, truncado: totalCount > productos.length }
     },
     enabled: !!perfil,
-    staleTime: 1000 * 10,         // 10s — refresco instantáneo de stock real
-    gcTime:    1000 * 60 * 5,
-    refetchOnWindowFocus: true,
+    // OP-2026-138: 2 min en caché y sin recarga al cambiar de pestaña;
+    // las ventas y movimientos de stock invalidan el inventario al instante vía useRealtimeSync.
+    staleTime: 1000 * 60 * 2,
+    gcTime:    1000 * 60 * 10,
+    refetchOnWindowFocus: false,
   })
 }
 

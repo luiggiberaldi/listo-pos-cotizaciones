@@ -28,8 +28,10 @@ export function useClientes(busqueda = '') {
       return await res.json()
     },
     enabled: !!perfil,
-    staleTime: 1000 * 60 * 5,
-    gcTime: 1000 * 60 * 15,
+    // OP-2026-138: 30 min en caché para evitar re-descargar 1,26 MB innecesariamente;
+    // los cambios reales se reflejan al instante por broadcastEntidad y parcheo en memoria.
+    staleTime: 1000 * 60 * 30,
+    gcTime: 1000 * 60 * 60,
   })
 }
 
@@ -269,8 +271,8 @@ export function useCuarentenaClientes(activo) {
   return useQuery({
     queryKey: CUARENTENA_CLIENTES_KEY,
     enabled: !!activo,
-    staleTime: 30_000,
-    refetchInterval: activo ? 45_000 : false,
+    // OP-2026-138: sin refetchInterval de 45s; se actualiza en vivo vía useRealtimeSync.
+    staleTime: 1000 * 60 * 2,
     queryFn: async () => {
       const res = await authFetch('/api/clientes/cuarentena')
       const result = await res.json()
@@ -284,8 +286,8 @@ export function useAvisosCuarentenaVendedor(activo) {
   return useQuery({
     queryKey: CUARENTENA_AVISOS_KEY,
     enabled: !!activo,
-    staleTime: 30_000,
-    refetchInterval: activo ? 45_000 : false,
+    // OP-2026-138: sin refetchInterval de 45s; se actualiza en vivo vía useRealtimeSync.
+    staleTime: 1000 * 60 * 2,
     queryFn: async () => {
       const res = await authFetch('/api/clientes/cuarentena/avisos')
       if (!res.ok) return { avisos: [] }

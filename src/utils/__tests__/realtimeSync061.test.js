@@ -17,9 +17,9 @@ describe('OP-2026-061 — clientes y cuentas por cobrar se actualizan solos', ()
     expect(buscar(TABLAS_INMEDIATAS, 'clientes')?.keys).toEqual([['clientes'], ['clientes-cuarentena'], ['clientes-cuarentena-avisos']])
   })
 
-  it('un abono o cargo nuevo actualiza la ficha (cuentas por cobrar) y la deuda del cliente', () => {
+  it('un abono o cargo nuevo actualiza la ficha (cuentas por cobrar) y el cliente abierto sin re-descargar 1.370+ clientes', () => {
     const cxc = buscar(TABLAS_INMEDIATAS, 'cuentas_por_cobrar')
-    expect(cxc?.keys).toEqual([['cuentas-cobrar'], ['clientes']])
+    expect(cxc?.keys).toEqual([['cuentas-cobrar'], ['cliente-fresco']])
     expect(cxc.debounceMs).toBeLessThanOrEqual(1000)
   })
 

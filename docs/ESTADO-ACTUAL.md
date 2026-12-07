@@ -20,7 +20,7 @@
 
 - **Abonos en un solo paso (`OP-2026-059`, `OP-2026-123`):** cada abono valida monto, evita doble clic, permite **pagos combinados** y maneja **sobrantes** (Saldo a Favor, Vuelto o Ajuste a deuda exacta) cuadrando el Cierre Diario sin doble conteo. Anular un movimiento lo anula en pareja con motivo y guarda copia en `cxc_movimientos_borrados`.
 - **Pantalla "Por cobrar" simplificada (`OP-2026-114`, `OP-2026-120`):** abre en "Todas las deudas" con 3 números principales (Te deben · Vencido · Cobrado), semáforo único y lista ordenada por urgencia. Los recuadros de cuadre solo aparecen si algo no cuadra.
-- **Actualización en vivo (`OP-2026-061`, `OP-2026-135`):** la deuda y el historial del cliente se refrescan solos en pantallas abiertas sin recargar, con reconexión progresiva (5 s → 60 s), límite de intentos y pausa en segundo plano para evitar bloqueos de Tiempo Real.
+- **Actualización en vivo y ahorro de datos (`OP-2026-061`, `OP-2026-135`, `OP-2026-138`):** la deuda y el historial del cliente se refrescan solos en pantallas abiertas parcheando el cliente en memoria sin re-descargar la lista completa, sin relojes repetitivos en Inicio/Inventario/Cuarentena y con reconexión progresiva (5 s → 60 s) para cuidar el plan gratis de Supabase.
 
 ## 3. Inventario, préstamos y devoluciones
 
