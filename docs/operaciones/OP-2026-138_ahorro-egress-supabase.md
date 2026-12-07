@@ -1,7 +1,7 @@
 # OP-2026-138 — Ahorro de consumo de datos (PostgREST Egress) en Supabase
 
 **Fecha:** 2026-12-07 · **Rama:** `perf/op-138-ahorro-egress-supabase` · **Plan:** [plan](../plans/OP-2026-138_plan-ahorro-egress-supabase.md)
-**Estado:** En desarrollo en carpeta aislada (`construacero-op138`), listo para probar en staging y pasar a producción tras tu "sí". **Base de datos:** 0 migraciones. **Producción:** sin tocar.
+**Estado:** ✅ **Publicado en producción el 2026-12-07** ([PR #144](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/144) · 0 cambios en BD · probado ANTES vs. DESPUÉS en staging: -100 % recargas repetidas en Inicio, Cuarentena y Clientes).
 
 ## En resumen
 
