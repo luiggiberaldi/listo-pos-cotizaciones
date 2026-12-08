@@ -220,12 +220,15 @@ export default function CestaPanel({
                 ⚠ Precio por debajo del costo del producto
               </div>
             )}
-            {(tieneMultiprecios || (puedeEditarPrecios && it.productoId)) && (
+            {(tieneMultiprecios || (puedeEditarPrecios && it.productoId && !String(it.productoId).startsWith('manual-'))) && (
               <div className="space-y-1.5">
                 {(() => {
-                  const tiers = [{ label: 'P1', value: precios.p1 }, { label: 'P2', value: precios.p2 }, { label: 'P3', value: precios.p3 }]
-                    .filter(n => n.value != null && Number(n.value) > 0)
-                  const cols = tiers.length + (puedeEditarPrecios && it.productoId ? 1 : 0)
+                  const tiers = precios
+                    ? [{ label: 'P1', value: precios.p1 }, { label: 'P2', value: precios.p2 }, { label: 'P3', value: precios.p3 }]
+                        .filter(n => n.value != null && Number(n.value) > 0)
+                    : [{ label: 'P1', value: Number(it.precioListaUsd || it.precioUnitUsd || 0) }]
+                        .filter(n => n.value > 0)
+                  const cols = tiers.length + (puedeEditarPrecios && it.productoId && !String(it.productoId).startsWith('manual-') ? 1 : 0)
                   return (
                     <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(1, cols)}, 1fr)` }}>
                       {tiers.map(n => {
@@ -294,7 +297,7 @@ export default function CestaPanel({
                           e.preventDefault()
                           const v = parseFloat(precioDraft)
                           if (!isNaN(v) && v >= 0) {
-                            const listaRef = Number(precios.p1 || it.precioListaUsd || it.precioUnitUsd || 0)
+                            const listaRef = Number(precios?.p1 || it.precioListaUsd || it.precioUnitUsd || 0)
                             onPrecioPersonalizado?.(idx, v, true, listaRef)
                             setEditandoPrecioIdx(null)
                           }
@@ -311,7 +314,7 @@ export default function CestaPanel({
                       onClick={() => {
                         const v = parseFloat(precioDraft)
                         if (!isNaN(v) && v >= 0) {
-                          const listaRef = Number(precios.p1 || it.precioListaUsd || it.precioUnitUsd || 0)
+                          const listaRef = Number(precios?.p1 || it.precioListaUsd || it.precioUnitUsd || 0)
                           onPrecioPersonalizado?.(idx, v, true, listaRef)
                           setEditandoPrecioIdx(null)
                         }

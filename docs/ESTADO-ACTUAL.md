@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Construacero hoy
 
-**Última actualización:** 2026-12-07 · **Última migración en producción:** `331` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
+**Última actualización:** 2026-12-08 · **Última migración en producción:** `332` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
 
 ## En resumen
 
@@ -14,7 +14,7 @@
 - **Cotizaciones (`OP-2026-069`):** se guardan directo en el servidor con aviso honesto si hay fallo de red y reenvío seguro sin duplicados. Las cotizaciones sin movimiento vencen a los 30 días y se borran al año con respaldo.
 - **Validación estricta (`OP-2026-124`):** una cotización solo pasa a "aceptada" después de validar que el despacho se creó bien; no se puede aprobar un despacho sin productos (salvo servicios/artículos externos); el botón "Reutilizar despacho" copia todos los datos correctamente.
 - **Edición por vendedores (`OP-2026-070`):** los vendedores pueden editar productos y cantidades de **sus** despachos que esperan aprobación (a precios de lista, sin tocar pagos).
-- **Llavero de permisos y precios personalizados (`OP-2026-139`):** los usuarios cuentan con permisos individuales editables (`usuarios.permisos`). Con la llave `editar_precios_cotizacion` (encendida en `EMPRESA`, rol `vendedor_sin_comision`), pueden usar precios personalizados en Cotizaciones y Venta rápida con aviso si quedan bajo costo y confirmación obligatoria al pasar a Despacho.
+- **Llavero de permisos y precios personalizados (`OP-2026-139`, `OP-2026-140`):** los usuarios cuentan con permisos individuales editables (`usuarios.permisos`). **Jefe** y **Desarrollador** traen activa **de fábrica** la edición de precios, y cualquier otro usuario con la llave `editar_precios_cotizacion` (encendida en `EMPRESA`, rol `vendedor_sin_comision`) puede usar precios personalizados en todos los productos (de 1 o varios precios) en Cotizaciones y Venta rápida, con aviso si quedan bajo costo y confirmación obligatoria al pasar a Despacho.
 - **Sesión y buscador (`OP-2026-035`, `OP-2026-072`, `OP-2026-080`):** sesión PIN dura 12 horas; el buscador entiende fracciones (`1/2`) y barras `/`; las vistas principales usan solo cuadrícula adaptada a celular.
 
 ## 2. Cuentas por Cobrar (CxC) y abonos

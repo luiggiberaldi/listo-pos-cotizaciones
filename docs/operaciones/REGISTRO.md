@@ -154,6 +154,7 @@
 | OP-2026-137 | 2026-12-07 | Cuarentena por documento con distinto prefijo, avisos en vivo, modal con confirmación y eliminar clientes para Administración | Publicado en producción 2026-12-07 (migración `331`; 158/158 suites OK) | [#143](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/143) · `f3b25872` | [OP-2026-137_cuarentena-prefijo-documento.md](OP-2026-137_cuarentena-prefijo-documento.md) · [plan](../plans/OP-2026-137_plan-cuarentena-prefijo-documento.md) |
 | OP-2026-138 | 2026-12-07 | Ahorro de consumo PostgREST Egress en Supabase (parcheo en memoria de clientes y fin de polling en Inicio/Inventario/Cuarentena) | Publicado en producción 2026-12-07 (0 cambios en BD; benchmark staging OK) | [#144](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/144) · `a564d469` | [OP-2026-138_ahorro-egress-supabase.md](OP-2026-138_ahorro-egress-supabase.md) · [plan](../plans/OP-2026-138_plan-ahorro-egress-supabase.md) |
 | OP-2026-139 | 2026-12-07 | Llavero de permisos en `EMPRESA` (`editar_precios_cotizacion`) y precios personalizados con aviso bajo costo y confirmación en Despacho/Venta rápida | Publicado en producción 2026-12-07 (migración `332` + 6/6 navegador staging OK) | [#145](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/145) | [OP-2026-139_permisos-empresa-precio-personalizado.md](OP-2026-139_permisos-empresa-precio-personalizado.md) · [plan](../plans/OP-2026-139_plan-permisos-empresa-precio-personalizado.md) |
+| OP-2026-140 | 2026-12-08 | Corrección de crash en productos de 1 precio (Cotizaciones y Venta rápida) y permiso de editar precios de fábrica para Jefe y Desarrollador | En pruebas (staging) — 0 cambios en BD | — | [OP-2026-140_fix-precio-unico-y-jefe-desarrollador.md](OP-2026-140_fix-precio-unico-y-jefe-desarrollador.md) |
 
 ## Carpetas de referencia
 
@@ -166,7 +167,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-140**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-141**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.

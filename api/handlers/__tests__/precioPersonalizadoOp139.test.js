@@ -43,10 +43,15 @@ describe('OP-2026-139 — Permisos en EMPRESA y precios personalizados', () => {
   beforeEach(() => vi.clearAllMocks())
   afterEach(() => vi.unstubAllGlobals())
 
-  it('puedeEditarPrecios devuelve true solo si editar_precios_cotizacion está encendido', () => {
+  it('puedeEditarPrecios devuelve true para Jefe y Desarrollador de fábrica, o si editar_precios_cotizacion está encendido', () => {
+    expect(puedeEditarPrecios({ rol: 'jefe', permisos: {} })).toBe(true)
+    expect(puedeEditarPrecios({ rol: 'jefe', permisos: null })).toBe(true)
+    expect(puedeEditarPrecios({ rol: 'desarrollador', permisos: {} })).toBe(true)
+    expect(puedeEditarPrecios({ rol: 'desarrollador', permisos: null })).toBe(true)
     expect(puedeEditarPrecios({ rol: 'vendedor_sin_comision', permisos: { editar_precios_cotizacion: true } })).toBe(true)
     expect(puedeEditarPrecios({ rol: 'vendedor_sin_comision', permisos: {} })).toBe(false)
     expect(puedeEditarPrecios({ rol: 'vendedor', permisos: null })).toBe(false)
+    expect(puedeEditarPrecios({ rol: 'administracion', permisos: {} })).toBe(false)
     expect(puedeEditarPrecios(null)).toBe(false)
   })
 
