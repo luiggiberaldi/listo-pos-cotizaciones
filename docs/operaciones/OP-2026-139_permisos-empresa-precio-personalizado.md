@@ -1,7 +1,7 @@
 # OP-2026-139 — Llavero de permisos en `EMPRESA` y precios personalizados
 
 **Fecha:** 2026-12-07 · **Rama:** `feat/op-139-permisos-empresa-precio-personalizado` · **Plan:** [plan](../plans/OP-2026-139_plan-permisos-empresa-precio-personalizado.md)
-**Estado:** ✅ **Probado en staging (`spupqgkdsgohxxfoxydl`) el 2026-12-07** (migración `332` aplicada + 8/8 comprobaciones en vivo + 72/72 pruebas automáticas + compilación limpia). **Producción:** sin tocar (pendiente tu "sí" para aplicar migración `332` y fusionar el PR).
+**Estado:** ✅ **Publicado en producción (`oyfyuszgjwcepjpngclv`) el 2026-12-07** — respaldo previo guardado en `construacero-backups/`, migración `332` aplicada y verificada (permiso `editar_precios_cotizacion` activo en `EMPRESA` y `GRANT SELECT (permisos)` verificado), 6/6 flujos aprobados en navegador real de staging, [PR #145](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/145).
 
 ## En resumen
 
