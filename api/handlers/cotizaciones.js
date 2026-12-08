@@ -58,6 +58,45 @@ async function validarDestinoFleteLocal({ env, headers, cuentaId, transportistaI
   return null
 }
 
+// OP-2026-139: permiso del llavero para usar precios personalizados en cotizaciones y venta rápida.
+export function puedeEditarPrecios(operador) {
+  return Boolean(operador?.permisos?.editar_precios_cotizacion)
+}
+
+/** POST /api/cotizaciones/revisar-precios — indica si algún precio personalizado queda bajo costo (sin exponer costo_usd). */
+export async function handleRevisarPreciosCotizacion(request, env) {
+  const v = await validateOperator(request, env)
+  if (v.error) return v.error
+  const { user, operador, headers } = v
+  if (!puedeEditarPrecios(operador)) {
+    return jsonError('No tienes permiso para usar precios personalizados', 403, request)
+  }
+
+  let body
+  try { body = await request.json() } catch { return jsonError('Body inválido', 400, request) }
+  const items = Array.isArray(body?.items) ? body.items : []
+  const candidatos = items.filter(it => isValidUuid(it?.producto_id) && Number.isFinite(Number(it?.precio_unit_usd)))
+  if (candidatos.length === 0) return json({ bajo_costo_ids: [] }, 200, request)
+
+  const ids = [...new Set(candidatos.map(it => it.producto_id))]
+  const res = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/productos?cuenta_id=eq.${user.id}&id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,costo_usd`,
+    { headers }
+  )
+  if (!res.ok) return json({ bajo_costo_ids: [] }, 200, request)
+  const prods = await res.json()
+  const costoPorId = new Map((Array.isArray(prods) ? prods : []).map(p => [p.id, Number(p.costo_usd || 0)]))
+
+  const bajoCostoIds = []
+  for (const it of candidatos) {
+    const costo = costoPorId.get(it.producto_id)
+    if (costo > 0 && Number(it.precio_unit_usd) < costo) {
+      bajoCostoIds.push(it.producto_id)
+    }
+  }
+  return json({ bajo_costo_ids: [...new Set(bajoCostoIds)] }, 200, request)
+}
+
 // ── Save cotización (service key bypasses RLS for cross-vendor clients) ────
 export async function handleGuardarCotizacion(request, env) {
   const user = await verifyAuth(request, env);
@@ -75,6 +114,10 @@ export async function handleGuardarCotizacion(request, env) {
   if (cotizacionId != null && !isValidUuid(cotizacionId)) return jsonError('cotizacionId inválido', 400, request);
 
   // Validate items
+  const tienePrecioPersonalizado = items.some(it => Boolean(it?.precio_personalizado));
+  if (tienePrecioPersonalizado && !puedeEditarPrecios(user.operador)) {
+    return jsonError('No tienes permiso para usar precios personalizados en cotizaciones', 403, request);
+  }
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!it.nombre_snap) return jsonError(`Item ${i + 1}: nombre requerido`, 400, request);
@@ -150,7 +193,13 @@ export async function handleGuardarCotizacion(request, env) {
       id = row.id;
 
       if (items.length > 0) {
-        const rows = items.map((it, idx) => ({ ...it, cotizacion_id: id, orden: idx }));
+        const rows = items.map((it, idx) => ({
+          ...it,
+          precio_personalizado: Boolean(it.precio_personalizado),
+          precio_lista_usd: it.precio_personalizado && Number.isFinite(Number(it.precio_lista_usd)) ? Number(it.precio_lista_usd) : null,
+          cotizacion_id: id,
+          orden: idx,
+        }));
         const insRes = await fetch(`${env.SUPABASE_URL}/rest/v1/cotizacion_items`, {
           method: 'POST', headers: supaHeaders, body: JSON.stringify(rows),
         });
@@ -190,7 +239,13 @@ export async function handleGuardarCotizacion(request, env) {
 
       let newIds = [];
       if (items.length > 0) {
-        const rows = items.map((it, idx) => ({ ...it, cotizacion_id: id, orden: idx }));
+        const rows = items.map((it, idx) => ({
+          ...it,
+          precio_personalizado: Boolean(it.precio_personalizado),
+          precio_lista_usd: it.precio_personalizado && Number.isFinite(Number(it.precio_lista_usd)) ? Number(it.precio_lista_usd) : null,
+          cotizacion_id: id,
+          orden: idx,
+        }));
         const insRes = await fetch(`${env.SUPABASE_URL}/rest/v1/cotizacion_items?select=id`, {
           method: 'POST', headers: supaHeaders, body: JSON.stringify(rows),
         });
@@ -722,10 +777,16 @@ export async function handleVentaRapida(request, env) {
     }
 
     // 2. Calculate totals
+    const tienePrecioPersonalizadoVR = items.some(it => Boolean(it?.precioPersonalizado || it?.precio_personalizado));
+    if (tienePrecioPersonalizadoVR && !puedeEditarPrecios(operador)) {
+      return jsonError('No tienes permiso para usar precios personalizados en venta rápida', 403, request);
+    }
     let subtotal = 0;
     const cotItems = items.map((it, idx) => {
       const prod = stockMap[it.productoId];
       const esPrestamo = !!it.es_prestamo;
+      const esPers = Boolean(it.precioPersonalizado || it.precio_personalizado);
+      const precioListaRaw = it.precioListaUsd ?? it.precio_lista_usd;
       const linea = esPrestamo ? 0.0000 : Number(it.precioUnitUsd) * Number(it.cantidad);
       if (!esPrestamo) subtotal += linea;
       return {
@@ -736,6 +797,8 @@ export async function handleVentaRapida(request, env) {
         origen:      prod?.id ? 'inventario' : 'externo',
         cantidad:    Number(it.cantidad),
         precio_unit_usd: Number(it.precioUnitUsd),
+        precio_personalizado: esPers,
+        precio_lista_usd: esPers && Number.isFinite(Number(precioListaRaw)) ? Number(precioListaRaw) : null,
         descuento_pct: it.descuentoPct || 0,
         total_linea_usd: Number(linea),
         orden: idx,
@@ -846,6 +909,8 @@ export async function handleVentaRapida(request, env) {
       precio_original:   Number(item.precio_unit_usd),
       cantidad:          Number(item.cantidad),
       precio_unit_usd:   Number(item.precio_unit_usd),
+      precio_personalizado: Boolean(item.precio_personalizado),
+      precio_lista_usd:  item.precio_personalizado && item.precio_lista_usd != null ? Number(item.precio_lista_usd) : null,
       descuento_pct:     Number(item.descuento_pct || 0),
       total_linea_usd:   Number(item.total_linea_usd),
       orden:             item.orden ?? i,

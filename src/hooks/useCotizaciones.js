@@ -234,7 +234,7 @@ export function useCotizacion(id) {
           .maybeSingle(),
         supabase
           .from('cotizacion_items')
-          .select('producto_id, codigo_snap, nombre_snap, unidad_snap, cantidad, precio_unit_usd, descuento_pct, total_linea_usd, orden, origen')
+          .select('producto_id, codigo_snap, nombre_snap, unidad_snap, cantidad, precio_unit_usd, precio_personalizado, precio_lista_usd, descuento_pct, total_linea_usd, orden, origen')
           .eq('cotizacion_id', id)
           .order('orden'),
       ])
@@ -343,6 +343,8 @@ export function useGuardarBorrador() {
         unidad_snap:     it.unidadSnap  || 'und',
         cantidad:        it.cantidad,
         precio_unit_usd: it.precioUnitUsd,
+        precio_personalizado: Boolean(it.precioPersonalizado),
+        precio_lista_usd: it.precioPersonalizado && it.precioListaUsd != null ? Number(it.precioListaUsd) : null,
         descuento_pct:   0,
         total_linea_usd: round2(it.cantidad * it.precioUnitUsd),
         orden:           idx,

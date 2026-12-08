@@ -23,10 +23,12 @@ export function SectionH3({ icon: Icon, children }) {
 // Inspirado en PreciosAlDia: FAB + bottom sheet en móvil, panel lateral en desktop
 export default function CestaPanel({ 
   items, onCambiar, onEliminar, onEditar, subtotal, tasa, onSiguiente, onAnterior, preciosMap = {}, stockMap = {},
-  esPersonal = false, descPct = 10
+  esPersonal = false, descPct = 10, puedeEditarPrecios = false, onPrecioPersonalizado, bajoCostoIds = new Set(),
 }) {
   // 'closed' | 'normal' | 'expanded'
   const [sheetState, setSheetState] = useState('closed')
+  const [editandoPrecioIdx, setEditandoPrecioIdx] = useState(null)
+  const [precioDraft, setPrecioDraft] = useState('')
   const sheetOpen = sheetState !== 'closed'
   const setSheetOpen = (v) => setSheetState(v ? 'expanded' : 'closed')
   const fabRef = useRef(null)
@@ -162,9 +164,18 @@ export default function CestaPanel({
               </div>
             )}
             {/* Fila 2: precio unitario + unidad + controles */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] sm:text-[11px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded">{fmtUsd(it.precioUnitUsd)}</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className={`text-[11px] sm:text-[11px] font-bold px-1.5 py-0.5 rounded ${
+                it.precioPersonalizado
+                  ? 'text-amber-800 bg-amber-100 border border-amber-300'
+                  : 'text-emerald-600 bg-emerald-50'
+              }`}>{fmtUsd(it.precioUnitUsd)}</span>
               <span className="text-[11px] text-slate-400">{it.unidadSnap}</span>
+              {it.precioPersonalizado && (
+                <span className="text-[9px] font-black uppercase tracking-wider bg-amber-500 text-white px-1.5 py-0.5 rounded">
+                  Personalizado
+                </span>
+              )}
               <div className="flex items-center bg-slate-50 rounded-lg border border-slate-100 overflow-hidden ml-auto">
                 <button type="button"
                   onClick={() => it.cantidad <= 1 ? onEliminar(idx) : onCambiar(idx, 'cantidad', Math.max(0.01, it.cantidad - 1))}
@@ -204,24 +215,113 @@ export default function CestaPanel({
                 <Trash2 size={12} className="text-red-400" />
               </button>
             </div>
-            {tieneMultiprecios && (
-              <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${[precios.p1, precios.p2, precios.p3].filter(v => v != null && Number(v) > 0).length}, 1fr)` }}>
-                {[{ label: 'P1', value: precios.p1 }, { label: 'P2', value: precios.p2 }, { label: 'P3', value: precios.p3 }]
-                  .filter(n => n.value != null && Number(n.value) > 0)
-                  .map(n => {
-                    const active = Number(it.precioUnitUsd) === Number(n.value)
-                    return (
-                      <button key={n.label} type="button"
-                        onClick={() => onCambiar(idx, 'precioUnitUsd', Number(n.value))}
-                        className={`flex flex-col items-center justify-center py-1.5 px-1.5 rounded-lg border-2 transition-all active:scale-[0.96] touch-manipulation ${
-                          active ? 'border-primary bg-primary text-white shadow-md' : 'border-slate-200 bg-white text-slate-600'
-                        }`}
-                      >
-                        <span className={`text-[10px] font-bold uppercase tracking-widest ${active ? 'text-white/80' : 'text-slate-400'}`}>{n.label}</span>
-                        <span className={`text-xs font-black ${active ? 'text-white' : 'text-slate-800'}`}>${Number(n.value).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      </button>
-                    )
-                  })}
+            {it.precioPersonalizado && it.productoId && bajoCostoIds?.has?.(it.productoId) && (
+              <div className="flex items-center gap-1 rounded-lg bg-amber-50 border border-amber-300 px-2 py-1 text-[10px] font-bold text-amber-800">
+                ⚠ Precio por debajo del costo del producto
+              </div>
+            )}
+            {(tieneMultiprecios || (puedeEditarPrecios && it.productoId)) && (
+              <div className="space-y-1.5">
+                {(() => {
+                  const tiers = [{ label: 'P1', value: precios.p1 }, { label: 'P2', value: precios.p2 }, { label: 'P3', value: precios.p3 }]
+                    .filter(n => n.value != null && Number(n.value) > 0)
+                  const cols = tiers.length + (puedeEditarPrecios && it.productoId ? 1 : 0)
+                  return (
+                    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(1, cols)}, 1fr)` }}>
+                      {tiers.map(n => {
+                        const active = !it.precioPersonalizado && Number(it.precioUnitUsd) === Number(n.value)
+                        return (
+                          <button key={n.label} type="button"
+                            onClick={() => {
+                              setEditandoPrecioIdx(null)
+                              if (onPrecioPersonalizado) {
+                                onPrecioPersonalizado(idx, Number(n.value), false, Number(n.value))
+                              } else {
+                                onCambiar(idx, 'precioUnitUsd', Number(n.value))
+                              }
+                            }}
+                            className={`flex flex-col items-center justify-center py-1.5 px-1.5 rounded-lg border-2 transition-all active:scale-[0.96] touch-manipulation ${
+                              active ? 'border-primary bg-primary text-white shadow-md' : 'border-slate-200 bg-white text-slate-600'
+                            }`}
+                          >
+                            <span className={`text-[10px] font-bold uppercase tracking-widest ${active ? 'text-white/80' : 'text-slate-400'}`}>{n.label}</span>
+                            <span className={`text-xs font-black ${active ? 'text-white' : 'text-slate-800'}`}>${Number(n.value).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                          </button>
+                        )
+                      })}
+                      {puedeEditarPrecios && it.productoId && (
+                        <button
+                          type="button"
+                          data-testid={`btn-otro-precio-${idx}`}
+                          onClick={() => {
+                            if (editandoPrecioIdx === idx) {
+                              setEditandoPrecioIdx(null)
+                            } else {
+                              setEditandoPrecioIdx(idx)
+                              setPrecioDraft(String(Number(it.precioUnitUsd || 0)))
+                            }
+                          }}
+                          className={`flex flex-col items-center justify-center py-1.5 px-1.5 rounded-lg border-2 transition-all active:scale-[0.96] touch-manipulation ${
+                            it.precioPersonalizado || editandoPrecioIdx === idx
+                              ? 'border-amber-500 bg-amber-500 text-white shadow-md'
+                              : 'border-dashed border-amber-300 bg-amber-50/60 text-amber-800 hover:bg-amber-100'
+                          }`}
+                        >
+                          <span className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-0.5 ${it.precioPersonalizado || editandoPrecioIdx === idx ? 'text-white/90' : 'text-amber-700'}`}>
+                            <Edit2 size={10} /> Otro
+                          </span>
+                          <span className={`text-xs font-black ${it.precioPersonalizado || editandoPrecioIdx === idx ? 'text-white' : 'text-amber-900'}`}>
+                            {it.precioPersonalizado ? fmtUsd(it.precioUnitUsd) : 'Editar'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )
+                })()}
+                {puedeEditarPrecios && editandoPrecioIdx === idx && (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-1.5">
+                    <span className="text-xs font-black text-amber-800 pl-1">$</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      data-testid={`input-otro-precio-${idx}`}
+                      value={precioDraft}
+                      onFocus={e => e.target.select()}
+                      onChange={e => setPrecioDraft(e.target.value.replace(',', '.'))}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          const v = parseFloat(precioDraft)
+                          if (!isNaN(v) && v >= 0) {
+                            const listaRef = Number(precios.p1 || it.precioListaUsd || it.precioUnitUsd || 0)
+                            onPrecioPersonalizado?.(idx, v, true, listaRef)
+                            setEditandoPrecioIdx(null)
+                          }
+                        } else if (e.key === 'Escape') {
+                          setEditandoPrecioIdx(null)
+                        }
+                      }}
+                      className="w-full min-w-0 rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-bold text-slate-900 outline-none focus:border-amber-500"
+                      placeholder="Ej. 1.50"
+                    />
+                    <button
+                      type="button"
+                      data-testid={`aplicar-otro-precio-${idx}`}
+                      onClick={() => {
+                        const v = parseFloat(precioDraft)
+                        if (!isNaN(v) && v >= 0) {
+                          const listaRef = Number(precios.p1 || it.precioListaUsd || it.precioUnitUsd || 0)
+                          onPrecioPersonalizado?.(idx, v, true, listaRef)
+                          setEditandoPrecioIdx(null)
+                        }
+                      }}
+                      className="rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 shrink-0"
+                    >
+                      OK
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

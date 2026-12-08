@@ -23,7 +23,7 @@ import { handleGetComisionesConfig, handleGetComisiones, handleGetComisionesResu
 import { handleRegistrarAbono, handleRevertirAbono, handleMovimientosBorradosCliente, handleRevertirCargoCxc, handleRegistrarSaldoFavor, handleCruzarSaldoFavor, handleRegistrarDevolucionCredito } from './api/handlers/cxc.js'
 import { handleSwitchOperator, handleClearOperator, handleGetOperators, handleSuperAdmin, handleCurrentOperator, handleGetTasaConfig } from './api/handlers/auth-operators.js'
 import { handleBuscarProductosHibrido, handleSyncEmbeddings, handleParseMaterialText, handleScanMaterialList, handleAplicarMovimientoLote, handleConteoInventario, handleRevertirMovimientoInventario, handleBatchIngest, handleTransformacionInventario, handleBatchPriceUpdate, handleListarLotesPrecios, handleRestaurarLotePrecios, handleClearInventory, handlePdfTemp, handleActualizarProductoMetadatos, handleCrearProductoConKardex, handleActualizarProductoConKardex, handleBorrarProductoConKardex } from './api/handlers/inventario.js'
-import { handleGuardarCotizacion, handleReciclarCotizacion, handleReabrirCotizacion, handleCrearVersion, handleEnviarCotizacion, handleVentaRapida, runCleanupCotizaciones } from './api/handlers/cotizaciones.js'
+import { handleGuardarCotizacion, handleReciclarCotizacion, handleReabrirCotizacion, handleCrearVersion, handleEnviarCotizacion, handleVentaRapida, handleRevisarPreciosCotizacion, runCleanupCotizaciones } from './api/handlers/cotizaciones.js'
 import { handleCrearDespacho, handleActualizarEstadoDespacho, handleEditarItemsDespacho, handleEditarCodigosExternos, handleReciclarDespacho, handleGuardarDescuentos, handleObtenerDescuentos, handleEditarPagoDespacho, handleDevolucionParcialDespacho, handlePreviewDevolucionCxc, handlePagosEnJuegoDespacho } from './api/handlers/despachos.js'
 import { handleResumenFinancieroDespacho, handleConciliarPagoCod } from './api/handlers/cod.js'
 
@@ -162,6 +162,11 @@ const worker = {
     // ── API: facturar préstamo (convertir a venta) ────────────────────────
     if (url.pathname === '/api/clientes/prestamos/facturar' && request.method === 'POST') {
       return handleFacturarPrestamo(request, env);
+    }
+
+    // ── API: revisar precios personalizados contra costo (OP-2026-139) ────────
+    if (url.pathname === '/api/cotizaciones/revisar-precios' && request.method === 'POST') {
+      return handleRevisarPreciosCotizacion(request, env);
     }
 
     // ── API: guardar cotización (bypass RLS para clientes ajenos) ─────────

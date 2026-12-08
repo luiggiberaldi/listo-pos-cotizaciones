@@ -812,6 +812,57 @@ export default function VentaRapidaView() {
     .filter(Boolean)
     .slice(0, 6)
 
+  // OP-2026-139: precio personalizado en Venta rápida (solo operadores con permiso editar_precios_cotizacion)
+  const puedeEditarPrecios = Boolean(perfil?.permisos?.editar_precios_cotizacion)
+  const [bajoCostoIds, setBajoCostoIds] = useState(() => new Set())
+  const [confirmadoPrecioPers, setConfirmadoPrecioPers] = useState(false)
+  const itemsPrecioPersonalizado = useMemo(
+    () => items.filter(it => Boolean(it.precioPersonalizado)),
+    [items]
+  )
+  const requiereConfirmarPrecioPers = itemsPrecioPersonalizado.length > 0
+
+  async function revisarPreciosBajoCosto(listaItems) {
+    if (!puedeEditarPrecios) return
+    const personalizados = listaItems
+      .filter(it => it.precioPersonalizado && it.productoId)
+      .map(it => ({ producto_id: it.productoId, precio_unit_usd: Number(it.precioUnitUsd) }))
+    if (personalizados.length === 0) { setBajoCostoIds(new Set()); return }
+    try {
+      const { authFetch } = await import('../services/authFetch')
+      const res = await authFetch('/api/cotizaciones/revisar-precios', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: personalizados }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        const setIds = new Set(Array.isArray(data.bajo_costo_ids) ? data.bajo_costo_ids : [])
+        setBajoCostoIds(setIds)
+        if (setIds.size > 0) {
+          showToast('⚠ Aviso: hay precios personalizados por debajo del costo del producto.', 'warning')
+        }
+      }
+    } catch { /* no bloquea */ }
+  }
+
+  function cambiarPrecioPersonalizado(productoId, nuevoPrecio, esPersonalizado, precioListaUsd) {
+    setConfirmadoPrecioPers(false)
+    setItems(prev => {
+      const next = prev.map(it => {
+        if (it.productoId !== productoId) return it
+        return {
+          ...it,
+          precioUnitUsd: Number(nuevoPrecio),
+          precioPersonalizado: Boolean(esPersonalizado),
+          precioListaUsd: esPersonalizado ? Number(precioListaUsd || it.precioListaUsd || it.precioUnitUsd || 0) : null,
+        }
+      })
+      revisarPreciosBajoCosto(next)
+      return next
+    })
+  }
+
   function elegirCliente(c) {
     if (!esSupervisor && c.vendedor_id && c.vendedor_id !== perfil?.id) {
       setConfirmAjeno(c)
@@ -1109,6 +1160,9 @@ export default function VentaRapidaView() {
             esVendedorSinComision={esVendedorSinComision}
             togglePrestamo={togglePrestamo}
             stockPorAprobar={stockPorAprobar}
+            puedeEditarPrecios={puedeEditarPrecios}
+            cambiarPrecioPersonalizado={cambiarPrecioPersonalizado}
+            bajoCostoIds={bajoCostoIds}
           />
         )}
 
@@ -1193,6 +1247,38 @@ export default function VentaRapidaView() {
         )}
       </div>
 
+      {/* OP-2026-139: Confirmación obligatoria si la venta rápida lleva precios personalizados */}
+      {step === 2 && requiereConfirmarPrecioPers && (
+        <div className="mx-4 mb-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 space-y-2">
+          <p className="font-bold text-amber-900">
+            ⚠ Esta venta rápida tiene {itemsPrecioPersonalizado.length} producto{itemsPrecioPersonalizado.length > 1 ? 's' : ''} con precio personalizado:
+          </p>
+          <ul className="space-y-0.5 text-[11px] text-amber-900 list-disc pl-4">
+            {itemsPrecioPersonalizado.map((it, idx) => (
+              <li key={it.productoId || idx}>
+                <span className="font-semibold">{it.nombreSnap}</span>
+                {it.precioListaUsd != null ? ` — Lista ${fmtUsd(it.precioListaUsd)} → ` : ' — '}
+                <span className="font-black">Personalizado {fmtUsd(it.precioUnitUsd)}</span>
+                {it.productoId && bajoCostoIds.has(it.productoId) && (
+                  <span className="ml-1.5 rounded bg-amber-200 px-1 py-0.5 text-[10px] font-bold text-amber-950">Bajo costo</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={confirmadoPrecioPers}
+              onChange={e => setConfirmadoPrecioPers(e.target.checked)}
+              className="w-4 h-4 accent-amber-600 rounded cursor-pointer"
+            />
+            <span className="font-bold text-amber-950">
+              Confirmo crear esta venta rápida conservando estos precios personalizados
+            </span>
+          </label>
+        </div>
+      )}
+
       {/* Bottom bar with nav buttons — hidden on step 0 (use cart FAB instead) */}
       {step > 0 && (
       <div className="fixed bottom-16 left-0 right-0 md:sticky md:bottom-0 bg-white border-t border-slate-200 px-4 py-3 flex items-center justify-between gap-3 z-[96]" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}>
@@ -1211,7 +1297,7 @@ export default function VentaRapidaView() {
         ) : (
           <button
             onClick={handleSubmit}
-            disabled={ventaRapida.isPending || !step1Valid || !step2Valid}
+            disabled={ventaRapida.isPending || !step1Valid || !step2Valid || (requiereConfirmarPrecioPers && !confirmadoPrecioPers)}
             className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
             {ventaRapida.isPending ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
             Crear venta rápida
@@ -1341,9 +1427,14 @@ function Step1Productos({
   esVendedorSinComision,
   togglePrestamo,
   stockPorAprobar = {},
+  puedeEditarPrecios = false,
+  cambiarPrecioPersonalizado,
+  bajoCostoIds = new Set(),
 }) {
   const { aplicarMarkup, esExterno } = usePrecioVendedor()
   const [sheetState, setSheetState] = useState('closed')
+  const [editPrecioId, setEditPrecioId] = useState(null)
+  const [precioDraft, setPrecioDraft] = useState('')
   const sheetOpen = sheetState !== 'closed'
   const setSheetOpen = (v) => setSheetState(v ? 'expanded' : 'closed')
   const sheetRef = useRef(null)
@@ -1777,24 +1868,97 @@ function Step1Productos({
                         <Trash2 size={12} className="text-red-400" />
                       </button>
                     </div>
+                    {it.precioPersonalizado && it.productoId && bajoCostoIds?.has?.(it.productoId) && (
+                      <div className="mt-1 rounded-md bg-amber-50 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        ⚠ Precio por debajo del costo del producto
+                      </div>
+                    )}
                     {preciosMap[it.productoId] && (
-                      <div className="flex gap-1 flex-wrap mt-1.5">
-                        {[{ label: 'Detal', value: preciosMap[it.productoId].p1 }, { label: 'Mayor', value: preciosMap[it.productoId].p2 }, { label: 'Especial', value: preciosMap[it.productoId].p3 }]
-                          .filter(n => n.value != null && Number(n.value) > 0)
-                          .map(n => {
-                            const valConMarkup = aplicarMarkup(Number(n.value))
-                            const active = Math.abs(Number(it.precioUnitUsd) - valConMarkup) < 0.001
-                            return (
-                              <button key={n.label} type="button"
-                                onClick={() => cambiarPrecio(it.productoId, valConMarkup)}
-                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border transition-colors ${
-                                  active ? 'bg-primary text-white border-primary' : 'bg-white text-slate-500 border-slate-200 hover:border-primary/40'
-                                }`}
-                                title={esExterno ? `Base: ${fmtUsd(n.value)}` : undefined}>
-                                {n.label} {fmtUsd(valConMarkup)}
-                              </button>
-                            )
-                          })}
+                      <div className="space-y-1.5 mt-1.5">
+                        <div className="flex gap-1 flex-wrap">
+                          {[{ label: 'Detal', value: preciosMap[it.productoId].p1 }, { label: 'Mayor', value: preciosMap[it.productoId].p2 }, { label: 'Especial', value: preciosMap[it.productoId].p3 }]
+                            .filter(n => n.value != null && Number(n.value) > 0)
+                            .map(n => {
+                              const valConMarkup = aplicarMarkup(Number(n.value))
+                              const active = !it.precioPersonalizado && Math.abs(Number(it.precioUnitUsd) - valConMarkup) < 0.001
+                              return (
+                                <button key={n.label} type="button"
+                                  onClick={() => {
+                                    setEditPrecioId(null)
+                                    if (cambiarPrecioPersonalizado) cambiarPrecioPersonalizado(it.productoId, valConMarkup, false, valConMarkup)
+                                    else cambiarPrecio(it.productoId, valConMarkup)
+                                  }}
+                                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border transition-colors ${
+                                    active ? 'bg-primary text-white border-primary' : 'bg-white text-slate-500 border-slate-200 hover:border-primary/40'
+                                  }`}
+                                  title={esExterno ? `Base: ${fmtUsd(n.value)}` : undefined}>
+                                  {n.label} {fmtUsd(valConMarkup)}
+                                </button>
+                              )
+                            })}
+                          {puedeEditarPrecios && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editPrecioId === it.productoId) {
+                                  setEditPrecioId(null)
+                                } else {
+                                  setEditPrecioId(it.productoId)
+                                  setPrecioDraft(String(Number(it.precioUnitUsd || 0)))
+                                }
+                              }}
+                              className={`text-[9px] font-bold px-2 py-0.5 rounded-full border transition-colors inline-flex items-center gap-0.5 ${
+                                it.precioPersonalizado || editPrecioId === it.productoId
+                                  ? 'bg-amber-500 text-white border-amber-500'
+                                  : 'bg-amber-50 text-amber-800 border-amber-300 border-dashed hover:bg-amber-100'
+                              }`}
+                            >
+                              <Edit2 size={9} /> {it.precioPersonalizado ? `Pers. ${fmtUsd(it.precioUnitUsd)}` : 'Otro precio'}
+                            </button>
+                          )}
+                        </div>
+                        {puedeEditarPrecios && editPrecioId === it.productoId && (
+                          <div className="flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 p-1">
+                            <span className="text-[11px] font-black text-amber-800 pl-1">$</span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoFocus
+                              value={precioDraft}
+                              onFocus={e => e.target.select()}
+                              onChange={e => setPrecioDraft(e.target.value.replace(',', '.'))}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  const v = parseFloat(precioDraft)
+                                  if (!isNaN(v) && v >= 0) {
+                                    const listaRef = aplicarMarkup(Number(preciosMap[it.productoId]?.p1 || it.precioUnitUsd || 0))
+                                    cambiarPrecioPersonalizado?.(it.productoId, v, true, listaRef)
+                                    setEditPrecioId(null)
+                                  }
+                                } else if (e.key === 'Escape') {
+                                  setEditPrecioId(null)
+                                }
+                              }}
+                              className="w-full min-w-0 rounded border border-amber-300 bg-white px-2 py-0.5 text-xs font-bold text-slate-900 outline-none"
+                              placeholder="Ej. 1.50"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const v = parseFloat(precioDraft)
+                                if (!isNaN(v) && v >= 0) {
+                                  const listaRef = aplicarMarkup(Number(preciosMap[it.productoId]?.p1 || it.precioUnitUsd || 0))
+                                  cambiarPrecioPersonalizado?.(it.productoId, v, true, listaRef)
+                                  setEditPrecioId(null)
+                                }
+                              }}
+                              className="rounded bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700 shrink-0"
+                            >
+                              OK
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2027,24 +2191,97 @@ function Step1Productos({
                         <Trash2 size={12} className="text-red-400" />
                       </button>
                     </div>
+                    {it.precioPersonalizado && it.productoId && bajoCostoIds?.has?.(it.productoId) && (
+                      <div className="mt-1 rounded-md bg-amber-50 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        ⚠ Precio por debajo del costo del producto
+                      </div>
+                    )}
                     {preciosMap[it.productoId] && (
-                      <div className="flex gap-1 flex-wrap mt-1.5">
-                        {[{ label: 'Detal', value: preciosMap[it.productoId].p1 }, { label: 'Mayor', value: preciosMap[it.productoId].p2 }, { label: 'Especial', value: preciosMap[it.productoId].p3 }]
-                          .filter(n => n.value != null && Number(n.value) > 0)
-                          .map(n => {
-                            const valConMarkup = aplicarMarkup(Number(n.value))
-                            const active = Math.abs(Number(it.precioUnitUsd) - valConMarkup) < 0.001
-                            return (
-                              <button key={n.label} type="button"
-                                onClick={() => cambiarPrecio(it.productoId, valConMarkup)}
-                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border transition-colors ${
-                                  active ? 'bg-primary text-white border-primary' : 'bg-white text-slate-500 border-slate-200 hover:border-primary/40'
-                                }`}
-                                title={esExterno ? `Base: ${fmtUsd(n.value)}` : undefined}>
-                                {n.label} {fmtUsd(valConMarkup)}
-                              </button>
-                            )
-                          })}
+                      <div className="space-y-1.5 mt-1.5">
+                        <div className="flex gap-1 flex-wrap">
+                          {[{ label: 'Detal', value: preciosMap[it.productoId].p1 }, { label: 'Mayor', value: preciosMap[it.productoId].p2 }, { label: 'Especial', value: preciosMap[it.productoId].p3 }]
+                            .filter(n => n.value != null && Number(n.value) > 0)
+                            .map(n => {
+                              const valConMarkup = aplicarMarkup(Number(n.value))
+                              const active = !it.precioPersonalizado && Math.abs(Number(it.precioUnitUsd) - valConMarkup) < 0.001
+                              return (
+                                <button key={n.label} type="button"
+                                  onClick={() => {
+                                    setEditPrecioId(null)
+                                    if (cambiarPrecioPersonalizado) cambiarPrecioPersonalizado(it.productoId, valConMarkup, false, valConMarkup)
+                                    else cambiarPrecio(it.productoId, valConMarkup)
+                                  }}
+                                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border transition-colors ${
+                                    active ? 'bg-primary text-white border-primary' : 'bg-white text-slate-500 border-slate-200 hover:border-primary/40'
+                                  }`}
+                                  title={esExterno ? `Base: ${fmtUsd(n.value)}` : undefined}>
+                                  {n.label} {fmtUsd(valConMarkup)}
+                                </button>
+                              )
+                            })}
+                          {puedeEditarPrecios && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editPrecioId === it.productoId) {
+                                  setEditPrecioId(null)
+                                } else {
+                                  setEditPrecioId(it.productoId)
+                                  setPrecioDraft(String(Number(it.precioUnitUsd || 0)))
+                                }
+                              }}
+                              className={`text-[9px] font-bold px-2 py-0.5 rounded-full border transition-colors inline-flex items-center gap-0.5 ${
+                                it.precioPersonalizado || editPrecioId === it.productoId
+                                  ? 'bg-amber-500 text-white border-amber-500'
+                                  : 'bg-amber-50 text-amber-800 border-amber-300 border-dashed hover:bg-amber-100'
+                              }`}
+                            >
+                              <Edit2 size={9} /> {it.precioPersonalizado ? `Pers. ${fmtUsd(it.precioUnitUsd)}` : 'Otro precio'}
+                            </button>
+                          )}
+                        </div>
+                        {puedeEditarPrecios && editPrecioId === it.productoId && (
+                          <div className="flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 p-1">
+                            <span className="text-[11px] font-black text-amber-800 pl-1">$</span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoFocus
+                              value={precioDraft}
+                              onFocus={e => e.target.select()}
+                              onChange={e => setPrecioDraft(e.target.value.replace(',', '.'))}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  const v = parseFloat(precioDraft)
+                                  if (!isNaN(v) && v >= 0) {
+                                    const listaRef = aplicarMarkup(Number(preciosMap[it.productoId]?.p1 || it.precioUnitUsd || 0))
+                                    cambiarPrecioPersonalizado?.(it.productoId, v, true, listaRef)
+                                    setEditPrecioId(null)
+                                  }
+                                } else if (e.key === 'Escape') {
+                                  setEditPrecioId(null)
+                                }
+                              }}
+                              className="w-full min-w-0 rounded border border-amber-300 bg-white px-2 py-0.5 text-xs font-bold text-slate-900 outline-none"
+                              placeholder="Ej. 1.50"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const v = parseFloat(precioDraft)
+                                if (!isNaN(v) && v >= 0) {
+                                  const listaRef = aplicarMarkup(Number(preciosMap[it.productoId]?.p1 || it.precioUnitUsd || 0))
+                                  cambiarPrecioPersonalizado?.(it.productoId, v, true, listaRef)
+                                  setEditPrecioId(null)
+                                }
+                              }}
+                              className="rounded bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700 shrink-0"
+                            >
+                              OK
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

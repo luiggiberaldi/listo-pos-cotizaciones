@@ -37,9 +37,20 @@ export async function handleAdmin(request, env, url) {
 
   const route = url.pathname.replace('/api/admin/', '');
 
+// OP-2026-139: llaves permitidas en el llavero de permisos por usuario.
+const PERMISOS_VALIDOS = ['editar_precios_cotizacion'];
+function sanitizarPermisos(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const limpio = {};
+  for (const k of PERMISOS_VALIDOS) {
+    if (k in raw) limpio[k] = Boolean(raw[k]);
+  }
+  return limpio;
+}
+
   // ── Crear usuario (solo en tabla usuarios, sin auth.users) ───────────
   if (route === 'users' && request.method === 'POST') {
-    const { nombre, rol, pin, color, telefono, es_externo, codigo } = body;
+    const { nombre, rol, pin, color, telefono, es_externo, codigo, permisos } = body;
     if (!nombre || !rol || !pin) {
       return jsonError('Faltan campos: nombre, rol, pin', 400, request);
     }
@@ -109,6 +120,7 @@ export async function handleAdmin(request, env, url) {
         pin_salt: salt,
         cuenta_id: user.id,
         es_externo: !!es_externo,
+        permisos: sanitizarPermisos(permisos),
         codigo: finalCodigo,
         ...(color ? { color } : {}),
         ...(telefono ? { telefono: telefono.trim() } : {}),
@@ -136,7 +148,7 @@ export async function handleAdmin(request, env, url) {
   if (route.startsWith('users/') && request.method === 'PUT') {
     const userId = route.replace('users/', '');
     if (!isValidUuid(userId)) return jsonError('ID de usuario inválido', 400, request);
-    const { nombre, rol, pin, color, telefono, markup_pct, comision_pct, comision_pct_cabilla, es_externo } = body;
+    const { nombre, rol, pin, color, telefono, markup_pct, comision_pct, comision_pct_cabilla, es_externo, permisos } = body;
 
     // Validate rol if provided
     if (rol && !['supervisor', 'vendedor', 'vendedor_sin_comision', 'administracion', 'logistica', 'desarrollador', 'jefe'].includes(rol)) {
@@ -150,6 +162,7 @@ export async function handleAdmin(request, env, url) {
     if (color !== undefined) updateData.color = color;
     if (telefono !== undefined) updateData.telefono = telefono ? telefono.trim() : null;
     if ('es_externo' in body) updateData.es_externo = !!es_externo;
+    if ('permisos' in body) updateData.permisos = sanitizarPermisos(permisos);
     // Campos de vendedor externo — null los limpia explícitamente (quitar markup)
     if ('markup_pct' in body) updateData.markup_pct = markup_pct != null && markup_pct !== '' ? Number(markup_pct) : null;
     if ('comision_pct' in body) updateData.comision_pct = comision_pct != null && comision_pct !== '' ? Number(comision_pct) : null;

@@ -549,6 +549,8 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
         cantidad:      Number(it.cantidad),
         precioUnitUsd: precioBase,
         precioOriginalUsd: precioBase,
+        precioPersonalizado: Boolean(it.precio_personalizado),
+        precioListaUsd: it.precio_lista_usd != null ? Number(it.precio_lista_usd) : null,
         descuentoPct:  0, // Discount disabled — always 0
         origen:        it.producto_id ? (it.origen || 'inventario') : 'externo',
       }
@@ -595,6 +597,8 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
           cantidad:      Number(it.cantidad),
           precioUnitUsd: precioReinflado,
           precioOriginalUsd: precioReinflado,
+          precioPersonalizado: Boolean(it.precio_personalizado),
+          precioListaUsd: it.precio_lista_usd != null ? Number(it.precio_lista_usd) : null,
           descuentoPct:  0,
           origen:        it.producto_id ? (it.origen || 'inventario') : 'externo',
         }
@@ -864,6 +868,54 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
 
       return updated
     }))
+  }
+
+  // OP-2026-139: precio personalizado (solo operadores con permiso editar_precios_cotizacion)
+  const puedeEditarPrecios = Boolean(perfil?.permisos?.editar_precios_cotizacion)
+  const [bajoCostoIds, setBajoCostoIds] = useState(() => new Set())
+
+  async function revisarPreciosBajoCosto(listaItems) {
+    if (!puedeEditarPrecios) return
+    const personalizados = listaItems
+      .filter(it => it.precioPersonalizado && it.productoId)
+      .map(it => ({ producto_id: it.productoId, precio_unit_usd: Number(it.precioUnitUsd) }))
+    if (personalizados.length === 0) {
+      setBajoCostoIds(new Set())
+      return
+    }
+    try {
+      const { authFetch } = await import('../../services/authFetch')
+      const res = await authFetch('/api/cotizaciones/revisar-precios', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: personalizados }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        const setIds = new Set(Array.isArray(data.bajo_costo_ids) ? data.bajo_costo_ids : [])
+        setBajoCostoIds(setIds)
+        if (setIds.size > 0) {
+          showToast('⚠ Aviso: hay precios personalizados por debajo del costo del producto.', 'warning')
+        }
+      }
+    } catch { /* no bloquea edición */ }
+  }
+
+  function handlePrecioPersonalizado(idx, nuevoPrecio, esPersonalizado, precioListaUsd) {
+    setItems(prev => {
+      const next = prev.map((it, i) => {
+        if (i !== idx) return it
+        return {
+          ...it,
+          precioUnitUsd: Number(nuevoPrecio),
+          precioOriginalUsd: Number(nuevoPrecio),
+          precioPersonalizado: Boolean(esPersonalizado),
+          precioListaUsd: esPersonalizado ? Number(precioListaUsd || it.precioListaUsd || it.precioUnitUsd || 0) : null,
+        }
+      })
+      revisarPreciosBajoCosto(next)
+      return next
+    })
   }
 
   function eliminarItem(idx) {
@@ -1470,6 +1522,9 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
                   stockMap={stockMap}
                   esPersonal={esPersonal}
                   descPct={descPct}
+                  puedeEditarPrecios={puedeEditarPrecios}
+                  onPrecioPersonalizado={handlePrecioPersonalizado}
+                  bajoCostoIds={bajoCostoIds}
                 />
               </div>
             </div>
