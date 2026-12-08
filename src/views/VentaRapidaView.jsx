@@ -812,8 +812,8 @@ export default function VentaRapidaView() {
     .filter(Boolean)
     .slice(0, 6)
 
-  // OP-2026-139: precio personalizado en Venta rápida (solo operadores con permiso editar_precios_cotizacion)
-  const puedeEditarPrecios = Boolean(perfil?.permisos?.editar_precios_cotizacion)
+  // OP-2026-139 + OP-2026-140: precio personalizado en Venta rápida (Jefe y Desarrollador de fábrica, u operadores con editar_precios_cotizacion)
+  const puedeEditarPrecios = ['jefe', 'desarrollador'].includes(perfil?.rol) || Boolean(perfil?.permisos?.editar_precios_cotizacion)
   const [bajoCostoIds, setBajoCostoIds] = useState(() => new Set())
   const [confirmadoPrecioPers, setConfirmadoPrecioPers] = useState(false)
   const itemsPrecioPersonalizado = useMemo(
@@ -1873,13 +1873,16 @@ function Step1Productos({
                         ⚠ Precio por debajo del costo del producto
                       </div>
                     )}
-                    {preciosMap[it.productoId] && (
+                    {(preciosMap[it.productoId] || (puedeEditarPrecios && it.productoId)) && (
                       <div className="space-y-1.5 mt-1.5">
                         <div className="flex gap-1 flex-wrap">
-                          {[{ label: 'Detal', value: preciosMap[it.productoId].p1 }, { label: 'Mayor', value: preciosMap[it.productoId].p2 }, { label: 'Especial', value: preciosMap[it.productoId].p3 }]
+                          {(preciosMap[it.productoId]
+                            ? [{ label: 'Detal', value: preciosMap[it.productoId].p1 }, { label: 'Mayor', value: preciosMap[it.productoId].p2 }, { label: 'Especial', value: preciosMap[it.productoId].p3 }]
+                            : [{ label: 'Detal', value: Number(it.precioListaUsd || it.precioUnitUsd || 0) }]
+                          )
                             .filter(n => n.value != null && Number(n.value) > 0)
                             .map(n => {
-                              const valConMarkup = aplicarMarkup(Number(n.value))
+                              const valConMarkup = preciosMap[it.productoId] ? aplicarMarkup(Number(n.value)) : Number(n.value)
                               const active = !it.precioPersonalizado && Math.abs(Number(it.precioUnitUsd) - valConMarkup) < 0.001
                               return (
                                 <button key={n.label} type="button"
@@ -1932,7 +1935,7 @@ function Step1Productos({
                                   e.preventDefault()
                                   const v = parseFloat(precioDraft)
                                   if (!isNaN(v) && v >= 0) {
-                                    const listaRef = aplicarMarkup(Number(preciosMap[it.productoId]?.p1 || it.precioUnitUsd || 0))
+                                    const listaRef = preciosMap[it.productoId]?.p1 ? aplicarMarkup(Number(preciosMap[it.productoId].p1)) : Number(it.precioListaUsd || it.precioUnitUsd || 0)
                                     cambiarPrecioPersonalizado?.(it.productoId, v, true, listaRef)
                                     setEditPrecioId(null)
                                   }
@@ -1948,7 +1951,7 @@ function Step1Productos({
                               onClick={() => {
                                 const v = parseFloat(precioDraft)
                                 if (!isNaN(v) && v >= 0) {
-                                  const listaRef = aplicarMarkup(Number(preciosMap[it.productoId]?.p1 || it.precioUnitUsd || 0))
+                                  const listaRef = preciosMap[it.productoId]?.p1 ? aplicarMarkup(Number(preciosMap[it.productoId].p1)) : Number(it.precioListaUsd || it.precioUnitUsd || 0)
                                   cambiarPrecioPersonalizado?.(it.productoId, v, true, listaRef)
                                   setEditPrecioId(null)
                                 }
@@ -2196,13 +2199,16 @@ function Step1Productos({
                         ⚠ Precio por debajo del costo del producto
                       </div>
                     )}
-                    {preciosMap[it.productoId] && (
+                    {(preciosMap[it.productoId] || (puedeEditarPrecios && it.productoId)) && (
                       <div className="space-y-1.5 mt-1.5">
                         <div className="flex gap-1 flex-wrap">
-                          {[{ label: 'Detal', value: preciosMap[it.productoId].p1 }, { label: 'Mayor', value: preciosMap[it.productoId].p2 }, { label: 'Especial', value: preciosMap[it.productoId].p3 }]
+                          {(preciosMap[it.productoId]
+                            ? [{ label: 'Detal', value: preciosMap[it.productoId].p1 }, { label: 'Mayor', value: preciosMap[it.productoId].p2 }, { label: 'Especial', value: preciosMap[it.productoId].p3 }]
+                            : [{ label: 'Detal', value: Number(it.precioListaUsd || it.precioUnitUsd || 0) }]
+                          )
                             .filter(n => n.value != null && Number(n.value) > 0)
                             .map(n => {
-                              const valConMarkup = aplicarMarkup(Number(n.value))
+                              const valConMarkup = preciosMap[it.productoId] ? aplicarMarkup(Number(n.value)) : Number(n.value)
                               const active = !it.precioPersonalizado && Math.abs(Number(it.precioUnitUsd) - valConMarkup) < 0.001
                               return (
                                 <button key={n.label} type="button"
@@ -2255,7 +2261,7 @@ function Step1Productos({
                                   e.preventDefault()
                                   const v = parseFloat(precioDraft)
                                   if (!isNaN(v) && v >= 0) {
-                                    const listaRef = aplicarMarkup(Number(preciosMap[it.productoId]?.p1 || it.precioUnitUsd || 0))
+                                    const listaRef = preciosMap[it.productoId]?.p1 ? aplicarMarkup(Number(preciosMap[it.productoId].p1)) : Number(it.precioListaUsd || it.precioUnitUsd || 0)
                                     cambiarPrecioPersonalizado?.(it.productoId, v, true, listaRef)
                                     setEditPrecioId(null)
                                   }
@@ -2271,7 +2277,7 @@ function Step1Productos({
                               onClick={() => {
                                 const v = parseFloat(precioDraft)
                                 if (!isNaN(v) && v >= 0) {
-                                  const listaRef = aplicarMarkup(Number(preciosMap[it.productoId]?.p1 || it.precioUnitUsd || 0))
+                                  const listaRef = preciosMap[it.productoId]?.p1 ? aplicarMarkup(Number(preciosMap[it.productoId].p1)) : Number(it.precioListaUsd || it.precioUnitUsd || 0)
                                   cambiarPrecioPersonalizado?.(it.productoId, v, true, listaRef)
                                   setEditPrecioId(null)
                                 }

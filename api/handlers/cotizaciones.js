@@ -58,8 +58,12 @@ async function validarDestinoFleteLocal({ env, headers, cuentaId, transportistaI
   return null
 }
 
-// OP-2026-139: permiso del llavero para usar precios personalizados en cotizaciones y venta rápida.
+const ROLES_EDITAR_PRECIOS_DEFECTO = new Set(['jefe', 'desarrollador'])
+
+// OP-2026-139 + OP-2026-140: permiso del llavero o incluido de fábrica para Jefe y Desarrollador.
 export function puedeEditarPrecios(operador) {
+  if (!operador) return false
+  if (ROLES_EDITAR_PRECIOS_DEFECTO.has(operador.rol)) return true
   return Boolean(operador?.permisos?.editar_precios_cotizacion)
 }
 

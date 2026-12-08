@@ -870,8 +870,8 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
     }))
   }
 
-  // OP-2026-139: precio personalizado (solo operadores con permiso editar_precios_cotizacion)
-  const puedeEditarPrecios = Boolean(perfil?.permisos?.editar_precios_cotizacion)
+  // OP-2026-139 + OP-2026-140: precio personalizado (Jefe y Desarrollador de fábrica, u operadores con editar_precios_cotizacion)
+  const puedeEditarPrecios = ['jefe', 'desarrollador'].includes(perfil?.rol) || Boolean(perfil?.permisos?.editar_precios_cotizacion)
   const [bajoCostoIds, setBajoCostoIds] = useState(() => new Set())
 
   async function revisarPreciosBajoCosto(listaItems) {
