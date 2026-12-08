@@ -1,6 +1,6 @@
 # OP-2026-140 — Corrección de precio personalizado en productos de 1 precio y permiso de fábrica para Jefe y Desarrollador
 
-**Fecha:** 2026-12-08 · **Estado:** Listo para publicar — PR #146 abierto (verificado en staging; pendiente de fusión a producción) · **Solicitud / commit:** [#146](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/146) · `28f96241`
+**Fecha:** 2026-12-08 · **Estado:** ✅ **Publicado en producción el 2026-12-08** (0 cambios en BD; 17/17 pruebas automáticas y 3/3 navegador real staging OK) · **Solicitud / commit:** [#146](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/146)
 
 ## En resumen
 
