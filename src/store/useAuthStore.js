@@ -414,6 +414,7 @@ const useAuthStore = create((set, get) => ({
         comision_pct: op.comision_pct ?? null,
         comision_pct_cabilla: op.comision_pct_cabilla ?? null,
         es_externo: !!op.es_externo,
+        permisos: op.permisos && typeof op.permisos === 'object' ? op.permisos : {},
         ...(op.id === '00000000-0000-0000-0000-000000000000' ? { _isSuperAdmin: true } : {}),
       }
       guardarPerfilCache(perfilOp, authUser.id)
@@ -461,7 +462,7 @@ const useAuthStore = create((set, get) => ({
 
     const queryPromise = supabase
       .from('usuarios')
-      .select('id, nombre, rol, activo, color, markup_pct, comision_pct, comision_pct_cabilla, es_externo')
+      .select('id, nombre, rol, activo, color, markup_pct, comision_pct, comision_pct_cabilla, es_externo, permisos')
       .eq('id', operatorId)
       .single()
 
@@ -501,6 +502,7 @@ const useAuthStore = create((set, get) => ({
       comision_pct: data.comision_pct ?? null,
       comision_pct_cabilla: data.comision_pct_cabilla ?? null,
       es_externo: !!data.es_externo,
+      permisos: data.permisos && typeof data.permisos === 'object' ? data.permisos : {},
     }
     // Solo actualizar si el perfil realmente cambió (evitar re-renders innecesarios)
     const perfilActual = get().perfil
@@ -512,7 +514,8 @@ const useAuthStore = create((set, get) => ({
       perfilActual.color === perfilNuevo.color &&
       perfilActual.markup_pct === perfilNuevo.markup_pct &&
       perfilActual.comision_pct === perfilNuevo.comision_pct &&
-      perfilActual.es_externo === perfilNuevo.es_externo
+      perfilActual.es_externo === perfilNuevo.es_externo &&
+      JSON.stringify(perfilActual.permisos || {}) === JSON.stringify(perfilNuevo.permisos || {})
     ) {
       return // perfil idéntico, no disparar re-render
     }
@@ -735,6 +738,7 @@ const useAuthStore = create((set, get) => ({
           comision_pct: op.comision_pct ?? null,
           comision_pct_cabilla: op.comision_pct_cabilla ?? null,
           es_externo: !!op.es_externo,
+          permisos: op.permisos && typeof op.permisos === 'object' ? op.permisos : {},
         }
         guardarPerfilCache(perfilOp, get().user?.id)
         set({ perfil: perfilOp, loading: false, error: null })

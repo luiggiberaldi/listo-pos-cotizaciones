@@ -15,6 +15,9 @@ ALTER TABLE public.usuarios
 COMMENT ON COLUMN public.usuarios.permisos IS
   'OP-2026-139: llavero flexible de permisos por usuario (ej. {"editar_precios_cotizacion": true}).';
 
+-- public.usuarios usa permisos de lectura por columna para no exponer pin_hash/pin_salt:
+GRANT SELECT (permisos) ON public.usuarios TO authenticated;
+
 -- Encender editar_precios_cotizacion en el usuario EMPRESA existente (sin ensuciar auditoría).
 SELECT set_config('app.skip_audit_triggers', '1', true);
 UPDATE public.usuarios

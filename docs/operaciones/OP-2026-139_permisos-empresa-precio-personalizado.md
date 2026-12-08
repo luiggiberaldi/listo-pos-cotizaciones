@@ -37,3 +37,22 @@
 | **Auditor de saldos y comisiones en producción (2:00 a. m.)** | No | `EMPRESA` mantiene rol `vendedor_sin_comision` (cero comisiones). |
 | **Pruebas automáticas (`vitest`)** | Sí, ampliadas | Se agregó `precioPersonalizadoOp139.test.js`. |
 | **Avisos programados (`wrangler.toml`)** | No | Sin cambios en tareas programadas. |
+
+
+## Prueba interactiva real en navegador (staging)
+
+Se ejecutó un recorrido completo en navegador real conectado a **staging** (`spupqgkdsgohxxfoxydl`) con cuenta temporal aislada (eliminada al finalizar, 0 datos residuales). La prueba detectó y permitió corregir 5 detalles reales antes de tocar producción:
+
+1. **`useAuthStore.js`:** el perfil en sesión del navegador no conservaba `permisos` al iniciar/restaurar sesión — corregido en las 3 rutas (`switchOperator`, `_restaurarOperador`, `_cargarPerfil`).
+2. **`CotizacionesView.jsx` (`ModalDespachar`):** los hooks de confirmación estaban después de `if (!cotizacion) return null` — reubicados arriba del retorno temprano.
+3. **Migración `332`:** `public.usuarios` usa permisos de lectura por columna para `authenticated`; se agregó `GRANT SELECT (permisos) ON public.usuarios TO authenticated;` y se aplicó en staging.
+4. **`useDespachos.js` y `DespachoCard.jsx`:** la lista de despachos ahora trae `tiene_precio_personalizado` en la misma consulta para mostrar la etiqueta **`Precio personalizado`** a todos los roles sin viajes extra.
+5. **`CotizacionBuilder.jsx`:** al reabrir un borrador en modo **Editar**, ahora se conservan `precioPersonalizado` y `precioListaUsd`.
+
+### Resultado final en navegador real (staging): **6 / 6 aprobados**
+- Cotizaciones (`Otro`, etiqueta `Personalizado`, aviso amarillo bajo costo sin revelar costo real).
+- Borrador → Editar → Enviar → Despachar conservando el precio personalizado.
+- Pasar a despacho (aviso amarillo con precio lista vs. personalizado, botón deshabilitado hasta marcar confirmación, traspaso exacto del precio).
+- Despachos (etiqueta ámbar **`Precio personalizado`** + total exacto).
+- Venta rápida (`Otro precio`, aviso bajo costo y confirmación obligatoria en el paso final).
+- Control de seguridad (vendedor normal no ve `Otro`; rol Jefe ve y edita la casilla de permiso en **Usuarios**).

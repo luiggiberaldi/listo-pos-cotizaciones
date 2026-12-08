@@ -152,6 +152,7 @@ export function useDespachos({ estado = '', veTodos: veTodosParam = false, busqu
           creado_en, actualizado_en, despachada_en, entregada_en, aprobado_por_nombre,
           cliente_id, cliente_factura_id, vendedor_id, transportista_id, vehiculo_id, vehiculo_origen,
           items_count:notas_despacho_items(count),
+          items_precio_pers:notas_despacho_items(precio_personalizado),
           transportista:transportistas!notas_despacho_transportista_id_fkey(id, nombre, rif, telefono, color, color_batea, vehiculo, placa_chuto, placa_batea, es_local, vehiculo_habitual_id),
           vehiculo_viaje:vehiculos!notas_despacho_vehiculo_id_fkey(id, codigo, nombre, modelo, placa, placa_batea, color_batea, capacidad_kg),
           cliente:clientes!notas_despacho_cliente_id_fkey(id, nombre, estado, ciudad),
@@ -256,6 +257,7 @@ export function useDespachos({ estado = '', veTodos: veTodosParam = false, busqu
         cliente_factura: clientesMap[r.cliente_factura_id] ?? null,
         vendedor: vendedoresMap[r.vendedor_id] ?? r.vendedor ?? null,
         peso_info: pesosPorDespacho[r.id] ?? null,
+        tiene_precio_personalizado: Array.isArray(r.items_precio_pers) && r.items_precio_pers.some(it => Boolean(it.precio_personalizado)),
       }))
     },
     enabled: !!perfil,

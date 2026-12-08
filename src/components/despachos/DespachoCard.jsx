@@ -1007,7 +1007,7 @@ export default memo(function DespachoCard({ despacho, onCambiarEstado, onAnular,
               </span>
             )
           )}
-          {itemsDelDespacho.some(it => Boolean(it.precio_personalizado)) && (
+          {(despacho.tiene_precio_personalizado || itemsDelDespacho.some(it => Boolean(it.precio_personalizado))) && (
             <span
               className="inline-flex items-center gap-1 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded border border-amber-300/60 shadow-sm uppercase tracking-wider leading-none shrink-0 select-none"
               title="Este despacho incluye uno o más productos con precio personalizado"

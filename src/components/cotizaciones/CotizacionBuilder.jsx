@@ -549,6 +549,8 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
         cantidad:      Number(it.cantidad),
         precioUnitUsd: precioBase,
         precioOriginalUsd: precioBase,
+        precioPersonalizado: Boolean(it.precio_personalizado),
+        precioListaUsd: it.precio_lista_usd != null ? Number(it.precio_lista_usd) : null,
         descuentoPct:  0, // Discount disabled — always 0
         origen:        it.producto_id ? (it.origen || 'inventario') : 'externo',
       }
@@ -595,6 +597,8 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
           cantidad:      Number(it.cantidad),
           precioUnitUsd: precioReinflado,
           precioOriginalUsd: precioReinflado,
+          precioPersonalizado: Boolean(it.precio_personalizado),
+          precioListaUsd: it.precio_lista_usd != null ? Number(it.precio_lista_usd) : null,
           descuentoPct:  0,
           origen:        it.producto_id ? (it.origen || 'inventario') : 'externo',
         }

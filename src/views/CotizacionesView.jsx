@@ -321,7 +321,15 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
     });
   };
 
+  const [confirmadoPrecioPers, setConfirmadoPrecioPers] = useState(false)
+  const itemsPrecioPersonalizado = useMemo(
+    () => (Array.isArray(items) ? items.filter(it => Boolean(it.precio_personalizado)) : []),
+    [items]
+  )
+  const requiereConfirmarPrecioPers = itemsPrecioPersonalizado.length > 0
+
   const handleCerrar = () => {
+    setConfirmadoPrecioPers(false)
     resetPagosInmediatos()
     resetPropuestaCod()
     onCancel()
@@ -337,13 +345,6 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
   })
 
   const numDisplay = `COT-${String(cotizacion?.numero || 0).padStart(5, '0')}`
-
-  const [confirmadoPrecioPers, setConfirmadoPrecioPers] = useState(false)
-  const itemsPrecioPersonalizado = useMemo(
-    () => (Array.isArray(items) ? items.filter(it => Boolean(it.precio_personalizado)) : []),
-    [items]
-  )
-  const requiereConfirmarPrecioPers = itemsPrecioPersonalizado.length > 0
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 lg:p-6 bg-slate-900/60 backdrop-blur-sm">
