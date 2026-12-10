@@ -1,7 +1,7 @@
 # OP-2026-141 — Cotizar sin cliente (Jefe y vendedores autorizados)
 
 **Fecha:** 2026-12-10 · **Rama:** `feat/op-141-cotizar-sin-cliente` · **Plan:** [plan](../plans/OP-2026-141_plan-cotizar-sin-cliente.md)
-**Estado:** ✅ **Publicado en producción (`oyfyuszgjwcepjpngclv`) el 2026-12-10** — respaldo previo guardado en `construacero-backups/`, migración `333` aplicada y verificada (`EMPRESA` con `cotizar_sin_cliente = true` y trigger `validar_cliente_para_cotizar` blindado), 5/5 flujos aprobados en navegador real de staging.
+**Estado:** ✅ **Publicado en producción (`oyfyuszgjwcepjpngclv`) el 2026-12-10** — respaldo previo guardado en `construacero-backups/`, migración `333` aplicada y verificada (`EMPRESA` con `cotizar_sin_cliente = true` y trigger `validar_cliente_para_cotizar` blindado), 5/5 flujos aprobados en navegador real de staging, [PR #147](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/147).
 
 ## En resumen
 
