@@ -503,6 +503,10 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
   // Estado del formulario
   const [vendedorId,         setVendedorId]         = useState(cotizacionExistente?.vendedor_id ?? '')
   const [clienteId,          setClienteId]          = useState(cotizacionExistente?.cliente_id ?? clientePreseleccionado ?? '')
+  // OP-2026-141: cotización sin cliente registrado (Jefe/Desarrollador de fábrica o permiso cotizar_sin_cliente)
+  const puedeCotizarSinCliente = ['jefe', 'desarrollador'].includes(perfil?.rol) || Boolean(perfil?.permisos?.cotizar_sin_cliente)
+  const [sinCliente,         setSinCliente]         = useState(Boolean(cotizacionExistente && !cotizacionExistente.cliente_id))
+  const [clienteNombreLibre, setClienteNombreLibre] = useState(cotizacionExistente?.cliente_nombre_libre ?? '')
   const [transportistaId,    setTransportistaId]    = useState(cotizacionExistente?.transportista_id ?? '')
   const [notasCliente,       setNotasCliente]       = useState(cotizacionExistente?.notas_cliente ?? '')
   const [notasInternas,      setNotasInternas]      = useState(cotizacionExistente?.notas_internas ?? '')
@@ -634,7 +638,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
   useEffect(() => {
     if (esEdicion) return
     const draft = loadDraft(perfil?.id)
-    if (draft && (draft.items?.length > 0 || draft.clienteId)) {
+    if (draft && (draft.items?.length > 0 || draft.clienteId || draft.sinCliente)) {
       draftRef.current = draft
       setBorradorInfo(draft)
       setShowDraftBanner(true)
@@ -650,6 +654,8 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
     const d = draftRef.current
     if (!d) return
     if (d.clienteId) setClienteId(d.clienteId)
+    if (d.sinCliente && puedeCotizarSinCliente) setSinCliente(true)
+    if (d.clienteNombreLibre) setClienteNombreLibre(d.clienteNombreLibre)
     if (d.vendedorId) setVendedorId(d.vendedorId)
     if (d.notasCliente) setNotasCliente(d.notasCliente)
     if (d.notasInternas) setNotasInternas(d.notasInternas)
@@ -694,19 +700,19 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
   useEffect(() => {
     if (esEdicion || paso === 4 || enviada) return
     const timer = setTimeout(() => {
-      if (items.length > 0 || clienteId) {
+      if (items.length > 0 || clienteId || sinCliente) {
         const clienteObj = clientes.find(c => c.id === clienteId)
         saveDraft({
-          paso, clienteId, vendedorId, notasCliente, notasInternas, monedaPDF, items, costoEnvioUsd, corteUsd,
+          paso, clienteId, sinCliente, clienteNombreLibre, vendedorId, notasCliente, notasInternas, monedaPDF, items, costoEnvioUsd, corteUsd,
           nuevoId: nuevoIdRef.current,
-          _clienteNombre: clienteObj?.nombre || '',
+          _clienteNombre: sinCliente ? (clienteNombreLibre.trim() || 'Cliente general') : (clienteObj?.nombre || ''),
           _totalUsd: totalUsd,
           _itemsCount: items.length,
         }, perfil?.id)
       }
     }, 1500)
     return () => clearTimeout(timer)
-  }, [paso, clienteId, vendedorId, notasCliente, notasInternas, monedaPDF, items, costoEnvioUsd, corteUsd, esEdicion, enviada])
+  }, [paso, clienteId, sinCliente, clienteNombreLibre, vendedorId, notasCliente, notasInternas, monedaPDF, items, costoEnvioUsd, corteUsd, esEdicion, enviada])
 
 
   const clienteSeleccionado = clientes.find(c => c.id === clienteId)
@@ -923,11 +929,13 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
   }
 
   // ── Navegación entre pasos ─────────────────────────────────────────────
+  const clienteValido = Boolean(clienteId) || (puedeCotizarSinCliente && sinCliente)
+
   function siguiente() {
     setErrorGeneral('')
     if (paso === 1) {
       // vendedorId se asigna automáticamente al perfil actual si está vacío
-      if (!clienteId) { setErrorGeneral('Selecciona un cliente para continuar'); return }
+      if (!clienteValido) { setErrorGeneral('Selecciona un cliente para continuar'); return }
       setPaso(2)
     } else if (paso === 2) {
       if (items.length === 0) { setErrorGeneral('Agrega al menos un producto'); return }
@@ -942,7 +950,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
 
   // ── Guardar borrador ─────────────────────────────────────────────────────
   async function handleGuardar() {
-    if (!clienteId) { setErrorGeneral('Selecciona un cliente'); return }
+    if (!clienteValido) { setErrorGeneral('Selecciona un cliente'); return }
     if (items.length === 0) { setErrorGeneral('Agrega al menos un producto'); return }
     setErrorGeneral('')
 
@@ -961,7 +969,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
       const payload = {
         cotizacionId,
         nuevoId: cotizacionId ? null : idCotizacionNueva(),
-        campos: { clienteId, vendedorId: esSupervisor && !esEdicion ? vendedorId : undefined, transportistaId, vehiculoId: vehiculoViajeId || null, notasCliente, notasInternas, descuentoGlobalPct, costoEnvioUsd, corteUsd, canal_venta: esVendedorExterno ? 'externo' : 'interno' },
+        campos: { clienteId: sinCliente ? null : clienteId, clienteNombreLibre: sinCliente ? (clienteNombreLibre.trim() || null) : null, vendedorId: esSupervisor && !esEdicion ? vendedorId : undefined, transportistaId, vehiculoId: vehiculoViajeId || null, notasCliente, notasInternas, descuentoGlobalPct, costoEnvioUsd, corteUsd, canal_venta: esVendedorExterno ? 'externo' : 'interno' },
         items: itemsConDescuento,
       }
       console.log('payload cotizacion (builder-guardar)', payload)
@@ -979,7 +987,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
 
   // ── Enviar cotización ────────────────────────────────────────────────────
   async function handleEnviar(tasaBcv) {
-    if (!clienteId) { setErrorGeneral('Selecciona un cliente'); return }
+    if (!clienteValido) { setErrorGeneral('Selecciona un cliente'); return }
     if (items.length === 0) { setErrorGeneral('Agrega al menos un producto'); return }
 
     try {
@@ -1002,7 +1010,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
         const payload = {
           cotizacionId: null,
           nuevoId: idCotizacionNueva(),
-          campos: { clienteId, vendedorId: esSupervisor && !esEdicion ? vendedorId : undefined, transportistaId, vehiculoId: vehiculoViajeId || null, notasCliente, notasInternas, descuentoGlobalPct, costoEnvioUsd, corteUsd },
+          campos: { clienteId: sinCliente ? null : clienteId, clienteNombreLibre: sinCliente ? (clienteNombreLibre.trim() || null) : null, vendedorId: esSupervisor && !esEdicion ? vendedorId : undefined, transportistaId, vehiculoId: vehiculoViajeId || null, notasCliente, notasInternas, descuentoGlobalPct, costoEnvioUsd, corteUsd },
           items: itemsConDescuento,
         }
         console.log('payload cotizacion (builder-enviar-nuevo)', payload)
@@ -1014,7 +1022,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
       } else {
         const res = await guardarBorrador.mutateAsync({
           cotizacionId: currentId,
-          campos: { clienteId, vendedorId: esSupervisor && !esEdicion ? vendedorId : undefined, transportistaId, vehiculoId: vehiculoViajeId || null, notasCliente, notasInternas, descuentoGlobalPct, costoEnvioUsd, corteUsd },
+          campos: { clienteId: sinCliente ? null : clienteId, clienteNombreLibre: sinCliente ? (clienteNombreLibre.trim() || null) : null, vendedorId: esSupervisor && !esEdicion ? vendedorId : undefined, transportistaId, vehiculoId: vehiculoViajeId || null, notasCliente, notasInternas, descuentoGlobalPct, costoEnvioUsd, corteUsd },
           items: itemsConDescuento,
         })
         if (res?._queued) isOfflineId = true
@@ -1065,7 +1073,9 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
     if (String(cotizacionId).startsWith('local_')) {
       const vendedor = esSupervisor ? vendedores.find(v => v.id === vendedorId) || perfil : perfil
       cot = {
-        id: cotizacionId, numero: 'PENDIENTE', cliente_id: clienteId, vendedor_id: vendedor?.id,
+        id: cotizacionId, numero: 'PENDIENTE', cliente_id: sinCliente ? null : clienteId,
+        cliente_nombre_libre: sinCliente ? (clienteNombreLibre.trim() || null) : null,
+        vendedor_id: vendedor?.id,
         transportista_id: transportistaId, estado: 'borrador', 
         subtotal_usd: subtotal, descuento_global_pct: descuentoGlobalPct, descuento_usd: descuentoUsd,
         costo_envio_usd: costoEnvioUsd, corte_usd: corteUsd, total_usd: totalUsd,
@@ -1080,7 +1090,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
     } else {
       const [itemsRes, cotRes] = await Promise.all([
         supabase.from('cotizacion_items').select('cantidad, codigo_snap, nombre_snap, unidad_snap, precio_unit_usd, descuento_pct, total_linea_usd, orden').eq('cotizacion_id', cotizacionId).order('orden'),
-        supabase.from('cotizaciones').select('id, numero, version, cotizacion_raiz_id, cliente_id, vendedor_id, transportista_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, exportada_en').eq('id', cotizacionId).single(),
+        supabase.from('cotizaciones').select('id, numero, version, cotizacion_raiz_id, cliente_id, cliente_nombre_libre, vendedor_id, transportista_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, exportada_en').eq('id', cotizacionId).single(),
       ])
       if (itemsRes.error) throw itemsRes.error
       if (cotRes.error) throw cotRes.error
@@ -1189,7 +1199,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
         : totalUsd
       const mensajeParams = {
         nombreNegocio: config.nombre_negocio,
-        nombreCliente: clienteSeleccionado?.nombre,
+        nombreCliente: sinCliente ? (clienteNombreLibre.trim() || 'Cliente general') : clienteSeleccionado?.nombre,
         numDisplay,
         totalUsd: totalConIva,
         nombreVendedor: cot.vendedor?.nombre || perfil?.nombre,
@@ -1210,7 +1220,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
         : totalUsd
       const texto = generarMensaje({
         nombreNegocio: config.nombre_negocio,
-        nombreCliente: clienteSeleccionado?.nombre,
+        nombreCliente: sinCliente ? (clienteNombreLibre.trim() || 'Cliente general') : clienteSeleccionado?.nombre,
         numDisplay,
         totalUsd: totalConIva,
         nombreVendedor: perfil?.nombre,
@@ -1396,16 +1406,60 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
             )}
 
             <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <SectionH3 icon={User}>Seleccionar cliente</SectionH3>
-                <button onClick={() => setShowCrearCliente(!showCrearCliente)}
-                  className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition-colors">
-                  <UserPlus size={13} /> {showCrearCliente ? 'Cancelar' : 'Nuevo cliente'}
-                </button>
+                <div className="flex items-center gap-2">
+                  {puedeCotizarSinCliente && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !sinCliente
+                        setSinCliente(next)
+                        if (next) {
+                          setClienteId('')
+                          setShowCrearCliente(false)
+                        }
+                        setErrorGeneral('')
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                        sinCliente
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100'
+                      }`}
+                    >
+                      {sinCliente ? '✓ Sin cliente' : 'Cotizar sin cliente'}
+                    </button>
+                  )}
+                  {!sinCliente && (
+                    <button onClick={() => setShowCrearCliente(!showCrearCliente)}
+                      className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition-colors">
+                      <UserPlus size={13} /> {showCrearCliente ? 'Cancelar' : 'Nuevo cliente'}
+                    </button>
+                  )}
+                </div>
               </div>
 
+              {/* OP-2026-141: Modo sin cliente registrado */}
+              {puedeCotizarSinCliente && sinCliente && (
+                <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
+                  <p className="text-xs font-bold text-sky-900">
+                    Cotización sin cliente registrado
+                  </p>
+                  <input
+                    type="text"
+                    value={clienteNombreLibre}
+                    onChange={e => setClienteNombreLibre(e.target.value.slice(0, 120))}
+                    placeholder="Nombre de referencia opcional (ej. Sr. Carlos / WhatsApp)"
+                    className="w-full px-3 py-2.5 bg-white border border-sky-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 outline-none"
+                  />
+                  <p className="text-[11px] text-sky-700">
+                    Si lo dejas vacío, la lista y el PDF mostrarán <strong>Cliente general</strong>. Si luego pasa a Despacho, podrás elegir o crear el cliente en ese momento.
+                  </p>
+                </div>
+              )}
+
               {/* Crear cliente completo (formulario inline) */}
-              {showCrearCliente && (
+              {!sinCliente && showCrearCliente && (
                 <div className="bg-emerald-50/50 border border-emerald-200 rounded-2xl p-4 relative z-[1]">
                   <h4 className="font-bold text-emerald-800 text-sm flex items-center gap-1.5 mb-3">
                     <UserPlus size={14} /> Registrar nuevo cliente
@@ -1423,7 +1477,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
               )}
 
               {/* Seleccionar de lista */}
-              {!showCrearCliente && (
+              {!sinCliente && !showCrearCliente && (
                 <div className="space-y-3">
                   <ClienteSelector
                     clientes={clientes}
@@ -1697,7 +1751,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
                     <User size={16} className="text-primary" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-bold text-sm truncate" style={{ color: clienteSeleccionado?.vendedor?.color || '#1e293b' }}>{clienteSeleccionado?.nombre}</p>
+                    <p className="font-bold text-sm truncate" style={{ color: clienteSeleccionado?.vendedor?.color || '#1e293b' }}>{sinCliente ? (clienteNombreLibre.trim() || 'Cliente general') : clienteSeleccionado?.nombre}</p>
                     {clienteSeleccionado?.tipo_cliente === 'personal' ? (
                       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 mt-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
                         Personal ({config.descuento_personal_pct ?? 10}%)
@@ -1899,7 +1953,7 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
                 <div className="bg-slate-50 rounded-xl p-3 divide-y divide-slate-100 text-left">
                   <div className="flex justify-between py-1.5 first:pt-0">
                     <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wide">Cliente</span>
-                    <span className="font-semibold text-xs text-right max-w-[200px] truncate" style={{ color: clienteSeleccionado?.vendedor?.color || '#1e293b' }}>{clienteSeleccionado?.nombre}</span>
+                    <span className="font-semibold text-xs text-right max-w-[200px] truncate" style={{ color: clienteSeleccionado?.vendedor?.color || '#1e293b' }}>{sinCliente ? (clienteNombreLibre.trim() || 'Cliente general') : clienteSeleccionado?.nombre}</span>
                   </div>
                   <div className="flex justify-between py-1.5">
                     <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wide">Vendedor</span>
@@ -2003,13 +2057,14 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
                             // cliente_id y el estado/ciudad de la ficha para la regla del
                             // flete de chofer local (antes solo pasaba el nombre y el modal
                             // de éxito bloqueaba con "indica el estado del destino").
-                            cliente_id: clienteId,
-                            cliente: {
+                            cliente_id: sinCliente ? null : clienteId,
+                            cliente_nombre_libre: sinCliente ? (clienteNombreLibre.trim() || null) : null,
+                            cliente: clienteSeleccionado ? {
                               id: clienteSeleccionado?.id,
                               nombre: clienteSeleccionado?.nombre,
                               estado: clienteSeleccionado?.estado,
                               ciudad: clienteSeleccionado?.ciudad,
-                            }
+                            } : null
                           })
                         }
                       }}
@@ -2074,13 +2129,14 @@ export default function CotizacionBuilder({ cotizacionExistente = null, clienteP
             total_usd: totalUsd,
             costo_envio_usd: Number(costoEnvioUsd) || 0,
             corte_usd: Number(corteUsd) || 0,
-            cliente_id: clienteId,
-            cliente: {
+            cliente_id: sinCliente ? null : clienteId,
+            cliente_nombre_libre: sinCliente ? (clienteNombreLibre.trim() || null) : null,
+            cliente: clienteSeleccionado ? {
               id: clienteSeleccionado?.id,
               nombre: clienteSeleccionado?.nombre,
               estado: clienteSeleccionado?.estado,
               ciudad: clienteSeleccionado?.ciudad,
-            }
+            } : null
           })
         }}
         onCancelar={() => setShowModalDespachar(false)}

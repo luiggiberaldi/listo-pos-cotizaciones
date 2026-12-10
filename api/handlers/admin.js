@@ -37,8 +37,8 @@ export async function handleAdmin(request, env, url) {
 
   const route = url.pathname.replace('/api/admin/', '');
 
-// OP-2026-139: llaves permitidas en el llavero de permisos por usuario.
-const PERMISOS_VALIDOS = ['editar_precios_cotizacion'];
+// OP-2026-139 + OP-2026-141: llaves permitidas en el llavero de permisos por usuario.
+const PERMISOS_VALIDOS = ['editar_precios_cotizacion', 'cotizar_sin_cliente'];
 function sanitizarPermisos(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const limpio = {};

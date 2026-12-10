@@ -102,12 +102,12 @@ export default function ReciclarCotizacionModal({
               <EstadoBadge estado={cotizacion.estado} />
             </div>
 
-            {cotizacion.cliente?.nombre && (
-              <div className="flex items-center gap-2">
-                <User size={14} style={{ color: cotizacion.cliente.vendedor?.color || '#94a3b8' }} />
-                <span className="text-sm font-medium" style={{ color: cotizacion.cliente.vendedor?.color || '#334155' }}>{cotizacion.cliente.nombre}</span>
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              <User size={14} style={{ color: cotizacion.cliente?.vendedor?.color || '#94a3b8' }} />
+              <span className="text-sm font-medium" style={{ color: cotizacion.cliente?.vendedor?.color || '#334155' }}>
+                {cotizacion.cliente?.nombre || cotizacion.cliente_nombre_libre?.trim() || 'Cliente general'}
+              </span>
+            </div>
 
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">

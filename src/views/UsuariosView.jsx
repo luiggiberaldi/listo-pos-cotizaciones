@@ -82,7 +82,7 @@ const ROL_CONFIG = {
 // ─── Formulario crear usuario ─────────────────────────────────────────────────
 function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
   const primerColorLibre = primerColorDisponible(coloresUsados) ?? COLORES_VENDEDOR[0]
-  const [campos, setCampos] = useState({ nombre: '', pin: '', rol: 'vendedor', color: primerColorLibre, telefono: '', es_externo: false, editar_precios_cotizacion: false })
+  const [campos, setCampos] = useState({ nombre: '', pin: '', rol: 'vendedor', color: primerColorLibre, telefono: '', es_externo: false, editar_precios_cotizacion: false, cotizar_sin_cliente: false })
   const [mostrarPass, setMostrarPass] = useState(false)
   const [error, setError] = useState('')
 
@@ -102,7 +102,10 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
       color: campos.es_externo ? COLOR_EXTERNO : campos.color,
       telefono: campos.telefono.trim() || undefined,
       es_externo: campos.es_externo,
-      permisos: { editar_precios_cotizacion: Boolean(campos.editar_precios_cotizacion) },
+      permisos: {
+        editar_precios_cotizacion: Boolean(campos.editar_precios_cotizacion),
+        cotizar_sin_cliente: Boolean(campos.cotizar_sin_cliente),
+      },
     })
   }
 
@@ -217,6 +220,25 @@ function FormCrear({ onGuardar, onCancelar, cargando, coloresUsados = [] }) {
         </div>
       </label>
 
+      {/* OP-2026-141: Permiso para cotizar sin cliente */}
+      <label className={`flex items-center gap-3 bg-sky-50/50 border border-sky-200/70 p-3 rounded-xl transition-colors ${['jefe', 'desarrollador'].includes(campos.rol) ? 'opacity-80 cursor-default' : 'cursor-pointer hover:bg-sky-50'}`}>
+        <input
+          type="checkbox"
+          checked={['jefe', 'desarrollador'].includes(campos.rol) || Boolean(campos.cotizar_sin_cliente)}
+          onChange={e => cambiar('cotizar_sin_cliente', e.target.checked)}
+          className="w-4.5 h-4.5 border-sky-300 text-sky-600 focus:ring-sky-500 rounded cursor-pointer accent-sky-600"
+          disabled={cargando || ['jefe', 'desarrollador'].includes(campos.rol)}
+        />
+        <div className="space-y-0.5">
+          <span className="text-xs font-bold text-sky-900 select-none block">Puede cotizar sin cliente</span>
+          <span className="text-[10px] text-sky-700 select-none block">
+            {['jefe', 'desarrollador'].includes(campos.rol)
+              ? 'Incluido de fábrica en los roles Jefe y Desarrollador.'
+              : 'Permite emitir cotizaciones sin cliente registrado (pide elegir o crear cliente al pasar a despacho).'}
+          </span>
+        </div>
+      </label>
+
       {/* Color del usuario */}
       <div className="space-y-1.5">
         <label className="text-xs font-bold text-slate-500 ml-1">Color del usuario</label>
@@ -283,6 +305,7 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
     telefono: telNorm,
     es_externo: !!usuario.es_externo,
     editar_precios_cotizacion: Boolean(usuario.permisos?.editar_precios_cotizacion),
+    cotizar_sin_cliente: Boolean(usuario.permisos?.cotizar_sin_cliente),
   })
   const [mostrarPin, setMostrarPin] = useState(false)
   const [error, setError] = useState('')
@@ -316,6 +339,7 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
       permisos: {
         ...(usuario.permisos && typeof usuario.permisos === 'object' ? usuario.permisos : {}),
         editar_precios_cotizacion: Boolean(campos.editar_precios_cotizacion),
+        cotizar_sin_cliente: Boolean(campos.cotizar_sin_cliente),
       },
       markup_pct: null,
       comision_pct: null,
@@ -426,6 +450,25 @@ function FormEditar({ usuario, onGuardar, onCancelar, cargando, coloresUsados = 
             {['jefe', 'desarrollador'].includes(campos.rol)
               ? 'Incluido de fábrica en los roles Jefe y Desarrollador.'
               : 'Habilita "Otro precio" en la cesta (con aviso si queda bajo costo y confirmación al pasar a despacho).'}
+          </span>
+        </div>
+      </label>
+
+      {/* OP-2026-141: Permiso para cotizar sin cliente */}
+      <label className={`flex items-center gap-3 bg-sky-50/50 border border-sky-200/70 p-3 rounded-xl transition-colors ${['jefe', 'desarrollador'].includes(campos.rol) ? 'opacity-80 cursor-default' : 'cursor-pointer hover:bg-sky-50'}`}>
+        <input
+          type="checkbox"
+          checked={['jefe', 'desarrollador'].includes(campos.rol) || Boolean(campos.cotizar_sin_cliente)}
+          onChange={e => setCampos(p => ({ ...p, cotizar_sin_cliente: e.target.checked }))}
+          className="w-4.5 h-4.5 border-sky-300 text-sky-600 focus:ring-sky-500 rounded cursor-pointer accent-sky-600"
+          disabled={cargando || ['jefe', 'desarrollador'].includes(campos.rol)}
+        />
+        <div className="space-y-0.5">
+          <span className="text-xs font-bold text-sky-900 select-none block">Puede cotizar sin cliente</span>
+          <span className="text-[10px] text-sky-700 select-none block">
+            {['jefe', 'desarrollador'].includes(campos.rol)
+              ? 'Incluido de fábrica en los roles Jefe y Desarrollador.'
+              : 'Permite emitir cotizaciones sin cliente registrado (pide elegir o crear cliente al pasar a despacho).'}
           </span>
         </div>
       </label>

@@ -155,6 +155,7 @@
 | OP-2026-138 | 2026-12-07 | Ahorro de consumo PostgREST Egress en Supabase (parcheo en memoria de clientes y fin de polling en Inicio/Inventario/Cuarentena) | Publicado en producción 2026-12-07 (0 cambios en BD; benchmark staging OK) | [#144](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/144) · `a564d469` | [OP-2026-138_ahorro-egress-supabase.md](OP-2026-138_ahorro-egress-supabase.md) · [plan](../plans/OP-2026-138_plan-ahorro-egress-supabase.md) |
 | OP-2026-139 | 2026-12-07 | Llavero de permisos en `EMPRESA` (`editar_precios_cotizacion`) y precios personalizados con aviso bajo costo y confirmación en Despacho/Venta rápida | Publicado en producción 2026-12-07 (migración `332` + 6/6 navegador staging OK) | [#145](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/145) | [OP-2026-139_permisos-empresa-precio-personalizado.md](OP-2026-139_permisos-empresa-precio-personalizado.md) · [plan](../plans/OP-2026-139_plan-permisos-empresa-precio-personalizado.md) |
 | OP-2026-140 | 2026-12-08 | Corrección de crash en productos de 1 precio (Cotizaciones y Venta rápida) y permiso de editar precios de fábrica para Jefe y Desarrollador | Publicado en producción 2026-12-08 (0 cambios en BD; 3/3 navegador staging OK) | [#146](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/146) | [OP-2026-140_fix-precio-unico-y-jefe-desarrollador.md](OP-2026-140_fix-precio-unico-y-jefe-desarrollador.md) |
+| OP-2026-141 | 2026-12-10 | Cotizar sin cliente para Jefe y vendedores autorizados (`cotizar_sin_cliente`, encendido en `EMPRESA`), nombre rápido opcional / `"Cliente general"` y asignación obligatoria al pasar a Despacho | Publicado en producción 2026-12-10 (migración `333` + 5/5 navegador staging OK) | — | [OP-2026-141_cotizar-sin-cliente.md](OP-2026-141_cotizar-sin-cliente.md) · [plan](../plans/OP-2026-141_plan-cotizar-sin-cliente.md) |
 
 ## Carpetas de referencia
 
@@ -167,7 +168,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-141**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-142**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.
