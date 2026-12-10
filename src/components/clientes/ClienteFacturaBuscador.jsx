@@ -12,7 +12,14 @@ const TIPO_BADGE = {
   personal: { cls: 'bg-indigo-100 text-indigo-700', label: 'P' },
 }
 
-export default function ClienteFacturaBuscador({ clientes = [], clienteId, onSelect }) {
+export default function ClienteFacturaBuscador({
+  clientes = [],
+  clienteId,
+  onSelect,
+  placeholder = 'Facturar a otro cliente',
+  badgeText = 'Opcional',
+  modalTitle = 'Seleccionar cliente para factura',
+}) {
   const [abierto, setAbierto] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [showCrear, setShowCrear] = useState(false)
@@ -88,8 +95,12 @@ export default function ClienteFacturaBuscador({ clientes = [], clienteId, onSel
             className="flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-dashed border-slate-200 text-xs text-slate-400 hover:border-violet-300 hover:text-violet-500 transition-colors"
           >
             <Receipt size={12} />
-            <span>Facturar a otro cliente</span>
-            <span className="ml-auto text-[10px] bg-slate-100 text-slate-400 px-1.5 py-0.5 rounded-full font-semibold">Opcional</span>
+            <span>{placeholder}</span>
+            {badgeText && (
+              <span className={`ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${badgeText === 'Obligatorio' ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-400'}`}>
+                {badgeText}
+              </span>
+            )}
           </button>
           <button type="button" onClick={() => setShowCrear(true)}
             className="shrink-0 w-8 h-8 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 flex items-center justify-center transition-colors active:scale-95"
@@ -101,7 +112,7 @@ export default function ClienteFacturaBuscador({ clientes = [], clienteId, onSel
 
       {/* ── Modal selector de cliente ── */}
       {abierto && (
-        <Modal isOpen title="Seleccionar cliente para factura" onClose={() => { setAbierto(false); setBusqueda('') }}>
+        <Modal isOpen title={modalTitle} onClose={() => { setAbierto(false); setBusqueda('') }}>
           <div className="flex flex-col gap-3">
             {/* Buscador */}
             <div className="relative">

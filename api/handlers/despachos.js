@@ -137,7 +137,10 @@ export async function handleCrearDespacho(request, env) {
 
   let body;
   try { body = await request.json(); } catch { return jsonError('Body inválido', 400, request); }
-  const { cotizacionId, notas, formaPago, transportistaId, fleteUsd, corteUsd, clienteFacturaId, direccionEnvioDireccion, direccionEnvioCiudad, direccionEnvioEstado, vehiculoId, actualizarVehiculoHabitual } = body;
+  const { cotizacionId, clienteId, notas, formaPago, transportistaId, fleteUsd, corteUsd, clienteFacturaId, direccionEnvioDireccion, direccionEnvioCiudad, direccionEnvioEstado, vehiculoId, actualizarVehiculoHabitual } = body;
+  if (clienteId !== undefined && clienteId !== null && clienteId !== '' && !isValidUuid(clienteId)) {
+    return jsonError('clienteId inválido', 400, request);
+  }
   if (transportistaId !== undefined && transportistaId !== null && transportistaId !== '' && !isValidUuid(transportistaId)) {
     return jsonError('transportistaId inválido', 400, request);
   }
@@ -182,13 +185,29 @@ export async function handleCrearDespacho(request, env) {
       return jsonError(`Solo puedes despachar tus propias cotizaciones (op:${operador.id} vs vend:${cot.vendedor_id})`, 403, request);
     }
 
+    // OP-2026-141: una cotización sin cliente exige asignar un cliente válido al pasar a despacho.
+    const clienteFinalId = cot.cliente_id || (clienteId && isValidUuid(clienteId) ? clienteId : null);
+    if (!clienteFinalId) {
+      return jsonError('Debes elegir o crear un cliente antes de crear el despacho', 400, request);
+    }
+    if (!cot.cliente_id) {
+      const cliCheckRes = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/clientes?id=eq.${clienteFinalId}&cuenta_id=eq.${operador.cuenta_id}&activo=eq.true&select=id`,
+        { headers }
+      );
+      const cliCheckRows = cliCheckRes.ok ? await cliCheckRes.json() : [];
+      if (!Array.isArray(cliCheckRows) || cliCheckRows.length === 0) {
+        return jsonError('El cliente seleccionado no existe o está inactivo', 400, request);
+      }
+    }
+
     const transportistaFinalId = transportistaId || cot.transportista_id || null
     const destinoError = await validarDestinoFleteLocal({
       env,
       headers,
       cuentaId: operador.cuenta_id,
       transportistaId: transportistaFinalId,
-      clienteId: cot.cliente_id,
+      clienteId: clienteFinalId,
       estadoDestino: direccionEnvioEstado,
       flete,
       request,
@@ -208,7 +227,7 @@ export async function handleCrearDespacho(request, env) {
     // Fetch cliente details
     let clienteNombre = 'cliente';
     let clienteSaldoFavor = 0;
-    const targetCliId = (clienteFacturaId && isValidUuid(clienteFacturaId)) ? clienteFacturaId : cot.cliente_id;
+    const targetCliId = (clienteFacturaId && isValidUuid(clienteFacturaId)) ? clienteFacturaId : clienteFinalId;
     if (targetCliId) {
       const cliRes = await fetch(`${env.SUPABASE_URL}/rest/v1/clientes?id=eq.${targetCliId}&select=nombre,saldo_a_favor,vendedor_id,vendedor:usuarios!clientes_vendedor_id_fkey(rol)`, { headers });
       if (cliRes.ok) {
@@ -270,7 +289,7 @@ export async function handleCrearDespacho(request, env) {
       body: JSON.stringify({
         cuenta_id: operador.cuenta_id,
         cotizacion_id: cotizacionId,
-        cliente_id: cot.cliente_id,
+        cliente_id: clienteFinalId,
         cliente_factura_id: (clienteFacturaId && isValidUuid(clienteFacturaId)) ? clienteFacturaId : null,
         vendedor_id: cot.vendedor_id,
         transportista_id: transportistaFinalId,
@@ -328,15 +347,22 @@ export async function handleCrearDespacho(request, env) {
       return jsonError(`No se pudieron copiar los productos al despacho: ${errCopy}`, 500, request);
     }
 
-    // OP-2026-124 (N56): marcar la cotización como 'aceptada' SOLO después de confirmar
+    // OP-2026-124 (N56) + OP-2026-141: marcar la cotización como 'aceptada' (y vincular
+    // el cliente elegido si la cotización nació sin cliente) SOLO después de confirmar
     // que el despacho y sus productos quedaron guardados correctamente.
-    if (cot.estado === 'enviada') {
+    const cotPatch = {};
+    if (cot.estado === 'enviada') cotPatch.estado = 'aceptada';
+    if (!cot.cliente_id) {
+      cotPatch.cliente_id = clienteFinalId;
+      cotPatch.cliente_nombre_libre = null;
+    }
+    if (Object.keys(cotPatch).length > 0) {
       const acceptRes = await fetch(`${env.SUPABASE_URL}/rest/v1/cotizaciones?id=eq.${cotizacionId}`, {
         method: 'PATCH', headers: { ...headers, Prefer: 'return=minimal' },
-        body: JSON.stringify({ estado: 'aceptada' }),
+        body: JSON.stringify(cotPatch),
       });
       if (!acceptRes.ok) {
-        console.error('[DESPACHOS] Aviso: despacho creado pero falló marcar cotización como aceptada:', await acceptRes.text());
+        console.error('[DESPACHOS] Aviso: despacho creado pero falló actualizar cotización:', await acceptRes.text());
       }
     }
 

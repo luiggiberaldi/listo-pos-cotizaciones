@@ -182,9 +182,12 @@ export async function generarPDF({ cotizacion, items = [], config = {}, returnBl
   y += ROW_H_INFO
 
   // Fila 2: Cliente | R.I.F / Cédula
+  // OP-2026-141: si la cotización se emitió sin cliente registrado, mostrar el
+  // nombre rápido opcional o "CLIENTE GENERAL" sin dejar el campo vacío.
+  const nombreClienteBase = cliente.nombre || cotizacion.cliente_nombre_libre?.trim() || 'Cliente general'
   const nameDisplay = cliente.tipo_cliente === 'personal'
-    ? `${(cliente.nombre || '').toUpperCase()} (PERSONAL)`
-    : (cliente.nombre || '').toUpperCase()
+    ? `${nombreClienteBase.toUpperCase()} (PERSONAL)`
+    : nombreClienteBase.toUpperCase()
   drawCell(MARGIN, y, halfW, 'Cliente', nameDisplay)
   drawCell(MARGIN + halfW, y, halfW, 'R.I.F / Cédula', cliente.rif_cedula)
   y += ROW_H_INFO

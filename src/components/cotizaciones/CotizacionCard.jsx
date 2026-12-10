@@ -94,7 +94,7 @@ export default memo(function CotizacionCard({ cotizacion, onEditar, onAnular, on
     const [cotRes, itemsRes] = await Promise.all([
       supabase
         .from('cotizaciones')
-        .select('id, numero, version, cotizacion_raiz_id, cliente_id, vendedor_id, transportista_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, exportada_en')
+        .select('id, numero, version, cotizacion_raiz_id, cliente_id, cliente_nombre_libre, vendedor_id, transportista_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, exportada_en')
         .eq('id', cotizacion.id)
         .single(),
       supabase
@@ -346,27 +346,32 @@ export default memo(function CotizacionCard({ cotizacion, onEditar, onAnular, on
           <Calendar size={11} />
           {fmtFechaHora(cotizacion.actualizado_en || cotizacion.creado_en)}
         </div>
-        {cotizacion.cliente?.nombre && (
-          <div className="space-y-1">
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <p className="text-sm font-bold leading-snug"
-              style={{ color: cotizacion.cliente.vendedor?.color || '#334155' }}>
-              {cotizacion.cliente.nombre}
+              style={{ color: cotizacion.cliente?.vendedor?.color || '#334155' }}>
+              {cotizacion.cliente?.nombre || cotizacion.cliente_nombre_libre?.trim() || 'Cliente general'}
             </p>
-            {(esJefe || esAdministracion) && cotizacion.vendedor && (
-              esVendedorExterno ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full"
-                  style={{ backgroundColor: '#FEF3C7', color: '#B45309', border: '1px solid #FDE68A' }}>
-                  💼 {cotizacion.vendedor.nombre} <span className="text-[9px] px-1 py-0.2 bg-[#B45309] text-white rounded font-extrabold uppercase">Ext</span>
-                </span>
-              ) : (
-                <span className="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full"
-                  style={{ backgroundColor: vendedorColor + '18', color: vendedorColor, border: `1px solid ${vendedorColor}40` }}>
-                  {cotizacion.vendedor.nombre}
-                </span>
-              )
+            {!cotizacion.cliente_id && (
+              <span className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                Sin cliente
+              </span>
             )}
           </div>
-        )}
+          {(esJefe || esAdministracion) && cotizacion.vendedor && (
+            esVendedorExterno ? (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full"
+                style={{ backgroundColor: '#FEF3C7', color: '#B45309', border: '1px solid #FDE68A' }}>
+                💼 {cotizacion.vendedor.nombre} <span className="text-[9px] px-1 py-0.2 bg-[#B45309] text-white rounded font-extrabold uppercase">Ext</span>
+              </span>
+            ) : (
+              <span className="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                style={{ backgroundColor: vendedorColor + '18', color: vendedorColor, border: `1px solid ${vendedorColor}40` }}>
+                {cotizacion.vendedor.nombre}
+              </span>
+            )
+          )}
+        </div>
       </div>
 
       {clienteAjeno && (

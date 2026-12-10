@@ -336,11 +336,11 @@ export function useCrearDespacho() {
   const usuarioNombre = perfil?.nombre ?? 'usuario'
 
   return useMutation({
-    mutationFn: async ({ cotizacionId, notas = null, formaPago = null, transportistaId = null, fleteUsd = 0, corteUsd = 0, referenciaPago = null, formaPagoCliente = null, clienteFacturaId = null, direccionEnvioDireccion = null, direccionEnvioCiudad = null, direccionEnvioEstado = null, vehiculoId = null, actualizarVehiculoHabitual = false, numeroCotizacion, clienteNombre }) => {
+    mutationFn: async ({ cotizacionId, clienteId = null, notas = null, formaPago = null, transportistaId = null, fleteUsd = 0, corteUsd = 0, referenciaPago = null, formaPagoCliente = null, clienteFacturaId = null, direccionEnvioDireccion = null, direccionEnvioCiudad = null, direccionEnvioEstado = null, vehiculoId = null, actualizarVehiculoHabitual = false, numeroCotizacion, clienteNombre }) => {
       const res = await authFetch('/api/despachos/crear', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cotizacionId, notas: notas || null, formaPago: formaPago || null, transportistaId: transportistaId || null, fleteUsd: Number(fleteUsd) || 0, corteUsd: Number(corteUsd) || 0, referenciaPago: referenciaPago || null, formaPagoCliente: formaPagoCliente || null, clienteFacturaId: clienteFacturaId || null, direccionEnvioDireccion: direccionEnvioDireccion || null, direccionEnvioCiudad: direccionEnvioCiudad || null, direccionEnvioEstado: direccionEnvioEstado || null, vehiculoId: vehiculoId || null, actualizarVehiculoHabitual: !!actualizarVehiculoHabitual }),
+        body: JSON.stringify({ cotizacionId, clienteId: clienteId || null, notas: notas || null, formaPago: formaPago || null, transportistaId: transportistaId || null, fleteUsd: Number(fleteUsd) || 0, corteUsd: Number(corteUsd) || 0, referenciaPago: referenciaPago || null, formaPagoCliente: formaPagoCliente || null, clienteFacturaId: clienteFacturaId || null, direccionEnvioDireccion: direccionEnvioDireccion || null, direccionEnvioCiudad: direccionEnvioCiudad || null, direccionEnvioEstado: direccionEnvioEstado || null, vehiculoId: vehiculoId || null, actualizarVehiculoHabitual: !!actualizarVehiculoHabitual }),
       })
       const result = await res.json()
       if (!res.ok) throw new Error(result.error || 'Error al crear despacho')

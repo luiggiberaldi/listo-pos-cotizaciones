@@ -67,6 +67,13 @@ export function puedeEditarPrecios(operador) {
   return Boolean(operador?.permisos?.editar_precios_cotizacion)
 }
 
+// OP-2026-141: permiso para emitir cotizaciones sin cliente registrado (Jefe y Desarrollador de fábrica).
+export function puedeCotizarSinCliente(operador) {
+  if (!operador) return false
+  if (ROLES_EDITAR_PRECIOS_DEFECTO.has(operador.rol)) return true
+  return Boolean(operador?.permisos?.cotizar_sin_cliente)
+}
+
 /** POST /api/cotizaciones/revisar-precios — indica si algún precio personalizado queda bajo costo (sin exponer costo_usd). */
 export async function handleRevisarPreciosCotizacion(request, env) {
   const v = await validateOperator(request, env)
@@ -116,6 +123,24 @@ export async function handleGuardarCotizacion(request, env) {
   // primer intento; así un reintento (o el reenvío de una atrapada) no la duplica.
   if (nuevoId != null && !isValidUuid(nuevoId)) return jsonError('nuevoId inválido', 400, request);
   if (cotizacionId != null && !isValidUuid(cotizacionId)) return jsonError('cotizacionId inválido', 400, request);
+
+  // OP-2026-141: validar permiso si la cotización viene sin cliente registrado
+  const rawClienteId = headerData.cliente_id
+  const clienteIdNormalizado = (typeof rawClienteId === 'string' && rawClienteId.trim() !== '') ? rawClienteId.trim() : null
+  if (!clienteIdNormalizado) {
+    if (!puedeCotizarSinCliente(user.operador)) {
+      return jsonError('No tienes permiso para cotizar sin cliente', 403, request);
+    }
+    headerData.cliente_id = null
+    const nombreLibre = typeof headerData.cliente_nombre_libre === 'string'
+      ? headerData.cliente_nombre_libre.trim().slice(0, 120)
+      : ''
+    headerData.cliente_nombre_libre = nombreLibre || null
+  } else {
+    if (!isValidUuid(clienteIdNormalizado)) return jsonError('cliente_id inválido', 400, request);
+    headerData.cliente_id = clienteIdNormalizado
+    headerData.cliente_nombre_libre = null
+  }
 
   // Validate items
   const tienePrecioPersonalizado = items.some(it => Boolean(it?.precio_personalizado));
@@ -356,6 +381,7 @@ export async function handleReciclarCotizacion(request, env) {
       body: JSON.stringify({
         version: 1,
         cliente_id: cotOrig.cliente_id,
+        cliente_nombre_libre: cotOrig.cliente_id ? null : (cotOrig.cliente_nombre_libre ?? null),
         vendedor_id: vendedorDestinoId,
         transportista_id: cotOrig.transportista_id,
         estado: 'borrador',
@@ -548,6 +574,7 @@ export async function handleCrearVersion(request, env) {
         version: nuevaVersion,
         cotizacion_raiz_id: raizId,
         cliente_id: cotOrig.cliente_id,
+        cliente_nombre_libre: cotOrig.cliente_id ? null : (cotOrig.cliente_nombre_libre ?? null),
         vendedor_id: cotOrig.vendedor_id,
         transportista_id: cotOrig.transportista_id,
         estado: 'borrador',
@@ -750,6 +777,24 @@ export async function handleVentaRapida(request, env) {
     env, headers, cuentaId: operador.cuenta_id, vehiculoId: vehiculoId || null,
   })
   if (vehiculoValido.error) return jsonError(vehiculoValido.error, 400, request)
+
+  // OP-2026-141: validar permiso si la cotización viene sin cliente registrado
+  const rawClienteId = headerData.cliente_id
+  const clienteIdNormalizado = (typeof rawClienteId === 'string' && rawClienteId.trim() !== '') ? rawClienteId.trim() : null
+  if (!clienteIdNormalizado) {
+    if (!puedeCotizarSinCliente(user.operador)) {
+      return jsonError('No tienes permiso para cotizar sin cliente', 403, request);
+    }
+    headerData.cliente_id = null
+    const nombreLibre = typeof headerData.cliente_nombre_libre === 'string'
+      ? headerData.cliente_nombre_libre.trim().slice(0, 120)
+      : ''
+    headerData.cliente_nombre_libre = nombreLibre || null
+  } else {
+    if (!isValidUuid(clienteIdNormalizado)) return jsonError('cliente_id inválido', 400, request);
+    headerData.cliente_id = clienteIdNormalizado
+    headerData.cliente_nombre_libre = null
+  }
 
   // Validate items
   for (let i = 0; i < items.length; i++) {

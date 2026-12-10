@@ -37,8 +37,8 @@ export function useCotizaciones({ estado = '', clienteId = '', veTodos = false }
       // Query cotizaciones (RLS and our logic will filter by vendedor_id)
       const tabla = 'cotizaciones'
       const selectCols = esPrivilegiado
-        ? 'id, numero, version, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, creado_en, actualizado_en, enviada_en, notas_cliente, cliente_id, vendedor_id, notas_internas, items_count:cotizacion_items(count), despacho:notas_despacho!notas_despacho_cotizacion_id_fkey(id, estado), seguimiento:seguimiento_operativo(id, prioridad, fijada)'
-        : 'id, numero, version, cliente_id, vendedor_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, items_count:cotizacion_items(count), despacho:notas_despacho!notas_despacho_cotizacion_id_fkey(id, estado), seguimiento:seguimiento_operativo(id, prioridad, fijada)'
+        ? 'id, numero, version, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, creado_en, actualizado_en, enviada_en, notas_cliente, cliente_id, cliente_nombre_libre, vendedor_id, notas_internas, items_count:cotizacion_items(count), despacho:notas_despacho!notas_despacho_cotizacion_id_fkey(id, estado), seguimiento:seguimiento_operativo(id, prioridad, fijada)'
+        : 'id, numero, version, cliente_id, cliente_nombre_libre, vendedor_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, items_count:cotizacion_items(count), despacho:notas_despacho!notas_despacho_cotizacion_id_fkey(id, estado), seguimiento:seguimiento_operativo(id, prioridad, fijada)'
 
       let query = supabase
         .from(tabla)
@@ -135,7 +135,7 @@ export function useBuscarCotizaciones(busqueda, { enabled = true } = {}) {
   return useQuery({
     queryKey: [...COTIZACIONES_KEY, 'buscar-historico', q, esPrivilegiado, perfil?.id],
     queryFn: async () => {
-      const selectCols = 'id, numero, version, cliente_id, vendedor_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, items_count:cotizacion_items(count), despacho:notas_despacho!notas_despacho_cotizacion_id_fkey(id, estado), seguimiento:seguimiento_operativo(id, prioridad, fijada)'
+      const selectCols = 'id, numero, version, cliente_id, cliente_nombre_libre, vendedor_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, items_count:cotizacion_items(count), despacho:notas_despacho!notas_despacho_cotizacion_id_fkey(id, estado), seguimiento:seguimiento_operativo(id, prioridad, fijada)'
       const session = (await supabase.auth.getSession()).data.session
       const promises = []
 
@@ -177,6 +177,13 @@ export function useBuscarCotizaciones(busqueda, { enabled = true } = {}) {
             })
             .catch(() => [])
         )
+      }
+
+      // 2b. Por nombre rápido libre (cotizaciones sin cliente, OP-2026-141)
+      if (q.length >= 2) {
+        let byLibre = supabase.from('cotizaciones').select(selectCols).ilike('cliente_nombre_libre', `%${q}%`).limit(100)
+        if (!esPrivilegiado) byLibre = byLibre.eq('vendedor_id', perfil.id)
+        promises.push(byLibre.then(r => r.data ?? []).catch(() => []))
       }
 
       const results = (await Promise.all(promises)).flat()
@@ -224,7 +231,7 @@ export function useCotizacion(id) {
       const tabla = 'cotizaciones'
 
       // Columnas planas (sin FK joins — cliente y vendedor se buscan por separado)
-      const selectFields = 'id, numero, version, cotizacion_raiz_id, cliente_id, vendedor_id, transportista_id, vehiculo_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, exportada_en'
+      const selectFields = 'id, numero, version, cotizacion_raiz_id, cliente_id, cliente_nombre_libre, vendedor_id, transportista_id, vehiculo_id, estado, subtotal_usd, descuento_global_pct, descuento_usd, costo_envio_usd, corte_usd, total_usd, tasa_bcv_snapshot, total_bs_snapshot, notas_cliente, creado_en, actualizado_en, enviada_en, exportada_en'
 
       const [cotRes, itemsRes] = await Promise.all([
         supabase
@@ -321,7 +328,8 @@ export function useGuardarBorrador() {
       )
 
       const headerData = {
-        cliente_id:           campos.clienteId,
+        cliente_id:           campos.clienteId || null,
+        cliente_nombre_libre: campos.clienteId ? null : (campos.clienteNombreLibre?.trim() || null),
         transportista_id:     campos.transportistaId || null,
         vehiculo_id:          campos.vehiculoId || null,
         vendedor_id:          campos.vendedorId || perfil.id,

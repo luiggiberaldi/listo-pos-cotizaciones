@@ -137,6 +137,10 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
   const [notas, setNotas] = useState('')
   const [showNotas, setShowNotas] = useState(false)
   const [clienteFacturaId, setClienteFacturaId] = useState('')
+  // OP-2026-141: si la cotización nació sin cliente, obligar a elegir o crear uno aquí antes de despachar
+  const [clienteAsignadoId, setClienteAsignadoId] = useState('')
+  const necesitaCliente = Boolean(cotizacion && !cotizacion.cliente_id)
+  const clienteEfectivoId = cotizacion?.cliente_id || clienteAsignadoId || ''
   const [direccionEnvioActiva, setDireccionEnvioActiva] = useState(false)
   const [direccionEnvioEstado, setDireccionEnvioEstado] = useState('')
   const [direccionEnvioCiudad, setDireccionEnvioCiudad] = useState('')
@@ -152,14 +156,18 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
 
   // Refresco de la ficha del cliente al abrir el modal: la lista trae una copia
   // de hasta 5 minutos y el bloqueo del chofer local necesita el estado actual.
-  const clienteEnvioFresco = useClienteFresco(cotizacion?.cliente_id || cotizacion?.cliente?.id, !!cotizacion)
-  const clienteEnvio = clienteEnvioFresco || cotizacion?.cliente
+  const clienteEnvioFresco = useClienteFresco(clienteEfectivoId || cotizacion?.cliente?.id, !!cotizacion && Boolean(clienteEfectivoId || cotizacion?.cliente?.id))
+  const clienteAsignadoObj = useMemo(
+    () => (clienteAsignadoId ? clientes.find(c => c.id === clienteAsignadoId) : null),
+    [clienteAsignadoId, clientes]
+  )
+  const clienteEnvio = clienteEnvioFresco || clienteAsignadoObj || cotizacion?.cliente
 
   const billingCliente = useMemo(() => {
-    const targetId = clienteFacturaId || cotizacion?.cliente_id
+    const targetId = clienteFacturaId || clienteEfectivoId
     const found = targetId ? clientes.find(c => c.id === targetId) : null
-    return found || cotizacion?.cliente
-  }, [clienteFacturaId, clientes, cotizacion])
+    return found || clienteAsignadoObj || cotizacion?.cliente
+  }, [clienteFacturaId, clienteEfectivoId, clientes, clienteAsignadoObj, cotizacion])
 
   const esVendedorSinComision = useMemo(() => {
     if (!billingCliente) return false
@@ -330,6 +338,7 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
 
   const handleCerrar = () => {
     setConfirmadoPrecioPers(false)
+    setClienteAsignadoId('')
     resetPagosInmediatos()
     resetPropuestaCod()
     onCancel()
@@ -358,7 +367,7 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
             </div>
             <div className="min-w-0">
               <h3 className="font-black text-slate-800 text-base leading-tight">Crear orden de despacho</h3>
-              <p className="text-xs text-slate-400 font-mono truncate">{numDisplay} · <span className="font-sans font-semibold text-slate-600">{cotizacion?.cliente?.nombre ?? '—'}</span> · <span className="font-sans font-black text-indigo-600">{fmtUsd(cotizacion?.total_usd || 0)}</span>{tasa > 0 && <span className="font-sans text-slate-400 ml-1">{fmtBs(usdToBs(cotizacion?.total_usd || 0, tasa))}</span>}</p>
+              <p className="text-xs text-slate-400 font-mono truncate">{numDisplay} · <span className="font-sans font-semibold text-slate-600">{clienteEnvio?.nombre || cotizacion?.cliente_nombre_libre?.trim() || 'Cliente general'}</span> · <span className="font-sans font-black text-indigo-600">{fmtUsd(cotizacion?.total_usd || 0)}</span>{tasa > 0 && <span className="font-sans text-slate-400 ml-1">{fmtBs(usdToBs(cotizacion?.total_usd || 0, tasa))}</span>}</p>
             </div>
           </div>
           <button onClick={handleCerrar} disabled={cargando}
@@ -480,6 +489,26 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
 
           {/* ── Columna derecha: configuración del despacho ── */}
           <div className="lg:w-[380px] xl:w-[410px] shrink-0 min-h-0 overflow-y-auto p-4 lg:p-5 space-y-3 pb-6">
+
+            {/* OP-2026-141: Asignar o crear cliente si la cotización nació sin cliente */}
+            {necesitaCliente && (
+              <div className="p-3 rounded-xl border border-sky-300 bg-sky-50/70 space-y-2">
+                <p className="text-xs font-bold text-sky-900">
+                  Asignar cliente (obligatorio para despachar)
+                </p>
+                <p className="text-[11px] text-sky-800 leading-snug">
+                  Esta cotización no tiene cliente registrado. Elige uno existente o créalo aquí; se vinculará automáticamente a la cotización y al despacho.
+                </p>
+                <ClienteFacturaBuscador
+                  clientes={clientes}
+                  clienteId={clienteAsignadoId}
+                  onSelect={(id) => setClienteAsignadoId(id || '')}
+                  placeholder="Elegir o buscar cliente..."
+                  badgeText="Obligatorio"
+                  modalTitle="Asignar cliente para este despacho"
+                />
+              </div>
+            )}
 
             {/* Transportista + Flete en una fila */}
             <div className="space-y-1.5">
@@ -1011,11 +1040,13 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
                   direccionEnvioActiva ? direccionEnvioCiudad : null,
                   estadoEnvioEfectivo || null,
                   (vehiculoTocado || fijarVehiculoFijo) ? (vehiculoViajeId || null) : null,
-                  fijarVehiculoFijo
+                  fijarVehiculoFijo,
+                  necesitaCliente ? (clienteAsignadoId || null) : null
                 )
               }} disabled={
                 cargando ||
                 items.length === 0 ||
+                (necesitaCliente && !clienteAsignadoId) ||
                 (requiereConfirmarPrecioPers && !confirmadoPrecioPers) ||
                 !(esCod ? (montoCodRequerido > 0.015 && propuestaCodCuadrado) : (pagoInmediatoCuadrado || sinCobro)) ||
                 !cxcVencimientoValido ||
@@ -1023,7 +1054,9 @@ function ModalDespachar({ cotizacion, onConfirm, onCancel, cargando, tasa = 0 })
                 !destinoFleteValido
               }
               title={
-                !cxcVencimientoValido
+                (necesitaCliente && !clienteAsignadoId)
+                  ? 'Debes elegir o crear un cliente antes de despachar'
+                  : !cxcVencimientoValido
                   ? 'Días de vencimiento obligatorios para cuentas por cobrar'
                   : direccionEnvioActiva && (!direccionEnvioEstado || !direccionEnvioCiudad)
                   ? 'Debe seleccionar un Estado y una Ciudad para el envío'
@@ -1136,6 +1169,7 @@ function ListaCotizaciones({ onNueva, onEditar, despacharCotizacion }) {
       filtered = rankEntities(filtered, busquedaGlobal, [
         { get: c => `cot-${String(c.numero).padStart(5, '0')} ${c.numero}`, weight: 10 },
         { get: c => c.cliente?.nombre, weight: 9 },
+        { get: c => c.cliente_nombre_libre || (!c.cliente_id ? 'Cliente general' : ''), weight: 9 },
         { get: c => c.cliente?.rif_cedula, weight: 9 },
         { get: c => c.cliente?.codigo_cliente, weight: 8 },
         { get: c => c.total_usd, weight: 7 },
@@ -1205,13 +1239,15 @@ function ListaCotizaciones({ onNueva, onEditar, despacharCotizacion }) {
     setCotizacionAAnular(null)
   }
 
-  async function confirmarDespachar(formaPago = '', transportistaId = null, fleteUsd = 0, corteUsd = 0, referenciaPago = '', formaPagoCliente = '', notas = '', clienteFacturaId = null, dirEnvio = null, ciudadEnvio = null, estadoEnvio = null, vehiculoId = null, actualizarVehiculoHabitual = false) {
+  async function confirmarDespachar(formaPago = '', transportistaId = null, fleteUsd = 0, corteUsd = 0, referenciaPago = '', formaPagoCliente = '', notas = '', clienteFacturaId = null, dirEnvio = null, ciudadEnvio = null, estadoEnvio = null, vehiculoId = null, actualizarVehiculoHabitual = false, clienteAsignadoId = null) {
     if (!cotizacionADespachar) return
     try {
+      const clienteElegido = clienteAsignadoId ? clientes.find(c => c.id === clienteAsignadoId) : null
       await crearDespacho.mutateAsync({
         cotizacionId: cotizacionADespachar.id,
+        clienteId: clienteAsignadoId || null,
         numeroCotizacion: cotizacionADespachar.numero,
-        clienteNombre: cotizacionADespachar.cliente?.nombre,
+        clienteNombre: cotizacionADespachar.cliente?.nombre || clienteElegido?.nombre || cotizacionADespachar.cliente_nombre_libre || 'Cliente general',
         formaPago: formaPago || null,
         transportistaId: transportistaId || null,
         vehiculoId: vehiculoId || null,
