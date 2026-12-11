@@ -53,7 +53,7 @@ function MenuExportar({ tipo, abierto, onAbrir, onCerrar, opciones, onElegir, ex
       {abierto && !directo && (
         <>
           <div className="fixed inset-0 z-10" onClick={onCerrar} />
-          <div role="menu" className={`absolute ${esImprimir ? 'left-0 sm:left-auto sm:right-0' : 'right-0'} mt-2 w-64 rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150`}>
+          <div role="menu" className={`absolute ${esImprimir ? 'left-0 sm:left-auto sm:right-0' : 'right-0'} mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150`}>
             {opciones.map((op, i) => {
               const IconoOp = op.icon || FileText
               return (

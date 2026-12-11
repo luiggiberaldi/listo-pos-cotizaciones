@@ -781,24 +781,24 @@ function TabVentas({ configNeg }) {
             <DateRangeSelector value={rango} onChange={setRango} actualizando={cambiandoVentas} ocultarPresets={esAdministracion ? ['thisMonth', 'lastMonth'] : undefined} />
           </div>
           
-          <div className="flex justify-end items-center gap-3 border-t border-slate-50 pt-4 relative">
+          <div className="flex flex-wrap justify-end items-center gap-2 sm:gap-3 border-t border-slate-50 pt-4 relative">
             
             {/* BOTÓN IMPRIMIR PDF */}
-            <div className="relative">
+            <div className="relative flex-1 sm:flex-none">
               <button
                 onClick={() => setShowPrintMenu(!showPrintMenu)}
                 disabled={exportando || !despachos.length || cambiandoVentas || cargandoVentas || cxcFetching}
-                className="flex items-center gap-2 text-xs font-black px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm"
+                className="w-full sm:w-auto justify-center flex items-center gap-2 text-xs font-black px-4 sm:px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm"
               >
-                <Printer size={13} className="text-slate-500" />
-                {exportando ? 'Generando...' : 'Imprimir PDF'}
+                <Printer size={13} className="text-slate-500 shrink-0" />
+                <span>{exportando ? 'Generando...' : 'Imprimir PDF'}</span>
                 <ChevronDown size={13} className={`transition-transform duration-200 ${showPrintMenu ? 'rotate-180' : ''}`} />
               </button>
 
               {showPrintMenu && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowPrintMenu(false)} />
-                  <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+                  <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
                     <button
                       onClick={() => {
                         setShowPrintMenu(false)
@@ -835,22 +835,22 @@ function TabVentas({ configNeg }) {
             </div>
 
             {/* BOTÓN DESCARGAR PDF */}
-            <div className="relative">
+            <div className="relative flex-1 sm:flex-none">
               <button
                 onClick={() => setShowExportMenu(!showExportMenu)}
                 disabled={exportando || !despachos.length || cambiandoVentas || cargandoVentas || cxcFetching}
-                className="flex items-center gap-2 text-xs font-black px-5 py-2.5 rounded-xl text-white transition-all active:scale-[0.98] disabled:opacity-50 shadow-lg shadow-indigo-100/40"
+                className="w-full sm:w-auto justify-center flex items-center gap-2 text-xs font-black px-4 sm:px-5 py-2.5 rounded-xl text-white transition-all active:scale-[0.98] disabled:opacity-50 shadow-lg shadow-indigo-100/40"
                 style={{ background: 'linear-gradient(135deg, #1B365D, #0d1f3c)' }}
               >
-                <Download size={13} />
-                {exportando ? 'Generando...' : 'Descargar PDF'}
+                <Download size={13} className="shrink-0" />
+                <span>{exportando ? 'Generando...' : 'Descargar PDF'}</span>
                 <ChevronDown size={13} className={`transition-transform duration-200 ${showExportMenu ? 'rotate-180' : ''}`} />
               </button>
 
               {showExportMenu && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowExportMenu(false)} />
-                  <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+                  <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
                     <button
                       onClick={() => {
                         setShowExportMenu(false)
@@ -1412,14 +1412,15 @@ function TabComisiones({ configNeg }) {
 
               <div className="flex flex-wrap items-center gap-1.5 relative w-full sm:w-auto min-w-0">
                 {/* BOTÓN IMPRIMIR PDF */}
-                <div className="relative">
+                <div className="relative flex-1 sm:flex-none">
                   {filtroVendedor ? (
                     <button
                       onClick={() => exportarPDF('todos', 'imprimir')}
                       disabled={exportando || comisionesLoading || cargandoComisiones || cambiandoComisiones || comisiones.length === 0 || !tasaDisponible}
-                      className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 sm:px-3.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm h-9"
+                      className="w-full sm:w-auto justify-center flex items-center gap-1.5 text-xs font-bold px-3 py-2 sm:px-3.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm h-9"
                     >
-                      <Printer size={12} className="text-slate-500" />
+                      <Printer size={12} className="text-slate-500 shrink-0" />
+                      <span className="sm:hidden">{exportando ? 'Generando...' : 'Imprimir'}</span>
                       <span className="hidden sm:inline">{exportando ? 'Generando...' : 'Imprimir PDF'}</span>
                     </button>
                   ) : (
@@ -1427,9 +1428,10 @@ function TabComisiones({ configNeg }) {
                       <button
                         onClick={() => setShowPrintMenu(!showPrintMenu)}
                         disabled={exportando || comisionesLoading || cargandoComisiones || cambiandoComisiones || comisiones.length === 0 || !tasaDisponible}
-                        className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 sm:px-3.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm h-9"
+                        className="w-full sm:w-auto justify-center flex items-center gap-1.5 text-xs font-bold px-3 py-2 sm:px-3.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-all active:scale-[0.98] disabled:opacity-50 shadow-sm h-9"
                       >
-                        <Printer size={12} className="text-slate-500" />
+                        <Printer size={12} className="text-slate-500 shrink-0" />
+                        <span className="sm:hidden">{exportando ? 'Generando...' : 'Imprimir'}</span>
                         <span className="hidden sm:inline">{exportando ? 'Generando...' : 'Imprimir PDF'}</span>
                         <ChevronDown size={12} className={`transition-transform duration-200 ${showPrintMenu ? 'rotate-180' : ''}`} />
                       </button>
@@ -1437,7 +1439,7 @@ function TabComisiones({ configNeg }) {
                       {showPrintMenu && (
                         <>
                           <div className="fixed inset-0 z-10" onClick={() => setShowPrintMenu(false)} />
-                          <div className="absolute right-0 mt-1 w-56 rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+                          <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 w-56 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
 <button
   onClick={() => {
     setShowPrintMenu(false)
@@ -1486,15 +1488,16 @@ function TabComisiones({ configNeg }) {
                 </div>
 
                 {/* BOTÓN DESCARGAR PDF */}
-                <div className="relative">
+                <div className="relative flex-1 sm:flex-none">
                   {filtroVendedor ? (
                     <button
                       onClick={() => exportarPDF('todos', 'descargar')}
                       disabled={exportando || comisionesLoading || cargandoComisiones || cambiandoComisiones || comisiones.length === 0 || !tasaDisponible}
-                      className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 sm:px-3.5 rounded-xl text-white transition-all active:scale-[0.98] disabled:opacity-50 shadow-md h-9"
+                      className="w-full sm:w-auto justify-center flex items-center gap-1.5 text-xs font-bold px-3 py-2 sm:px-3.5 rounded-xl text-white transition-all active:scale-[0.98] disabled:opacity-50 shadow-md h-9"
                       style={{ background: 'linear-gradient(135deg, #1B365D, #0d1f3c)' }}
                     >
-                      <Download size={12} />
+                      <Download size={12} className="shrink-0" />
+                      <span className="sm:hidden">{exportando ? 'Generando...' : 'Descargar'}</span>
                       <span className="hidden sm:inline">{exportando ? 'Generando...' : 'Descargar PDF'}</span>
                     </button>
                   ) : (
@@ -1502,10 +1505,11 @@ function TabComisiones({ configNeg }) {
                       <button
                         onClick={() => setShowExportMenu(!showExportMenu)}
                         disabled={exportando || comisionesLoading || cargandoComisiones || cambiandoComisiones || comisiones.length === 0 || !tasaDisponible}
-                        className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 sm:px-3.5 rounded-xl text-white transition-all active:scale-[0.98] disabled:opacity-50 shadow-md h-9"
+                        className="w-full sm:w-auto justify-center flex items-center gap-1.5 text-xs font-bold px-3 py-2 sm:px-3.5 rounded-xl text-white transition-all active:scale-[0.98] disabled:opacity-50 shadow-md h-9"
                         style={{ background: 'linear-gradient(135deg, #1B365D, #0d1f3c)' }}
                       >
-                        <Download size={12} />
+                        <Download size={12} className="shrink-0" />
+                        <span className="sm:hidden">{exportando ? 'Generando...' : 'Descargar'}</span>
                         <span className="hidden sm:inline">{exportando ? 'Generando...' : 'Descargar PDF'}</span>
                         <ChevronDown size={12} className={`transition-transform duration-200 ${showExportMenu ? 'rotate-180' : ''}`} />
                       </button>
@@ -1513,7 +1517,7 @@ function TabComisiones({ configNeg }) {
                       {showExportMenu && (
                         <>
                           <div className="fixed inset-0 z-10" onClick={() => setShowExportMenu(false)} />
-                          <div className="absolute right-0 mt-1 w-56 rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+                          <div className="absolute right-0 mt-1 w-56 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl z-20 py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
 <button
   onClick={() => {
     setShowExportMenu(false)
@@ -2098,7 +2102,7 @@ function TabCredito() {
           </button>
           {menuPdfAbierto && <>
             <button type="button" aria-label="Cerrar menú" tabIndex={-1} className="fixed inset-0 z-40 cursor-default" onClick={() => setMenuPdfAbierto(false)} />
-            <div role="menu" className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+            <div role="menu" className="absolute right-0 z-50 mt-1 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
               {[['resumen', 'Resumen'], ['detallado', 'Detallado']].map(([tipo, etiqueta]) => (
                 <div key={tipo} className="px-1 py-0.5">
                   <p className="px-3 pt-1.5 pb-0.5 text-[10px] font-black uppercase tracking-wide text-slate-400">{etiqueta}</p>
