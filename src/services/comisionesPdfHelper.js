@@ -24,15 +24,17 @@ export async function cargarEventosComisionesParaPdf({
   desde = '',
   hasta = '',
   vendedorId = '',
+  vendedorIds = null,
   tipoFiltro = 'todos',
   excluirRolesInternosSistema = true,
   fetchEventosFn = fetchComisionesTodas,
   supabaseClient = supabase,
 } = {}) {
+  const seleccionIds = Array.isArray(vendedorIds) && vendedorIds.length > 0 ? vendedorIds : null
   const res = await fetchEventosFn({
     desde,
     hasta,
-    vendedorId,
+    vendedorId: seleccionIds?.length === 1 ? seleccionIds[0] : (seleccionIds ? '' : vendedorId),
     vista: 'eventos',
   })
   const rawEvents = res?.data ?? []
@@ -41,7 +43,13 @@ export async function cargarEventosComisionesParaPdf({
     ? rawEvents.filter(r => !ROLES_EXCLUIDOS_COMISIONES.has(rolVendedorEvento(r)))
     : rawEvents
 
-  if (tipoFiltro === 'internos') {
+  if (seleccionIds) {
+    const idsSet = new Set(seleccionIds)
+    filteredEvents = filteredEvents.filter(r => {
+      const vId = r.vendedor?.id || r.comisiones?.vendedor?.id || r.vendedor_id
+      return idsSet.has(vId)
+    })
+  } else if (tipoFiltro === 'internos') {
     filteredEvents = filteredEvents.filter(r => !esVendedorExternoEvento(r))
   } else if (tipoFiltro === 'externos') {
     filteredEvents = filteredEvents.filter(r => esVendedorExternoEvento(r))

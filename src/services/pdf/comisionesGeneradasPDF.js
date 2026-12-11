@@ -718,6 +718,7 @@ export async function generarComisionesPDF({
   comisiones = [],
   vendedor = null,
   tipoVendedor = null,
+  vendedoresSeleccionados = null,
   rango = null,
   config = {},
   action = 'download',
@@ -736,17 +737,23 @@ export async function generarComisionesPDF({
     .filter(row => row.totalcomision > 0)
   const rows = expandCommissionRows(normalized, { vendedor, rate, config })
   const uniqueDispatchCount = countUniqueDispatches(normalized)
+  const seleccionCount = Array.isArray(vendedoresSeleccionados) ? vendedoresSeleccionados.length : 0
   const tipoLabel = tipoVendedor === 'internos' ? 'Internos' : tipoVendedor === 'externos' ? 'Externos' : null
   const baseTitle = modoCorteSemanal
     ? 'Corte semanal de comisiones'
     : vendedor
       ? `Comisiones - ${vendedor.nombre}`
       : 'Reporte de Comisiones'
-  const title = !vendedor && tipoLabel ? `${baseTitle} (${tipoLabel})` : baseTitle
+  const subsetLabel = !vendedor && seleccionCount > 1
+    ? `${seleccionCount} vendedores`
+    : (!vendedor && tipoLabel ? tipoLabel : null)
+  const title = subsetLabel ? `${baseTitle} (${subsetLabel})` : baseTitle
   const titleWithRate = `${title} · ${String(tipoTasa || 'Euro BCV')}`
   const filenameBase = vendedor
     ? vendedor.nombre.replace(/\s+/g, '_')
-    : (tipoLabel || 'General')
+    : seleccionCount > 1
+      ? `Seleccion_${seleccionCount}v`
+      : (tipoLabel || 'General')
   const suffix = formato === 'resumido' ? 'Resumido' : modoCorteSemanal ? 'Detallado' : 'General'
   const filename = `Comisiones_${suffix}_${filenameBase}_${fechaArchivoCaracas()}.pdf`
   const doc = new jsPDF({ unit: 'mm', format: 'letter', orientation: 'portrait', compress: true })

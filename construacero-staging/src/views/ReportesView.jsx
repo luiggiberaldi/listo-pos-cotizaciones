@@ -34,6 +34,7 @@ import TabTransportistas from '../components/reportes/TabTransportistas'
 import TabVentasDia from '../components/reportes/TabVentasDia'
 import SeccionTransportistasVentas from '../components/reportes/SeccionTransportistasVentas'
 import ModalDetalleVendedor from '../components/reportes/ModalDetalleVendedor'
+import SelectorVendedoresPdfModal from '../components/comisiones/SelectorVendedoresPdfModal'
 import supabase from '../services/supabase/client'
 import { apiUrl, getAuthHeaders } from '../services/apiBase'
 import { countUniqueDispatches } from '../utils/comisionUtils'
@@ -981,6 +982,7 @@ function TabComisiones({ configNeg }) {
   const [ajustesManuales, setAjustesManuales] = useState({})
 
   const [vendedorSeleccionado, setVendedorSeleccionado] = useState(null)
+  const [selectorPdfAccion, setSelectorPdfAccion] = useState(null)
 
   const setAjuste = (vId, campo, valor) => {
     setAjustesManuales(prev => ({
@@ -1069,11 +1071,12 @@ function TabComisiones({ configNeg }) {
     return Object.values(map).sort((a, b) => a.nombre.localeCompare(b.nombre))
   }, [comisionesParaDropdown, esAdmin])
 
-  async function exportarPDF(tipoFiltro = 'todos', accion = 'descargar') {
+  async function exportarPDF(tipoFiltro = 'todos', accion = 'descargar', vendedorIds = null) {
     if (!tasaDisponible) {
       alert(`No hay una tasa ${tipoTasaLabel} disponible para generar el PDF.`)
       return
     }
+    const seleccionIds = Array.isArray(vendedorIds) && vendedorIds.length > 0 ? vendedorIds : null
     setExportando(true)
     try {
       const { generarComisionesPDF } = await import('../services/pdf/comisionesGeneradasPDF')
@@ -1085,7 +1088,8 @@ function TabComisiones({ configNeg }) {
       params.set('pageSize', '1000')
       if (rango.from) params.set('desde', rango.from)
       if (rango.to) params.set('hasta', rango.to)
-      if (filtroVendedor) params.set('vendedorId', filtroVendedor)
+      if (seleccionIds?.length === 1) params.set('vendedorId', seleccionIds[0])
+      else if (!seleccionIds && filtroVendedor) params.set('vendedorId', filtroVendedor)
 
       const headers = await getAuthHeaders()
       const res = await fetch(apiUrl(`/api/comisiones/lista?${params}`), { headers })
@@ -1103,7 +1107,13 @@ function TabComisiones({ configNeg }) {
 
       let filteredEvents = rawEvents
 
-      if (tipoFiltro === 'internos') {
+      if (seleccionIds) {
+        const idsSet = new Set(seleccionIds)
+        filteredEvents = rawEvents.filter(r => {
+          const vId = r.vendedor?.id || r.comisiones?.vendedor?.id || r.vendedor_id
+          return idsSet.has(vId)
+        })
+      } else if (tipoFiltro === 'internos') {
         filteredEvents = rawEvents.filter(r => {
           const v = r.vendedor || r.comisiones?.vendedor
           const esExterno = !!v?.es_externo || (v?.markup_pct != null && Number(v.markup_pct) > 0)
@@ -1135,8 +1145,9 @@ function TabComisiones({ configNeg }) {
         }
       }
 
-      const vendedorInfo = filtroVendedor
-        ? vendedoresAgrupados.find(v => v.id === filtroVendedor)
+      const unicoVendedorId = seleccionIds?.length === 1 ? seleccionIds[0] : (!seleccionIds ? filtroVendedor : '')
+      const vendedorInfo = unicoVendedorId
+        ? vendedoresAgrupados.find(v => v.id === unicoVendedorId)
         : null
 
       const comisionesParaPDF = filteredEvents.map(r => prepararComisionParaPDF(
@@ -1148,7 +1159,8 @@ function TabComisiones({ configNeg }) {
       await generarComisionesPDF({
         comisiones: comisionesParaPDF,
         vendedor: vendedorInfo ? { nombre: vendedorInfo.nombre, color: vendedorInfo.color, markup_pct: vendedorInfo.markup_pct, es_externo: vendedorInfo.es_externo } : null,
-        tipoVendedor: tipoFiltro === 'todos' ? null : tipoFiltro,
+        tipoVendedor: seleccionIds ? null : (tipoFiltro === 'todos' ? null : tipoFiltro),
+        vendedoresSeleccionados: seleccionIds && seleccionIds.length > 1 ? seleccionIds : null,
         rango,
         config: configNeg ?? {},
         action: accion === 'imprimir' ? 'print' : 'download',
@@ -1322,8 +1334,15 @@ function TabComisiones({ configNeg }) {
             { id: 'todos', label: 'completo', icon: FileText },
             { id: 'internos', label: 'solo internos', icon: UserCheck },
             { id: 'externos', label: 'solo externos', icon: Globe },
+            { id: 'elegir', label: 'selección de vendedores...', icon: Users },
           ]}
-        onExportar={(opcion, accion) => exportarPDF(opcion, accion)}
+        onExportar={(opcion, accion) => {
+          if (opcion === 'elegir') {
+            setSelectorPdfAccion(accion)
+            return
+          }
+          exportarPDF(opcion, accion)
+        }}
         exportando={exportando}
         deshabilitado={comisiones.length === 0 || !tasaDisponible}
       />
@@ -1567,6 +1586,21 @@ function TabComisiones({ configNeg }) {
           )}
         </>
       )}
+
+      <SelectorVendedoresPdfModal
+        isOpen={!!selectorPdfAccion}
+        onClose={() => setSelectorPdfAccion(null)}
+        vendedores={vendedoresAgrupados}
+        accion={selectorPdfAccion || 'descargar'}
+        formato={formatoReporte}
+        tipoTasaLabel={tipoTasaLabel}
+        exportando={exportando}
+        onConfirm={async (ids) => {
+          const accionActual = selectorPdfAccion || 'descargar'
+          setSelectorPdfAccion(null)
+          await exportarPDF('seleccion', accionActual, ids)
+        }}
+      />
     </div>
   )
 }
