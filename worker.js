@@ -247,7 +247,7 @@ const worker = {
 
     // ── API: venta rápida (cotización + despacho atómico) ──────────────────
     if (url.pathname === '/api/ventas-rapidas/crear' && request.method === 'POST') {
-      return handleVentaRapida(request, conWaitUntil(env, ctx));
+      return await handleVentaRapida(request, conWaitUntil(env, ctx));
     }
 
     // ── API: actualizar estado de despacho (bypass RLS) ─────────────────────

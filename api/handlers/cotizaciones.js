@@ -738,6 +738,7 @@ export async function handleVentaRapida(request, env) {
   } = body;
 
   if (!clienteId) return jsonError('Falta clienteId', 400, request);
+  if (!isValidUuid(clienteId)) return jsonError('clienteId inválido', 400, request);
   if (!items || !Array.isArray(items) || items.length === 0) return jsonError('Faltan items', 400, request);
   // OP-2026-055 (N3): el Cruce debe decir contra qué se cruzó
   const errCruceVenta = errorCruceSinExplicacion(formaPago) || errorCruceSinExplicacion(formaPagoCliente);
@@ -777,24 +778,6 @@ export async function handleVentaRapida(request, env) {
     env, headers, cuentaId: operador.cuenta_id, vehiculoId: vehiculoId || null,
   })
   if (vehiculoValido.error) return jsonError(vehiculoValido.error, 400, request)
-
-  // OP-2026-141: validar permiso si la cotización viene sin cliente registrado
-  const rawClienteId = headerData.cliente_id
-  const clienteIdNormalizado = (typeof rawClienteId === 'string' && rawClienteId.trim() !== '') ? rawClienteId.trim() : null
-  if (!clienteIdNormalizado) {
-    if (!puedeCotizarSinCliente(user.operador)) {
-      return jsonError('No tienes permiso para cotizar sin cliente', 403, request);
-    }
-    headerData.cliente_id = null
-    const nombreLibre = typeof headerData.cliente_nombre_libre === 'string'
-      ? headerData.cliente_nombre_libre.trim().slice(0, 120)
-      : ''
-    headerData.cliente_nombre_libre = nombreLibre || null
-  } else {
-    if (!isValidUuid(clienteIdNormalizado)) return jsonError('cliente_id inválido', 400, request);
-    headerData.cliente_id = clienteIdNormalizado
-    headerData.cliente_nombre_libre = null
-  }
 
   // Validate items
   for (let i = 0; i < items.length; i++) {

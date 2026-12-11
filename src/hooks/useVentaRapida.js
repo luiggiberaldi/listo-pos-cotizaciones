@@ -46,15 +46,14 @@ export function useVentaRapida() {
       }
 
       // ─── Intento online ────────────────────────────────────────────────────
-      let res, result
+      const headers = await getAuthHeaders()
+      let res
       try {
-        const headers = await getAuthHeaders()
         res = await fetch(apiUrl('/api/ventas-rapidas/crear'), {
           method: 'POST',
           headers,
           body: JSON.stringify(payload),
         })
-        result = await res.json()
       } catch (netErr) {
         // Error de red (fetch lanzó excepción) → encolar offline
         await enqueue('VENTA_RAPIDA', payload)
@@ -71,7 +70,14 @@ export function useVentaRapida() {
         return { _queued: true, clienteNombre }
       }
 
-      if (!res.ok) throw new Error(result.error || 'Error al crear venta rápida')
+      let result
+      try {
+        result = await res.json()
+      } catch {
+        throw new Error(`Error del servidor al crear venta rápida (HTTP ${res.status})`)
+      }
+
+      if (!res.ok) throw new Error(result?.error || 'Error al crear venta rápida')
 
       // Verificar si el cliente es ajeno
       let esClienteAjeno = false
