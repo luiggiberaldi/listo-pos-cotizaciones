@@ -729,11 +729,12 @@ export async function handleCrearCliente(request, env) {
   }
   let finalVendedorId = (puedeAsignarDueno && vendedor_id) ? vendedor_id : operador.id;
   if (tipo_cliente === 'personal') {
-    const empRes = await fetch(`${env.SUPABASE_URL}/rest/v1/usuarios?nombre=ilike.EMPRESA&activo=eq.true&select=id`, { headers });
+    const empRes = await fetch(`${env.SUPABASE_URL}/rest/v1/usuarios?cuenta_id=eq.${user.id}&activo=eq.true&or=(rol.eq.vendedor_sin_comision,nombre.ilike.EMPRESA)&select=id,rol&order=creado_en.asc`, { headers });
     if (empRes.ok) {
       const empUsers = await empRes.json();
-      if (empUsers.length > 0) {
-        finalVendedorId = empUsers[0].id;
+      const elegido = empUsers.find(u => u.rol === 'vendedor_sin_comision') || empUsers[0];
+      if (elegido) {
+        finalVendedorId = elegido.id;
       }
     }
   }
@@ -865,16 +866,17 @@ export async function handleActualizarCliente(request, env) {
   };
 
   if (tipo_cliente === 'personal') {
-    // Mover un cliente a Personal lo reasigna a la cuenta EMPRESA: aplica la
-    // misma restricción que reasignar (solo administración/jefe/desarrollador).
+    // Mover un cliente a Personal lo reasigna a la cuenta de empresa (rol vendedor_sin_comision):
+    // aplica la misma restricción que reasignar (solo administración/jefe/desarrollador).
     if (!['administracion', 'jefe', 'desarrollador'].includes(operador.rol)) {
       return jsonError('Solo administración, jefe o desarrollador pueden mover un cliente a Personal', 403, request);
     }
-    const empRes = await fetch(`${env.SUPABASE_URL}/rest/v1/usuarios?nombre=ilike.EMPRESA&activo=eq.true&select=id`, { headers });
+    const empRes = await fetch(`${env.SUPABASE_URL}/rest/v1/usuarios?cuenta_id=eq.${user.id}&activo=eq.true&or=(rol.eq.vendedor_sin_comision,nombre.ilike.EMPRESA)&select=id,rol&order=creado_en.asc`, { headers });
     if (empRes.ok) {
       const empUsers = await empRes.json();
-      if (empUsers.length > 0) {
-        payload.vendedor_id = empUsers[0].id;
+      const elegido = empUsers.find(u => u.rol === 'vendedor_sin_comision') || empUsers[0];
+      if (elegido) {
+        payload.vendedor_id = elegido.id;
       }
     }
   }
