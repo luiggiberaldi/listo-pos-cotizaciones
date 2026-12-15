@@ -1,12 +1,12 @@
 # OP-2026-142 — Retiro de Wendy Lozano TP, transferencia de cartera y renombrado de EMPRESA a David TP
 
-**Fecha:** 2026-12-14 · **Estado:** Aplicado en producción (datos) y publicado en rama · **Solicitud / commit:** —
+**Fecha:** 2026-12-14 · **Estado:** Publicado en producción · **Solicitud / commit:** [#148](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/148)
 
 ## En resumen
 
 - **Qué se hizo:** se transfirieron los **491 clientes** de `Wendy Lozano TP` (489 activos y 2 inactivos, incluidas 4 deudas por \$18,136.53 y 10 saldos a favor por \$146.84) al usuario de la empresa (`vendedor_sin_comision`), se desactivó a `Wendy Lozano TP` sin borrar su historial y se renombró el usuario `EMPRESA` a **`David TP`**.
 - **Qué significa para el negocio:** toda la cartera que atendía `Wendy Lozano TP` pasa ahora a `David TP` sin perder ni un centavo de saldos ni historial, y sus futuras ventas no generan comisión. Las 821 comisiones históricas sin pagar (\$16,033.98) quedaron congeladas en el usuario desactivado para no ensuciar la cuenta de `David TP`. Además, se ajustó la pantalla de Personal para que encuentre a `David TP` por su rol (`vendedor_sin_comision`) y no dependa del nombre anterior `EMPRESA`.
-- **Estado y siguiente paso:** el cambio en la base de datos de producción ya fue aplicado y verificado con el Auditor de saldos (`0 clientes divergentes`). El ajuste de código para Personal y esta documentación quedan listos para publicarse en `main`.
+- **Estado y siguiente paso:** publicado en producción (`#148`). Los datos en producción fueron verificados con el Auditor de saldos (`0 clientes divergentes`) y el ajuste de Personal ya está en `main`.
 
 ---
 
