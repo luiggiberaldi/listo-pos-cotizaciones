@@ -133,7 +133,8 @@ export default function PersonalView() {
   // no se vuelve a pedir la lista completa al servidor en cada búsqueda.
   const { data: clientes = [], isLoading, isFetching, isError, refetch } = useClientes()
   const { data: vendedores = [] } = useVendedores()
-  const empresaUser = vendedores.find(v => v.nombre?.toUpperCase() === 'EMPRESA')
+  const empresaUser = vendedores.find(v => v.rol === 'vendedor_sin_comision')
+    || vendedores.find(v => v.nombre?.toUpperCase() === 'EMPRESA')
   const forzarVendedorId = empresaUser?.id || null
   const categoriasExistentes = useMemo(() => {
     const cats = clientes
