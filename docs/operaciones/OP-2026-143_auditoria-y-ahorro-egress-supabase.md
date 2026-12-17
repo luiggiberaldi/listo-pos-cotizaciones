@@ -1,6 +1,6 @@
 # OP-2026-143 — Auditoría profunda y ahorro de consumo de datos (Egress) en Supabase (Nivel 1 + Nivel 2)
 
-**Fecha:** 2026-12-16 · **Estado:** En pruebas (staging verificado; pendiente de aprobación del dueño para publicar en producción) · **Rama:** `perf/op-143-ahorro-egress-nivel-1-2` · **Solicitud / commit:** —
+**Fecha:** 2026-12-16 · **Estado:** Listo para publicar en producción (PR [#149](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/149) abierto; producción sin tocar) · **Rama:** `perf/op-143-ahorro-egress-nivel-1-2` · **Solicitud / commit:** [#149](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/149) · `d2af7bf0`
 
 ## En resumen
 
