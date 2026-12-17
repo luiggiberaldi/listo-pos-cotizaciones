@@ -11,6 +11,7 @@ import {
   isMissingTransportistaColumnError,
   normalizeTransportistaSchema,
   TRANSPORTISTA_SELECT_ALL,
+  TRANSPORTISTA_SELECT_SELECTOR,
   TRANSPORTISTA_SELECT_BASE,
   TRANSPORTISTA_SELECT_LEGACY,
 } from '../utils/transportistaSchema'
@@ -25,9 +26,9 @@ export function useTransportistas({ soloActivos = true, paginado = false, page =
     queryFn: async () => {
       const planes = [
         {
-          // Es la consulta normal: evita 400 por columnas opcionales ausentes
-          // y devuelve cualquier campo nuevo sin cambiar el select cada vez.
-          select: TRANSPORTISTA_SELECT_ALL,
+          // OP-2026-143: en modo selector (!paginado, 467+ filas) pedimos solo las columnas
+          // necesarias en vez de `*`. En la vista paginada (12 filas) conservamos `*`.
+          select: paginado ? TRANSPORTISTA_SELECT_ALL : TRANSPORTISTA_SELECT_SELECTOR,
           columnasBusqueda: ['nombre', 'rif', 'placa_chuto', 'placa_batea', 'vehiculo', 'zona_cobertura', 'capacidad'],
           soportaClasificacion: true,
         },
@@ -103,8 +104,9 @@ export function useTransportistas({ soloActivos = true, paginado = false, page =
       }
     },
     enabled: !!perfil,
-    staleTime: 1000 * 60 * 10,
-    gcTime: 1000 * 60 * 30, // transportistas rarely change
+    // OP-2026-143: los transportistas cambian muy poco (y sus mutaciones invalidan KEY al instante).
+    staleTime: 1000 * 60 * 30,
+    gcTime: 1000 * 60 * 60,
   })
 }
 

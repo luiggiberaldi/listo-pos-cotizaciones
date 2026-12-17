@@ -150,7 +150,7 @@ export function useBuscarCotizaciones(busqueda, { enabled = true } = {}) {
       // 2. Por cliente (nombre/RIF/código via Worker)
       if (session?.access_token && q.length >= 2) {
         promises.push(
-          fetch(apiUrl(`/api/clientes?busqueda=${encodeURIComponent(q)}`), {
+          fetch(apiUrl(`/api/clientes?busqueda=${encodeURIComponent(q)}&soloIds=1`), {
             // OP-2026-025: sin la sesión de operador el servidor responde 403 y la
             // búsqueda por cliente en el histórico no traía nada.
             headers: {

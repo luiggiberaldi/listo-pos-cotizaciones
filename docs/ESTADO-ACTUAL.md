@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Construacero hoy
 
-**Última actualización:** 2026-12-14 · **Última migración en producción:** `333` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
+**Última actualización:** 2026-12-16 · **Última migración en producción:** `333` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
 
 ## En resumen
 
@@ -21,7 +21,7 @@
 
 - **Abonos en un solo paso (`OP-2026-059`, `OP-2026-123`):** cada abono valida monto, evita doble clic, permite **pagos combinados** y maneja **sobrantes** (Saldo a Favor, Vuelto o Ajuste a deuda exacta) cuadrando el Cierre Diario sin doble conteo. Anular un movimiento lo anula en pareja con motivo y guarda copia en `cxc_movimientos_borrados`.
 - **Pantalla "Por cobrar" simplificada (`OP-2026-114`, `OP-2026-120`):** abre en "Todas las deudas" con 3 números principales (Te deben · Vencido · Cobrado), semáforo único y lista ordenada por urgencia. Los recuadros de cuadre solo aparecen si algo no cuadra.
-- **Actualización en vivo y ahorro de datos (`OP-2026-061`, `OP-2026-135`, `OP-2026-138`):** la deuda y el historial del cliente se refrescan solos en pantallas abiertas parcheando el cliente en memoria sin re-descargar la lista completa, sin relojes repetitivos en Inicio/Inventario/Cuarentena y con reconexión progresiva (5 s → 60 s) para cuidar el plan gratis de Supabase.
+- **Actualización en vivo y ahorro de datos (`OP-2026-061`, `OP-2026-135`, `OP-2026-138`, `OP-2026-143`):** la deuda y el historial del cliente se refrescan solos parcheando en memoria sin re-descargar la lista completa (incluyendo despachos y abonos), las búsquedas de clientes filtran directo en Supabase (`soloIds=1`), el inventario solo se recarga cuando cambia el stock sin duplicar avisos (`broadcast`/WAL) y los selectores de transportistas piden solo las columnas necesarias.
 
 ## 3. Inventario, préstamos y devoluciones
 

@@ -82,7 +82,7 @@ export function useDespachos({ estado = '', veTodos: veTodosParam = false, busqu
         const session = sessionRes.data?.session
         if (session?.access_token) {
           promises.push(
-            fetch(apiUrl(`/api/clientes?busqueda=${encodeURIComponent(q)}`), {
+            fetch(apiUrl(`/api/clientes?busqueda=${encodeURIComponent(q)}&soloIds=1`), {
               headers: {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${session.access_token}`,
@@ -373,12 +373,13 @@ export function useCrearDespacho() {
       } catch { /* forma de pago opcional; conservar el valor por defecto */ }
 
       qc.invalidateQueries({ queryKey: ['despachos'], exact: false })
-      qc.invalidateQueries({ queryKey: ['inventario'], exact: false })
       qc.invalidateQueries({ queryKey: ['stock_por_aprobar'], exact: false })
       qc.invalidateQueries({ queryKey: ['comisiones'], exact: false })
       qc.invalidateQueries({ queryKey: ['cotizaciones'], exact: false })
       qc.invalidateQueries({ queryKey: ['cuentas-cobrar'] })
-      broadcastEntidad(['despachos', 'inventario', 'comisiones', 'cotizaciones', 'cuentas'])
+      // OP-2026-143: crear un despacho nace en estado 'pendiente' (no descuenta stock_actual aún,
+      // solo suma a stock_por_aprobar). Evita re-descargar los 503 productos (328 KB) en cada equipo.
+      broadcastEntidad(['despachos', 'comisiones', 'cotizaciones', 'cuentas'])
       showToast('Nota de despacho creada', 'success')
       notifyDespachoCreado(displayNum, displayCliente, usuarioNombre, rol, perfil?.id, esCod)
     },
@@ -488,8 +489,11 @@ export function useActualizarEstadoDespacho() {
         notifyDespachoCancelado(num, cliente, usuarioNombre, rol, perfil?.id)
       }
     },
-    onSettled: () => {
+    onSettled: (_data, _error, variables) => {
       // Pequeño delay para que el Worker haya comprometido el cambio de estado
+      // OP-2026-143: no invalidar ni emitir 'clientes' aquí (cierra el hueco de OP-2026-138):
+      // cualquier cambio en saldo_pendiente/saldo_a_favor se parchea en 0 bytes vía postgres_changes
+      // y la ficha abierta se refresca con ['cliente-fresco'] (<1 KB vs ~1 MB de los 1.424 clientes).
       setTimeout(() => {
         qc.invalidateQueries({ queryKey: ['despachos'], exact: false })
         qc.invalidateQueries({ queryKey: ['inventario'], exact: false })
@@ -498,9 +502,13 @@ export function useActualizarEstadoDespacho() {
         qc.invalidateQueries({ queryKey: ['cotizaciones'], exact: false })
         qc.invalidateQueries({ queryKey: ['reporte-ventas'] })
         qc.invalidateQueries({ queryKey: ['dashboard_metrics'] })
-        qc.invalidateQueries({ queryKey: ['clientes'], exact: false })
+        qc.invalidateQueries({ queryKey: ['cliente-fresco'], exact: false })
         qc.invalidateQueries({ queryKey: ['cuentas-cobrar'], exact: false })
-        broadcastEntidad(['despachos', 'inventario', 'comisiones', 'cotizaciones', 'clientes', 'cuentas'])
+        const entidades = ['despachos', 'inventario', 'comisiones', 'cotizaciones', 'cuentas']
+        // Si solo se marcó 'entregada' desde ya despachada o similares, igual mantenemos 'inventario'
+        // en cambios de estado porque pendiente→entregada directa sí descuenta stock.
+        void variables
+        broadcastEntidad(entidades)
       }, 400)
     },
   })
@@ -530,9 +538,10 @@ export function useEditarDespacho() {
       qc.invalidateQueries({ queryKey: ['despachos'], exact: false })
       qc.invalidateQueries({ queryKey: ['reporte-ventas'] })
       qc.invalidateQueries({ queryKey: ['dashboard_metrics'] })
-      qc.invalidateQueries({ queryKey: ['clientes'], exact: false })
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'], exact: false })
       qc.invalidateQueries({ queryKey: ['cuentas-cobrar'], exact: false })
-      broadcastEntidad(['despachos', 'clientes', 'cuentas'])
+      // OP-2026-143: no emitir 'clientes' (saldos se parchean en memoria en 0 bytes).
+      broadcastEntidad(['despachos', 'cuentas'])
     },
     onError: (error) => {
       showToast(error.message || 'Error al editar despacho', 'error')
@@ -574,9 +583,10 @@ export function useEditarItemsDespacho() {
       qc.invalidateQueries({ queryKey: ['inventario'], exact: false })
       qc.invalidateQueries({ queryKey: ['stock_por_aprobar'], exact: false })
       qc.invalidateQueries({ queryKey: ['dashboard_metrics'] })
-      qc.invalidateQueries({ queryKey: ['clientes'], exact: false })
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'], exact: false })
       qc.invalidateQueries({ queryKey: ['cuentas-cobrar'], exact: false })
-      broadcastEntidad(['despachos', 'inventario', 'clientes', 'cuentas'])
+      // OP-2026-143: no emitir 'clientes' (saldos se parchean en memoria en 0 bytes).
+      broadcastEntidad(['despachos', 'inventario', 'cuentas'])
     },
     onError: (error) => {
       // La decisión sobre los pagos la pregunta el propio modal (OP-2026-053)
@@ -717,12 +727,13 @@ export function useDevolucionParcialDespacho() {
       showToast(msg, 'success')
       qc.invalidateQueries({ queryKey: ['despachos'], exact: false })
       qc.invalidateQueries({ queryKey: ['inventario'], exact: false })
-      qc.invalidateQueries({ queryKey: ['clientes'], exact: false })
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'], exact: false })
       qc.invalidateQueries({ queryKey: ['cuentas-cobrar'], exact: false })
       qc.invalidateQueries({ queryKey: ['cotizaciones'], exact: false })
       qc.invalidateQueries({ queryKey: ['reporte-ventas'], exact: false })
       qc.invalidateQueries({ queryKey: ['dashboard_metrics'] })
-      broadcastEntidad(['despachos', 'inventario', 'clientes', 'cuentas', 'cotizaciones'])
+      // OP-2026-143: no emitir 'clientes' (saldos se parchean en memoria en 0 bytes).
+      broadcastEntidad(['despachos', 'inventario', 'cuentas', 'cotizaciones'])
     },
     onError: (error) => {
       showToast(error.message || 'Error al registrar devolución', 'error')

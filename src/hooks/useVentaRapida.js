@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import supabase from '../services/supabase/client'
 import { apiUrl, getAuthHeaders } from '../services/apiBase'
 import { getOperatorSessionHeaders } from '../services/operatorSession'
+import { broadcastEntidad } from '../services/supabase/realtimeBus'
 import useAuthStore from '../store/useAuthStore'
 import { DESPACHOS_KEY } from './useDespachos'
 import { INVENTARIO_KEY } from './useInventario'
@@ -136,6 +137,7 @@ export function useVentaRapida() {
       qc.invalidateQueries({ queryKey: COMISIONES_KEY, exact: false })
       qc.invalidateQueries({ queryKey: COTIZACIONES_KEY, exact: false })
       qc.invalidateQueries({ queryKey: CXC_KEY })
+      broadcastEntidad(['despachos', 'inventario', 'comisiones', 'cotizaciones', 'cuentas'])
       showToast(`Venta rápida #${numero ?? '—'} creada`, 'success')
       const displayNum = String(numero || '').padStart(5, '0')
       notifyDespachoCreado(displayNum, clienteNombre || 'cliente', perfil?.nombre || 'vendedor', rol, perfil?.id, esCod)

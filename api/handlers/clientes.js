@@ -226,39 +226,103 @@ export async function handleCheckRif(request, env) {
   }, 200, request);
 }
 
+// ─── OP-2026-143: filtro PostgREST para búsquedas en GET /api/clientes ────────
+// Evita descargar los 1.424+ clientes (~1 MB) desde Supabase cada vez que alguien
+// busca por nombre, RIF, teléfono o número de despacho en Despachos/Cotizaciones.
+// Reemplaza vocales por comodín `_` para tolerar tildes (ej. "gomez" → "Gómez").
+export function construirFiltroBusquedaClientes(busqueda = '') {
+  const limpio = String(busqueda || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (!limpio) return null;
+
+  const tokens = limpio
+    .split(/\s+/)
+    .map(t => t.replace(/[,()*%\\"']/g, '').trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  if (!tokens.length) return null;
+
+  const clausulas = tokens.map(token => {
+    const patron = token.length >= 3 ? token.replace(/[aeiouAEIOU]/g, '_') : token;
+    const compacto = token.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const partes = [
+      `nombre.ilike.*${patron}*`,
+      `rif_cedula.ilike.*${patron}*`,
+      `codigo_cliente.ilike.*${patron}*`,
+      `telefono.ilike.*${patron}*`,
+      `email.ilike.*${patron}*`,
+      `ciudad.ilike.*${patron}*`,
+      `estado.ilike.*${patron}*`,
+      `categoria.ilike.*${patron}*`,
+    ];
+    if (compacto && compacto.length >= 2) {
+      partes.push(`rif_normalizado.ilike.*${compacto}*`);
+    }
+    return `or(${partes.join(',')})`;
+  });
+
+  return clausulas.length === 1
+    ? `or=(${clausulas[0].slice(3, -1)})`
+    : `and=(${clausulas.join(',')})`;
+}
+
 export async function handleListarClientes(request, env) {
   const v = await validateOperator(request, env);
   if (v.error) return v.error;
   const { user, operador, headers: supaHeaders } = v;
 
   const url = new URL(request.url);
-  const busqueda = url.searchParams.get('busqueda') || '';
+  const busqueda = (url.searchParams.get('busqueda') || '').trim();
+  const soloIds = url.searchParams.get('soloIds') === '1';
 
   const esExterno = !!operador.es_externo;
+  const filtroBusqueda = busqueda ? construirFiltroBusquedaClientes(busqueda) : null;
+
+  const selectCols = soloIds && busqueda
+    ? 'id,nombre,rif_cedula,codigo_cliente,telefono,email,ciudad,estado,categoria'
+    : 'id,codigo_cliente,nombre,rif_cedula,telefono,email,direccion,estado,ciudad,notas,tipo_cliente,activo,pendiente_revision_duplicado,revision_duplicado_motivo,vendedor_id,saldo_pendiente,saldo_a_favor,creado_en,categoria,vendedor:usuarios!clientes_vendedor_id_fkey(id,nombre,color,rol,codigo)';
 
   // PostgREST tiene un límite duro de 1000 filas (max-rows).
-  // Se pagina en bloques de 1000 para cargar todos los clientes (actualmente >1000),
-  // evitando que clientes al final del alfabeto (como los que empiezan por Y o Z) queden truncados.
-  let baseUrl = `${env.SUPABASE_URL}/rest/v1/clientes?cuenta_id=eq.${user.id}&order=nombre.asc,id.asc&select=id,codigo_cliente,nombre,rif_cedula,telefono,email,direccion,estado,ciudad,notas,tipo_cliente,activo,pendiente_revision_duplicado,revision_duplicado_motivo,vendedor_id,saldo_pendiente,saldo_a_favor,creado_en,categoria,vendedor:usuarios!clientes_vendedor_id_fkey(id,nombre,color,rol,codigo)`;
+  // Sin búsqueda paginamos en bloques de 1000 para cargar todos los clientes (>1000).
+  // Con búsqueda (OP-2026-143), filtramos directo en Supabase para traer solo los
+  // coincidentes (unos pocos KB en vez de ~1 MB) y evitamos la 2ª página especulativa.
+  let baseUrl = `${env.SUPABASE_URL}/rest/v1/clientes?cuenta_id=eq.${user.id}&order=nombre.asc,id.asc&select=${selectCols}`;
 
   if (esExterno) {
     baseUrl += `&vendedor_id=eq.${operador.id}`;
   }
+  if (filtroBusqueda) {
+    baseUrl += `&${encodeURI(filtroBusqueda)}`;
+  }
 
-  // Fetch active loans in parallel to detect which clients have pending/partial loans
+  const necesitaPrestamos = !(soloIds && busqueda);
   const prestamosUrl = `${env.SUPABASE_URL}/rest/v1/cliente_prestamos?estado=in.("pendiente","devuelto_parcial")&select=cliente_id`;
 
   const rawClientes = [];
   let offset = 0;
   const BATCH_SIZE = 1000;
 
-  // La primera y la segunda página se piden a la vez (hoy hay >1000 clientes):
-  // ahorra una ida y vuelta completa a la base. Si la segunda falla, se reintenta abajo.
-  const [primeraPaginaRes, segundaPaginaRes, prestamosRes] = await Promise.all([
-    fetch(`${baseUrl}&limit=${BATCH_SIZE}&offset=0`, { headers: supaHeaders }),
-    fetch(`${baseUrl}&limit=${BATCH_SIZE}&offset=${BATCH_SIZE}`, { headers: supaHeaders }).catch(() => null),
-    fetch(prestamosUrl, { headers: supaHeaders })
-  ]);
+  let primeraPaginaRes;
+  let segundaPaginaRes = null;
+  let prestamosRes = null;
+
+  if (filtroBusqueda) {
+    // Búsqueda filtrada: rara vez supera 100 filas; 1 sola consulta a clientes.
+    const tareas = [fetch(`${baseUrl}&limit=${BATCH_SIZE}&offset=0`, { headers: supaHeaders })];
+    if (necesitaPrestamos) tareas.push(fetch(prestamosUrl, { headers: supaHeaders }));
+    const resultados = await Promise.all(tareas);
+    primeraPaginaRes = resultados[0];
+    prestamosRes = necesitaPrestamos ? resultados[1] : null;
+  } else {
+    // Lista completa sin filtro: 1ª y 2ª página en paralelo para ahorrar una ida y vuelta.
+    [primeraPaginaRes, segundaPaginaRes, prestamosRes] = await Promise.all([
+      fetch(`${baseUrl}&limit=${BATCH_SIZE}&offset=0`, { headers: supaHeaders }),
+      fetch(`${baseUrl}&limit=${BATCH_SIZE}&offset=${BATCH_SIZE}`, { headers: supaHeaders }).catch(() => null),
+      fetch(prestamosUrl, { headers: supaHeaders })
+    ]);
+  }
 
   if (!primeraPaginaRes.ok) {
     const errText = await primeraPaginaRes.text();
@@ -289,7 +353,7 @@ export async function handleListarClientes(request, env) {
   }
   const clientesConPrestamosActivos = new Set();
 
-  if (prestamosRes.ok) {
+  if (prestamosRes?.ok) {
     const prestamosList = await prestamosRes.json();
     if (Array.isArray(prestamosList)) {
       prestamosList.forEach(p => {
@@ -298,12 +362,14 @@ export async function handleListarClientes(request, env) {
     }
   }
 
-  let data = rawClientes.map(c => ({
-    ...c,
-    tiene_prestamos_activos: clientesConPrestamosActivos.has(c.id)
-  }));
+  let data = necesitaPrestamos
+    ? rawClientes.map(c => ({
+        ...c,
+        tiene_prestamos_activos: clientesConPrestamosActivos.has(c.id)
+      }))
+    : rawClientes;
 
-  if (busqueda.trim()) {
+  if (busqueda) {
     data = rankSearch(data, busqueda, [
       { key: 'nombre', weight: 10 },
       { key: 'rif_cedula', weight: 9 },
@@ -314,6 +380,10 @@ export async function handleListarClientes(request, env) {
       { key: 'estado', weight: 2 },
       { key: 'categoria', weight: 2 },
     ]);
+  }
+
+  if (soloIds && busqueda) {
+    data = data.map(c => ({ id: c.id }));
   }
 
   return new Response(JSON.stringify(data), {
