@@ -535,7 +535,9 @@ export function useRegistrarAbono() {
     },
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: CXC_KEY })
-      qc.invalidateQueries({ queryKey: CLIENTES_KEY })
+      // OP-2026-143: refrescar solo la ficha abierta (<1 KB); la lista de 1.424 clientes se parchea
+      // en memoria (0 bytes) vía postgres_changes en clientes.
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'] })
       qc.invalidateQueries({ queryKey: ['despachos'] })
       showToast(
         data?.creditoId
@@ -567,7 +569,7 @@ export function useRevertirAbono() {
     },
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: CXC_KEY })
-      qc.invalidateQueries({ queryKey: CLIENTES_KEY })
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'] })
       qc.invalidateQueries({ queryKey: ['despachos'] })
       qc.invalidateQueries({ queryKey: ['cxc-movimientos-borrados'] })
       showToast(
@@ -600,7 +602,7 @@ export function useRevertirCargoCxc() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: CXC_KEY })
-      qc.invalidateQueries({ queryKey: CLIENTES_KEY })
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'] })
       qc.invalidateQueries({ queryKey: ['despachos'] })
       showToast('Cargo de CxC revertido exitosamente', 'success')
     },
@@ -633,7 +635,7 @@ export function useRegistrarSaldoFavor() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: CXC_KEY })
-      qc.invalidateQueries({ queryKey: CLIENTES_KEY })
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'] })
       showToast('Saldo a favor registrado exitosamente', 'success')
     },
     onError: avisarErrorGuardado('No se guardó el saldo a favor'),
@@ -666,7 +668,7 @@ export function useRegistrarDevolucionCredito() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: CXC_KEY })
-      qc.invalidateQueries({ queryKey: CLIENTES_KEY })
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'] })
       showToast('Devolución de saldo a favor registrada exitosamente', 'success')
     },
     onError: avisarErrorGuardado('No se guardó la devolución de saldo'),
@@ -695,7 +697,7 @@ export function useCruzarSaldoFavor() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: CXC_KEY })
-      qc.invalidateQueries({ queryKey: CLIENTES_KEY })
+      qc.invalidateQueries({ queryKey: ['cliente-fresco'] })
       qc.invalidateQueries({ queryKey: ['despachos'] })
       showToast('Saldo cruzado exitosamente', 'success')
     },

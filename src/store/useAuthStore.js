@@ -121,6 +121,26 @@ async function fetchAndCacheOperators(token, userId) {
   } catch { /* ignorar — no crítico */ }
 }
 
+// OP-2026-143: catálogos no sensibles compartidos por toda la cuenta.
+// Al cambiar de PIN en una PC compartida (misma cuenta) conservamos solo estos
+// para no re-descargarlos 20+ veces al día; todo lo privado/financiero o sensible
+// por rol (incluyendo inventario con costo_usd, clientes, ventas, comisiones, CxC)
+// se purga siempre. En cierre de sesión o cambio de cuenta se borra TODO.
+export const CATALOGOS_COMPARTIDOS_CUENTA = new Set([
+  'transportistas',
+  'vehiculos',
+  'config_negocio',
+  'categorias',
+  'tarifas_flete',
+  'tarifas-flete',
+])
+
+export function limpiarCachePrivadaAlCambiarOperador(qc = queryClient) {
+  qc.removeQueries({
+    predicate: (query) => !CATALOGOS_COMPARTIDOS_CUENTA.has(String(query.queryKey?.[0] || '')),
+  })
+}
+
 // Purge only authentication/query caches, never offline business records.
 function purgeOperatorState() {
   operatorAttempt++
@@ -576,7 +596,7 @@ const useAuthStore = create((set, get) => ({
     const previousSessionHeaders = getOperatorSessionHeaders()
     clearOperatorSession()
     void queryClient.cancelQueries().catch(() => {})
-    queryClient.clear()
+    limpiarCachePrivadaAlCambiarOperador(queryClient)
     void indexedDbPersister.removeClient().catch(() => {})
 
     // Helper: acotar cualquier promesa con un timeout duro.
@@ -724,7 +744,7 @@ const useAuthStore = create((set, get) => ({
       if (!op || op.id !== operatorId) throw new Error('Respuesta de operador inválida')
       if (op) {
         // No await entre la comprobación del intento, la credencial y el perfil publicado.
-        queryClient.clear()
+        limpiarCachePrivadaAlCambiarOperador(queryClient)
         setOperatorSession(result.operatorSession, { accountId, operatorId: op.id })
 
         const perfilOp = {

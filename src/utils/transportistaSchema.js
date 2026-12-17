@@ -18,6 +18,13 @@ export const TRANSPORTISTA_SELECT_BASE = [
   'es_local',
 ].join(', ')
 
+// OP-2026-143: columnas exactas para selectores de transportista (Cotizaciones / Venta Rápida / Despachos).
+// Evita `select=*` sobre los 467+ transportistas (ahorra ~35–45 % por descarga).
+export const TRANSPORTISTA_SELECT_SELECTOR = [
+  TRANSPORTISTA_SELECT_BASE,
+  'vehiculo_habitual_id',
+].join(', ')
+
 export const TRANSPORTISTA_SELECT_EXTENDED = [
   TRANSPORTISTA_SELECT_BASE,
   'tipo_relacion',

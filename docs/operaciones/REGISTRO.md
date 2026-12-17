@@ -157,6 +157,7 @@
 | OP-2026-140 | 2026-12-08 | Corrección de crash en productos de 1 precio (Cotizaciones y Venta rápida) y permiso de editar precios de fábrica para Jefe y Desarrollador | Publicado en producción 2026-12-08 (0 cambios en BD; 3/3 navegador staging OK) | [#146](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/146) | [OP-2026-140_fix-precio-unico-y-jefe-desarrollador.md](OP-2026-140_fix-precio-unico-y-jefe-desarrollador.md) |
 | OP-2026-141 | 2026-12-10 | Cotizar sin cliente para Jefe y vendedores autorizados (`cotizar_sin_cliente`, encendido en `EMPRESA`), nombre rápido opcional / `"Cliente general"` y asignación obligatoria al pasar a Despacho | Publicado en producción 2026-12-10 (migración `333` + 5/5 navegador staging OK) | [#147](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/147) | [OP-2026-141_cotizar-sin-cliente.md](OP-2026-141_cotizar-sin-cliente.md) · [plan](../plans/OP-2026-141_plan-cotizar-sin-cliente.md) |
 | OP-2026-142 | 2026-12-14 | Retiro de `Wendy Lozano TP` (491 clientes transferidos sin comisiones viejas), renombrado de `EMPRESA` a `David TP` y búsqueda de Personal por rol `vendedor_sin_comision` | Publicado en producción 2026-12-14 (0 migraciones) | [#148](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/148) | [OP-2026-142_retiro-wendy-tp-a-david-tp.md](OP-2026-142_retiro-wendy-tp-a-david-tp.md) |
+| OP-2026-143 | 2026-12-16 | Auditoría y ahorro profundo de PostgREST Egress en Supabase (Nivel 1 + Nivel 2: filtro SQL en búsqueda de clientes, cierre de hueco en despachos/CxC, inventario selectivo, deduplicación broadcast/WAL y transportistas livianos) | Publicado en producción 2026-12-17 (v`1.0.5` · 0 migraciones · benchmark staging OK) | [#149](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/149) · `d2af7bf0` | [OP-2026-143_auditoria-y-ahorro-egress-supabase.md](OP-2026-143_auditoria-y-ahorro-egress-supabase.md) |
 
 ## Carpetas de referencia
 
@@ -169,7 +170,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-143**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-144**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.

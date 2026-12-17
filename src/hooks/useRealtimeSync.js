@@ -32,9 +32,13 @@ const USUARIOS_KEY     = ['usuarios']
 
 // Mapa entidad (broadcast) → query keys a invalidar de inmediato
 const DASHBOARD_KEY = ['dashboard_metrics']
-const ENTIDAD_KEYS = {
-  inventario:  [INVENTARIO_KEY, DASHBOARD_KEY],
-  despachos:   [DESPACHOS_KEY, INVENTARIO_KEY, DASHBOARD_KEY],
+const STOCK_POR_APROBAR_KEY = ['stock_por_aprobar']
+// OP-2026-143: 'despachos' ya no arrastra INVENTARIO_KEY por defecto (328 KB); solo las
+// mutaciones que de verdad mueven stock (aprobar, devolver, anular aprobado, venta rápida,
+// ingresos/ajustes) emiten 'inventario'. Crear un despacho pendiente solo mueve stock_por_aprobar.
+export const ENTIDAD_KEYS = {
+  inventario:  [INVENTARIO_KEY, STOCK_POR_APROBAR_KEY, DASHBOARD_KEY],
+  despachos:   [DESPACHOS_KEY, STOCK_POR_APROBAR_KEY, DASHBOARD_KEY],
   cotizaciones:[COTIZACIONES_KEY, DASHBOARD_KEY],
   clientes:    [CLIENTES_KEY, ['clientes-cuarentena'], ['clientes-cuarentena-avisos'], DASHBOARD_KEY],
   comisiones:  [COMISIONES_KEY, DASHBOARD_KEY],
@@ -43,6 +47,44 @@ const ENTIDAD_KEYS = {
 }
 
 const CXC_KEY          = ['cuentas-cobrar']
+
+// Ventana en la que un postgres_changes repetido tras un broadcast reciente se omite
+// para evitar descargar dos veces la misma tabla en menos de 1 segundo (OP-2026-143).
+export const BROADCAST_DEDUP_MS = 3000
+
+export function claveRaizQuery(queryKey) {
+  return Array.isArray(queryKey) ? String(queryKey[0] ?? '') : String(queryKey ?? '')
+}
+
+export function debeOmitirPorBroadcastReciente(registro, queryKey, ahora = Date.now(), ventanaMs = BROADCAST_DEDUP_MS) {
+  const k = claveRaizQuery(queryKey)
+  const ultimo = registro?.[k]
+  return typeof ultimo === 'number' && (ahora - ultimo) >= 0 && (ahora - ultimo) < ventanaMs
+}
+
+// Determina si un evento de postgres_changes en notas_despacho pudo haber cambiado stock_actual.
+// Crear un despacho ('INSERT' pendiente) o editar notas/transportista/pago sin cambiar estado
+// no toca stock_actual; solo mover estado (aprobar/reabrir/anular) o devoluciones lo altera.
+export function despachoCambioStock(payload) {
+  if (!payload || !payload.eventType) return false
+  if (payload.eventType === 'INSERT') {
+    const estado = payload.new?.estado
+    return Boolean(estado && estado !== 'pendiente')
+  }
+  if (payload.eventType === 'DELETE') return true
+  if (payload.eventType === 'UPDATE') {
+    const prevEstado = payload.old?.estado
+    const nextEstado = payload.new?.estado
+    if (prevEstado && nextEstado && prevEstado !== nextEstado) {
+      // despachada → entregada ya descontó stock al aprobarse
+      if (prevEstado === 'despachada' && nextEstado === 'entregada') return false
+      return true
+    }
+    if (payload.new?.tiene_devoluciones && !payload.old?.tiene_devoluciones) return true
+    return false
+  }
+  return false
+}
 
 export const TABLAS_LAZY = [
   // OP-2026-135: 'comisiones' se quitó de postgres_changes porque no está en la publicación
@@ -53,7 +95,8 @@ export const TABLAS_LAZY = [
 export const TABLAS_INMEDIATAS = [
   { tabla: 'configuracion_negocio', keys: [CONFIG_KEY],                    debounceMs: 500 },
   { tabla: 'cotizaciones',          keys: [COTIZACIONES_KEY],              debounceMs: 500 },
-  { tabla: 'notas_despacho',        keys: [DESPACHOS_KEY, INVENTARIO_KEY], debounceMs: 500 },
+  // OP-2026-143: notas_despacho no invalida INVENTARIO_KEY a ciegas; solo si despachoCambioStock(payload) es true.
+  { tabla: 'notas_despacho',        keys: [DESPACHOS_KEY, STOCK_POR_APROBAR_KEY], debounceMs: 500 },
   // OP-2026-061: la deuda de un cliente y su historial se ven al instante en las pantallas abiertas,
   // aunque el cambio venga de otra computadora o de una corrección hecha directo en la base.
   // (Antes 'clientes' solo marcaba el dato como viejo y la pantalla seguía mostrando la deuda anterior.)
@@ -111,6 +154,7 @@ export function useRealtimeSync() {
   const cuentaId = useAuthStore(useCallback(s => s.user?.id, []))
   const perfilId = useAuthStore(useCallback(s => s.perfil?.id, []))
   const timers            = useRef({})
+  const lastBroadcastAt   = useRef({})
   const dbCh              = useRef(null)
   const busCh             = useRef(null)
   const reconnectTimers   = useRef({})
@@ -120,10 +164,18 @@ export function useRealtimeSync() {
   useEffect(() => {
     if (!cuentaId || !perfilId) return
 
-    function debouncedInvalidate(key, queryKeys, refetchType, ms) {
+    function debouncedInvalidate(key, queryKeys, refetchType, ms, { desdeBroadcast = false } = {}) {
       if (timers.current[key]) clearTimeout(timers.current[key])
       timers.current[key] = setTimeout(() => {
-        for (const k of queryKeys) qc.invalidateQueries({ queryKey: k, refetchType })
+        const ahora = Date.now()
+        for (const k of queryKeys) {
+          if (desdeBroadcast) {
+            lastBroadcastAt.current[claveRaizQuery(k)] = ahora
+          } else if (debeOmitirPorBroadcastReciente(lastBroadcastAt.current, k, ahora)) {
+            continue
+          }
+          qc.invalidateQueries({ queryKey: k, refetchType })
+        }
         delete timers.current[key]
       }, ms)
     }
@@ -182,6 +234,9 @@ export function useRealtimeSync() {
             debouncedInvalidate('clientes-cuarentena', [['clientes-cuarentena'], ['clientes-cuarentena-avisos']], 'active', debounceMs)
             return
           }
+          if (tabla === 'notas_despacho' && despachoCambioStock(payload)) {
+            debouncedInvalidate('notas_despacho_inv', [INVENTARIO_KEY], 'active', debounceMs)
+          }
           debouncedInvalidate(tabla, keys, 'active', debounceMs)
         })
       }
@@ -214,7 +269,7 @@ export function useRealtimeSync() {
           for (const entidad of entidades) {
             const keys = ENTIDAD_KEYS[entidad]
             if (!keys) continue
-            debouncedInvalidate(`bus-${entidad}`, keys, 'active', 400)
+            debouncedInvalidate(`bus-${entidad}`, keys, 'active', 400, { desdeBroadcast: true })
           }
         })
 
