@@ -1661,13 +1661,15 @@ export async function handleAvisosCuarentenaVendedor(request, env) {
   const { operador, headers } = v;
 
   const desde = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  // OP-2026-144: la tabla `auditoria` usa columna `ts` (no `creado_en`).
+  // Se conserva `creado_en: r.ts` en la respuesta JSON para mantener compatibilidad con la pantalla.
   const url =
     `${env.SUPABASE_URL}/rest/v1/auditoria` +
     `?accion=in.(APROBAR_CLIENTE_CUARENTENA,DESCARTAR_CLIENTE_CUARENTENA)` +
     `&meta->>creado_por=eq.${encodeURIComponent(operador.id)}` +
-    `&creado_en=gte.${encodeURIComponent(desde)}` +
-    `&order=creado_en.desc&limit=15` +
-    `&select=id,accion,usuario_nombre,descripcion,meta,creado_en`;
+    `&ts=gte.${encodeURIComponent(desde)}` +
+    `&order=ts.desc&limit=15` +
+    `&select=id,accion,usuario_nombre,descripcion,meta,ts`;
 
   const res = await fetch(url, { headers });
   if (!res.ok) return json({ avisos: [] }, 200, request);
@@ -1681,7 +1683,7 @@ export async function handleAvisosCuarentenaVendedor(request, env) {
         rif_cedula: r.meta?.rif_cedula || null,
         motivo: r.meta?.motivo || null,
         descripcion: r.descripcion || '',
-        creado_en: r.creado_en,
+        creado_en: r.ts ?? null,
       }))
     : [];
   return json({ avisos }, 200, request);
