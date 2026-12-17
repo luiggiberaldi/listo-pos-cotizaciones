@@ -1,7 +1,7 @@
 {
   "name": "construacero-carabobo",
   "private": true,
-  "version": "1.0.4",
+  "version": "1.0.5",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n VITE,API -c cyan,yellow \"vite\" \"npm run dev:worker\"",

@@ -1,12 +1,12 @@
 # OP-2026-143 — Auditoría profunda y ahorro de consumo de datos (Egress) en Supabase (Nivel 1 + Nivel 2)
 
-**Fecha:** 2026-12-16 · **Estado:** Listo para publicar en producción (PR [#149](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/149) abierto; producción sin tocar) · **Rama:** `perf/op-143-ahorro-egress-nivel-1-2` · **Solicitud / commit:** [#149](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/149) · `d2af7bf0`
+**Fecha:** 2026-12-16 · **Estado:** ✅ **Publicado en producción el 2026-12-17** (v`1.0.5` · 0 migraciones) · **Rama:** `perf/op-143-ahorro-egress-nivel-1-2` · **Solicitud / commit:** [#149](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/149) · `d2af7bf0`
 
 ## En resumen
 
 - **Qué se hizo:** se auditó a fondo el consumo real de datos de producción (`10.674` peticiones el 16-dic; promedio `~225 MB/día` laboral, proyectado a `~5,85 GB/mes` sobre el límite de `5 GB/mes` del plan gratis) y se aplicaron 6 mejoras seguras (Nivel 1 + Nivel 2) en pantallas y servidor (Worker), con **0 cambios en la base de datos**.
 - **Qué significa para el negocio:** las búsquedas en Despachos y Cotizaciones pasan de descargar **~1 MB en 1,4 s** a **0,2–26 KB en 0,15 s** (**hasta 99,98 % menos datos y 6–9× más rápido**), se eliminan las re-descargas masivas de los 1.424 clientes y 503 productos en todos los equipos de la oficina, y se estima bajar el consumo a **~40–65 MB/día (~1,1–1,7 GB/mes)** sin perder actualización en vivo ni seguridad.
-- **Estado y siguiente paso:** implementado y verificado en carpeta de trabajo aislada y contra **staging** (`spupqgkdsgohxxfoxydl`). Pendiente de autorización del dueño para abrir solicitud de cambio y publicar en producción.
+- **Estado y siguiente paso:** **publicado en producción el 2026-12-17** vía solicitud [#149](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/149) (versión `1.0.5`). Monitorear la gráfica de Egress de Supabase a partir del 18-dic para confirmar la caída del consumo diario.
 
 ---
 
