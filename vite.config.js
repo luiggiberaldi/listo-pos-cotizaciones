@@ -2,15 +2,19 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'child_process'
+import { readFileSync } from 'fs'
 
 // Usar git commit hash como buster — el cache solo se invalida en deploys reales,
 // no en cada reinicio del dev server (evita borrar datos offline innecesariamente)
 let gitHash = 'dev'
 try { gitHash = execSync('git rev-parse --short HEAD').toString().trim() } catch (error) { void error }
+let pkgVersion = '1.0.5'
+try { pkgVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version || pkgVersion } catch (error) { void error }
 
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(gitHash),
+    __PKG_VERSION__: JSON.stringify(pkgVersion),
   },
   server: {
     port: 5173,
