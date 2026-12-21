@@ -941,6 +941,7 @@ export default memo(function DespachoCard({ despacho, onCambiarEstado, onAnular,
       !label.includes('editar transportista') &&
       !label.includes('agregar transportista') &&
       !label.includes('marcar cod como pagado') &&
+      !label.includes('abono cod') &&
       !label.includes('devolución parcial') &&
       !label.includes('observación') &&
       !label.includes('métodos de pago')

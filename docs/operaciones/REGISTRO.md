@@ -160,6 +160,7 @@
 | OP-2026-143 | 2026-12-16 | Auditoría y ahorro profundo de PostgREST Egress en Supabase (Nivel 1 + Nivel 2: filtro SQL en búsqueda de clientes, cierre de hueco en despachos/CxC, inventario selectivo, deduplicación broadcast/WAL y transportistas livianos) | Publicado en producción 2026-12-17 (v`1.0.5` · 0 migraciones · benchmark staging OK) | [#149](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/149) · `d2af7bf0` | [OP-2026-143_auditoria-y-ahorro-egress-supabase.md](OP-2026-143_auditoria-y-ahorro-egress-supabase.md) |
 | OP-2026-144 | 2026-12-17 | Corrección de columna `auditoria.ts` (en lugar de `creado_en`) en avisos de cuarentena para vendedores (elimina 84 errores/día en Supabase) | Publicado en producción 2026-12-17 (0 migraciones) | [#150](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/150) | [OP-2026-144_fix-avisos-cuarentena-columna-ts.md](OP-2026-144_fix-avisos-cuarentena-columna-ts.md) |
 | OP-2026-145 | 2026-12-21 | Permitir ajustar o quitar Cobro a destino (COD) en despachos pendientes antes de aprobar (auditoría `DES-05487`), manteniendo candado en aprobados/entregados | Publicado en producción 2026-12-21 (0 migraciones; staging `5/5` OK) | [#152](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/152) | [OP-2026-145_editar-cod-en-despacho-pendiente.md](OP-2026-145_editar-cod-en-despacho-pendiente.md) |
+| OP-2026-146 | 2026-12-21 | Quitar botón redundante `Registrar cobro / abono COD` del pie de la tarjeta de despacho (dejarlo solo en el menú kebab `⋮`) | Publicado en producción 2026-12-21 (0 migraciones) | [#153](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/153) | [OP-2026-146_quitar-abono-cod-redundante-tarjeta.md](OP-2026-146_quitar-abono-cod-redundante-tarjeta.md) |
 
 ## Carpetas de referencia
 
@@ -172,7 +173,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-146**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-147**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.
