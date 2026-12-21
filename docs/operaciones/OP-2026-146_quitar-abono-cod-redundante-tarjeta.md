@@ -1,12 +1,12 @@
 # OP-2026-146 — Quitar botón redundante "Registrar cobro / abono COD" del pie de la tarjeta de despacho
 
-**Fecha:** 2026-12-21 · **Estado:** En revisión (pendiente de publicar) · **Rama:** `fix/op-2026-146-quitar-abono-cod-pie` · **Solicitud / commit:** —
+**Fecha:** 2026-12-21 · **Estado:** ✅ **Publicado en producción el 2026-12-21** (0 migraciones) · **Rama:** `fix/op-2026-146-quitar-abono-cod-pie` · **Solicitud / commit:** [#153](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/153)
 
 ## En resumen
 
 - **Qué se hizo:** se excluyó la acción `Registrar cobro / abono COD` (y `Registrar otro abono COD`) del pie inferior de la tarjeta de despacho (`DespachoCard.jsx`), dejándola únicamente en el menú de tres puntos (kebab `⋮`) de la esquina superior derecha.
 - **Qué significa para el negocio:** la tarjeta de despacho queda más limpia y sin botones duplicados; la opción de registrar cobros o abonos COD sigue disponible en el menú `⋮` con exactamente el mismo funcionamiento.
-- **Estado y siguiente paso:** cambio listo para publicar en producción (0 cambios en servidor ni base de datos).
+- **Estado y siguiente paso:** publicado en producción el 2026-12-21 ([#153](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/153), 0 cambios en servidor ni base de datos).
 
 ---
 
