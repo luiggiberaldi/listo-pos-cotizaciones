@@ -464,7 +464,9 @@ export async function handleEditarPagoDespacho(request, env) {
   const errCruceEditar = errorCruceSinExplicacion(formaPago, despacho.forma_pago) || errorCruceSinExplicacion(formaPagoCliente, despacho.forma_pago_cliente);
   if (errCruceEditar) return jsonError(errCruceEditar, 400, request);
 
-  // Solo la RPC atómica puede cambiar el estado financiero de un COD.
+  // Solo la RPC atómica puede cambiar el estado financiero de un COD ya vigente.
+  // OP-2026-145: en estado 'pendiente' (sin aprobar ni entregar, sin obligación CxC ni comisión)
+  // se permite ajustar el monto o quitar el COD antes de aprobar, pero nunca marcarlo como cobrado.
   if (formaPago !== undefined || formaPagoCliente !== undefined) {
     const rawAntes = despacho.forma_pago_cliente || despacho.forma_pago
     const rawDespues = formaPagoCliente !== undefined ? formaPagoCliente : formaPago
@@ -473,13 +475,14 @@ export async function handleEditarPagoDespacho(request, env) {
     const formasDespues = parse(rawDespues)
     const despues = formasDespues.find(f => f?.metodo === 'Cobro a destino')
       || (antes && antes.legacy ? antes : null)
-    if (antes && !despues) {
+    const esPendienteSinCobro = despacho.estado === 'pendiente' && antes?.cobro_destino_pagado !== true
+    if (antes && !despues && !esPendienteSinCobro) {
       return jsonError('No se puede quitar una obligación COD desde editar-pago; use el flujo de reversión autorizado.', 400, request)
     }
     if (despues?.cobro_destino_pagado === true && antes?.cobro_destino_pagado !== true) {
       return jsonError('El COD solo puede conciliarse mediante el registro atómico de pago con evidencia.', 400, request)
     }
-    if (antes && despues && Number(antes.monto) !== Number(despues.monto)) {
+    if (antes && despues && Number(antes.monto) !== Number(despues.monto) && !esPendienteSinCobro) {
       return jsonError('No se puede cambiar el monto nominal COD desde editar-pago.', 400, request)
     }
     if (antes?.cobro_destino_pagado === true && JSON.stringify(antes) !== JSON.stringify(despues)) {
