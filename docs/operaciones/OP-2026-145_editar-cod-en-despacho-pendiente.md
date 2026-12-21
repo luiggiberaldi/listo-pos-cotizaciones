@@ -1,12 +1,12 @@
 # OP-2026-145 — Permitir editar o quitar Cobro a destino (COD) en despachos pendientes
 
-**Fecha:** 2026-12-21 · **Estado:** En pruebas (staging) · **Rama:** `fix/op-2026-145-cod-pendiente` · **Solicitud / commit:** —
+**Fecha:** 2026-12-21 · **Estado:** ✅ **Publicado en producción el 2026-12-21** (0 migraciones) · **Rama:** `fix/op-2026-145-cod-pendiente` · **Solicitud / commit:** [#152](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/152)
 
 ## En resumen
 
 - **Qué se hizo:** tras auditar el despacho `DES-05487`, se ajustó el candado de seguridad del servidor en `POST /api/despachos/editar-pago` para que, mientras un despacho siga en estado **pendiente** (y sin cobro registrado), sí permita cambiar el monto de **Cobro a destino (COD)** (por ejemplo, dividir en un adelanto en efectivo y el resto COD) o quitar el COD por completo.
 - **Qué significa para el negocio:** cuando un despacho todavía no se ha aprobado ni entregado, Administración o Jefe pueden corregir la forma de pago sin que el sistema los bloquee ni los obligue a anular el despacho y volverlo a crear. En despachos ya **aprobados o entregados**, el candado sigue exactamente igual de estricto para proteger Cuentas por Cobrar y comisiones.
-- **Estado y siguiente paso:** probado con pruebas automáticas y desplegado/probado en **staging**; pendiente de autorización del dueño para pasar a producción.
+- **Estado y siguiente paso:** probado con pruebas automáticas (`42/42`), validado en vivo en **staging** (`5/5`) y **publicado en producción el 2026-12-21** ([#152](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/152), 0 migraciones).
 
 ---
 
