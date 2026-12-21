@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Construacero hoy
 
-**Última actualización:** 2026-12-16 · **Última migración en producción:** `333` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
+**Última actualización:** 2026-12-21 · **Última migración en producción:** `333` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
 
 ## En resumen
 
@@ -13,7 +13,7 @@
 
 - **Cotizaciones (`OP-2026-069`):** se guardan directo en el servidor con aviso honesto si hay fallo de red y reenvío seguro sin duplicados. Las cotizaciones sin movimiento vencen a los 30 días y se borran al año con respaldo.
 - **Validación estricta (`OP-2026-124`):** una cotización solo pasa a "aceptada" después de validar que el despacho se creó bien; no se puede aprobar un despacho sin productos (salvo servicios/artículos externos); el botón "Reutilizar despacho" copia todos los datos correctamente.
-- **Edición por vendedores (`OP-2026-070`):** los vendedores pueden editar productos y cantidades de **sus** despachos que esperan aprobación (a precios de lista, sin tocar pagos).
+- **Edición por vendedores (`OP-2026-070`) y COD en pendientes (`OP-2026-145`):** los vendedores pueden editar productos y cantidades de **sus** despachos que esperan aprobación (a precios de lista, sin tocar pagos). Mientras un despacho siga **pendiente** (sin cobrar), Administración/Jefe sí pueden ajustar o quitar el monto de Cobro a destino (COD); en aprobados/entregados el candado COD sigue intacto.
 - **Llavero de permisos, precios personalizados y cotizar sin cliente (`OP-2026-139`, `OP-2026-140`, `OP-2026-141`, `OP-2026-142`):** los usuarios cuentan con permisos individuales editables (`usuarios.permisos`). **Jefe** y **Desarrollador** traen activas **de fábrica** la edición de precios (`editar_precios_cotizacion`) y cotizar sin cliente (`cotizar_sin_cliente`), ambas encendidas en `David TP` (antes `EMPRESA`, rol `vendedor_sin_comision`). Cotizar sin cliente permite referencia rápida opcional (o `"Cliente general"` en lista y PDF) y exige elegir o crear un cliente al pasar a Despacho, vinculándolo automáticamente.
 - **Sesión y buscador (`OP-2026-035`, `OP-2026-072`, `OP-2026-080`):** sesión PIN dura 12 horas; el buscador entiende fracciones (`1/2`) y barras `/`; las vistas principales usan solo cuadrícula adaptada a celular.
 

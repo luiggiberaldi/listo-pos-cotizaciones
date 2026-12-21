@@ -290,6 +290,66 @@ describe('handleEditarPagoDespacho (guardarraíles R3)', () => {
     expect((await response.json()).error).toContain('No se puede quitar')
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+  it('no permite cambiar el monto nominal COD cuando el despacho ya no está pendiente', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse([dispatchRow({ estado: 'aprobada' })]))
+    const split = JSON.stringify([
+      { metodo: 'Efectivo $', monto: 50 },
+      { metodo: 'Cobro a destino', monto: 220, cobro_destino_pagado: false },
+    ])
+    const response = await handleEditarPagoDespacho(request({ despachoId: DISPATCH, formaPago: split, formaPagoCliente: split }, '/api/despachos/editar-pago'), ENV)
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toContain('No se puede cambiar el monto nominal COD')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('OP-2026-145: en despacho pendiente permite dividir/cambiar el monto COD (ej. DES-05487)', async () => {
+    const filaPendiente = dispatchRow({
+      forms: [{ metodo: 'Cobro a destino', monto: 226.78, cobro_destino_pagado: false }],
+      estado: 'pendiente',
+    })
+    filaPendiente.total_usd = 226.78
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse([filaPendiente])) // checkRes
+      .mockResolvedValueOnce(jsonResponse([])) // obtenerComisionExistente
+      .mockResolvedValueOnce(jsonResponse([filaPendiente])) // PATCH notas_despacho
+    const split = JSON.stringify([
+      { metodo: 'Efectivo $', monto: 6.78 },
+      { metodo: 'Cobro a destino', monto: 220, cobro_destino_pagado: false, metodo_propuesto: [{ metodo: 'Efectivo $', monto: 220 }] },
+    ])
+    const response = await handleEditarPagoDespacho(request({ despachoId: DISPATCH, formaPago: split, formaPagoCliente: split }, '/api/despachos/editar-pago'), ENV)
+    expect(response.status).toBe(200)
+    expect((await response.json()).ok).toBe(true)
+  })
+
+  it('OP-2026-145: en despacho pendiente permite quitar el COD y cambiar a otro método', async () => {
+    const filaPendiente = dispatchRow({
+      forms: [{ metodo: 'Cobro a destino', monto: 226.78, cobro_destino_pagado: false }],
+      estado: 'pendiente',
+    })
+    filaPendiente.total_usd = 226.78
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse([filaPendiente])) // checkRes
+      .mockResolvedValueOnce(jsonResponse([])) // obtenerComisionExistente
+      .mockResolvedValueOnce(jsonResponse([filaPendiente])) // PATCH notas_despacho
+    const replacement = JSON.stringify([{ metodo: 'Efectivo $', monto: 226.78 }])
+    const response = await handleEditarPagoDespacho(request({ despachoId: DISPATCH, formaPago: replacement, formaPagoCliente: replacement }, '/api/despachos/editar-pago'), ENV)
+    expect(response.status).toBe(200)
+    expect((await response.json()).ok).toBe(true)
+  })
+
+  it('OP-2026-145: incluso en despacho pendiente sigue prohibiendo marcar COD como cobrado desde editar-pago', async () => {
+    const filaPendiente = dispatchRow({
+      forms: [{ metodo: 'Cobro a destino', monto: 226.78, cobro_destino_pagado: false }],
+      estado: 'pendiente',
+    })
+    fetchMock.mockResolvedValueOnce(jsonResponse([filaPendiente]))
+    const paid = JSON.stringify([{ metodo: 'Cobro a destino', monto: 226.78, cobro_destino_pagado: true }])
+    const response = await handleEditarPagoDespacho(request({ despachoId: DISPATCH, formaPago: paid, formaPagoCliente: paid }, '/api/despachos/editar-pago'), ENV)
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toContain('registro atómico')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('handleEditarPagoDespacho — métodos de pago en entregada (solo administración)', () => {
