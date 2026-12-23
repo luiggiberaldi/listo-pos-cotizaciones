@@ -1,6 +1,6 @@
 # OP-2026-150 — Limpieza de comisiones heredadas en EMPRESA y candado al reasignar clientes
 
-**Fecha:** 2026-12-23 · **Estado:** ✅ **Publicado y verificado en producción el 2026-12-23** (0 migraciones) · **Rama:** `fix/op-150-no-mover-comisiones-a-empresa` · **Solicitud / commit:** pendiente
+**Fecha:** 2026-12-23 · **Estado:** ✅ **Publicado y verificado en producción el 2026-12-23** (0 migraciones) · **Rama:** `fix/op-150-no-mover-comisiones-a-empresa` · **Solicitud / commit:** [#157](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/157)
 
 ## En resumen
 
