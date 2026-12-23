@@ -165,6 +165,7 @@
 | OP-2026-148 | 2026-12-23 | Retiro de `Josué Marciales` (262 clientes transferidos a `EMPRESA`, usuario desactivado y 4 comisiones del 18–23/12 por \$16,01 anuladas) | Ejecutado en producción 2026-12-23 (0 migraciones) | [#155](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/155) | [OP-2026-148_retiro-josue-marciales-a-empresa.md](OP-2026-148_retiro-josue-marciales-a-empresa.md) |
 | OP-2026-149 | 2026-12-23 | Botón "Corte" muestra el corte en curso (sáb–jue) y el cerrado en viernes; período activo siempre visible y aviso de rango sin aplicar | Publicado en producción 2026-12-23 (0 migraciones) | [#156](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/156) | [OP-2026-149_corte-en-curso-y-fechas-visibles.md](OP-2026-149_corte-en-curso-y-fechas-visibles.md) |
 | OP-2026-150 | 2026-12-23 | Limpieza de 73 comisiones heredadas (\$275,39) en `EMPRESA` y candado en servidor y pantallas para nunca mover comisiones a `vendedor_sin_comision` | Publicado en producción 2026-12-23 (0 migraciones) | [#157](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/157) | [OP-2026-150_limpieza-y-candado-comisiones-empresa.md](OP-2026-150_limpieza-y-candado-comisiones-empresa.md) |
+| OP-2026-151 | 2026-12-23 | Sesión de operador tolerante a reloj desfasado en Windows/navegador (`serverNow` + 5 guardarraíles + arnés de 7 pruebas) | Publicado en producción 2026-12-23 (0 migraciones) | pendiente | [OP-2026-151_sesion-tolerante-reloj.md](OP-2026-151_sesion-tolerante-reloj.md) · [plan](../plans/OP-2026-151_plan-sesion-tolerante-reloj.md) |
 
 ## Carpetas de referencia
 
@@ -177,7 +178,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-151**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-152**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.

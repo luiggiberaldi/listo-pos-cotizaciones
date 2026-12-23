@@ -15,17 +15,49 @@ const listeners = new Set()
 let expiryTimer = null
 const emit = () => { for (const listener of listeners) listener() }
 
+const MAX_CLOCK_SKEW_MS = 48 * 60 * 60 * 1000 // ±48h: cubre errores de AM/PM, zona horaria o ±1 día
+const MAX_REMAINING_MS = 12 * 60 * 60 * 1000 + 5 * 60 * 1000 // 12h (TTL servidor) + 5 min de margen
+
 function isValidHex64(value) {
   return /^[a-f0-9]{64}$/.test(value || '')
+}
+
+function isValidClockOffset(value) {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_CLOCK_SKEW_MS
+}
+
+// Calcula el desfase serverNow - Date.now(). Si falta serverNow (sesión/servidor legacy),
+// devuelve 0 para compatibilidad. Si viene corrupto o fuera de ±48h, devuelve null.
+function calcularClockOffsetMs(serverNow) {
+  if (serverNow === undefined || serverNow === null || serverNow === '') return 0
+  const parsed = Date.parse(serverNow)
+  if (!Number.isFinite(parsed)) return null
+  const offset = parsed - Date.now()
+  return isValidClockOffset(offset) ? offset : null
+}
+
+function remainingSessionMs(expiresAt, clockOffsetMs = 0) {
+  const expiry = Date.parse(expiresAt)
+  if (!Number.isFinite(expiry) || !isValidClockOffset(clockOffsetMs)) return -1
+  return expiry - (Date.now() + clockOffsetMs)
+}
+
+function isSessionAlive(expiresAt, clockOffsetMs = 0) {
+  const remaining = remainingSessionMs(expiresAt, clockOffsetMs)
+  return remaining > 0 && remaining <= MAX_REMAINING_MS
 }
 
 function parseStoredSession(raw, expectedAccountId = null) {
   if (!raw) return null
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    const clockOffsetMs = parsed?.clockOffsetMs === undefined || parsed?.clockOffsetMs === null
+      ? 0
+      : parsed.clockOffsetMs
     if (!isValidHex64(parsed?.token) || !isValidHex64(parsed?.id)
       || !parsed?.accountId || !parsed?.operatorId
-      || !(Date.parse(parsed.expiresAt) > Date.now())) {
+      || !isValidClockOffset(clockOffsetMs)
+      || !isSessionAlive(parsed.expiresAt, clockOffsetMs)) {
       return null
     }
     if (expectedAccountId && parsed.accountId !== expectedAccountId) return null
@@ -33,6 +65,7 @@ function parseStoredSession(raw, expectedAccountId = null) {
       token: parsed.token,
       id: parsed.id,
       expiresAt: parsed.expiresAt,
+      clockOffsetMs,
       accountId: parsed.accountId,
       operatorId: parsed.operatorId,
     })
@@ -64,6 +97,7 @@ function writeStoredSession(session) {
       token: session.token,
       id: session.id,
       expiresAt: session.expiresAt,
+      clockOffsetMs: session.clockOffsetMs || 0,
       accountId: session.accountId,
       operatorId: session.operatorId,
     }))
@@ -77,9 +111,10 @@ function removeStoredSession() {
   } catch { /* Storage no disponible */ }
 }
 
-function scheduleExpiryTimer(expiresAt) {
+function scheduleExpiryTimer(expiresAt, clockOffsetMs = 0) {
   if (expiryTimer) clearTimeout(expiryTimer)
-  expiryTimer = setTimeout(checkOperatorSessionExpiry, Math.min(Math.max(0, Date.parse(expiresAt) - Date.now()), 2147483647))
+  const remaining = remainingSessionMs(expiresAt, clockOffsetMs)
+  expiryTimer = setTimeout(checkOperatorSessionExpiry, Math.min(Math.max(0, remaining), 2147483647))
 }
 
 export function clearOperatorSession({ removeStorage = true } = {}) {
@@ -92,14 +127,24 @@ export function clearOperatorSession({ removeStorage = true } = {}) {
 }
 
 export function setOperatorSession(session, { accountId, operatorId }) {
+  const clockOffsetMs = calcularClockOffsetMs(session?.serverNow)
   if (!isValidHex64(session?.token) || !isValidHex64(session?.id)
-    || !accountId || !operatorId || !(Date.parse(session.expiresAt) > Date.now())) {
+    || !accountId || !operatorId
+    || clockOffsetMs === null
+    || !isSessionAlive(session.expiresAt, clockOffsetMs)) {
     clearOperatorSession()
     throw new Error('La sesión del operador no es válida. Vuelve a introducir tu PIN.')
   }
-  current = Object.freeze({ token: session.token, id: session.id, expiresAt: session.expiresAt, accountId, operatorId })
+  current = Object.freeze({
+    token: session.token,
+    id: session.id,
+    expiresAt: session.expiresAt,
+    clockOffsetMs,
+    accountId,
+    operatorId,
+  })
   writeStoredSession(current)
-  scheduleExpiryTimer(current.expiresAt)
+  scheduleExpiryTimer(current.expiresAt, current.clockOffsetMs)
   emit()
 }
 
@@ -115,12 +160,12 @@ export function restoreOperatorSession(expectedAccountId = null) {
   const stored = readStoredSession(expectedAccountId)
   if (!stored) return null
   current = stored
-  scheduleExpiryTimer(current.expiresAt)
+  scheduleExpiryTimer(current.expiresAt, current.clockOffsetMs)
   return current
 }
 
 export function getOperatorSession() {
-  return current && Date.parse(current.expiresAt) > Date.now() ? current : null
+  return current && isSessionAlive(current.expiresAt, current.clockOffsetMs) ? current : null
 }
 
 // Called on focus/visibility as browser suspension can delay the expiry timer.
