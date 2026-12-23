@@ -169,7 +169,7 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
           leerTodasLasPaginas((desde, hasta) =>
             supabase
               .from('notas_despacho_items')
-              .select('despacho_id, producto_id, nombre_snap, codigo_snap, cantidad, precio_unit_usd, total_linea_usd, origen, es_prestamo, producto:productos(categoria)')
+              .select('id, despacho_id, producto_id, nombre_snap, codigo_snap, cantidad, precio_unit_usd, total_linea_usd, origen, es_prestamo, producto:productos(categoria)')
               .in('despacho_id', batch)
               .order('despacho_id', { ascending: true })
               .order('id', { ascending: true })
@@ -178,7 +178,7 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
           leerTodasLasPaginas((desde, hasta) =>
             supabase
               .from('despacho_descuentos')
-              .select('despacho_id, cotizacion_item_id, monto_usd')
+              .select('despacho_id, despacho_item_id, cotizacion_item_id, monto_usd')
               .in('despacho_id', batch)
               .order('despacho_id', { ascending: true })
               .order('id', { ascending: true })

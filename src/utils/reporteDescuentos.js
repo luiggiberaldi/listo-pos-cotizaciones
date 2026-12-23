@@ -7,16 +7,22 @@
 // columna despacho_item_id). No muta los ítems de entrada.
 
 export function aplicarDescuentosItems(items = [], descuentos = []) {
+  if (!Array.isArray(items) || items.length === 0) return []
+  const listaDescuentos = Array.isArray(descuentos) ? descuentos : []
+  if (listaDescuentos.length === 0) {
+    return items.map(it => ({ ...it }))
+  }
+
   const porDespachoItem = new Map()
   const porCotizacionItem = new Map()
 
-  for (const dd of descuentos) {
+  for (const dd of listaDescuentos) {
+    if (!dd) continue
     const monto = Number(dd.monto_usd || 0)
     if (!Number.isFinite(monto) || monto <= 0) continue
     if (dd.despacho_item_id) {
       porDespachoItem.set(dd.despacho_item_id, (porDespachoItem.get(dd.despacho_item_id) || 0) + monto)
-    }
-    if (dd.cotizacion_item_id) {
+    } else if (dd.cotizacion_item_id) {
       porCotizacionItem.set(dd.cotizacion_item_id, (porCotizacionItem.get(dd.cotizacion_item_id) || 0) + monto)
     }
   }
