@@ -1,6 +1,6 @@
 # OP-2026-147 — Corrección de "Error al cargar datos" en Reporte de Vendedores
 
-**Fecha:** 2026-12-23 · **Estado:** En revisión (listo para publicar; 0 migraciones) · **Rama:** `fix/op-147-reporte-vendedores-descuentos` · **Solicitud / commit:** pendiente
+**Fecha:** 2026-12-23 · **Estado:** En revisión (listo para publicar; 0 migraciones) · **Rama:** `fix/op-147-reporte-vendedores-descuentos` · **Solicitud / commit:** [#154](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/154)
 
 ## En resumen
 
