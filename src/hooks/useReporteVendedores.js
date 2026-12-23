@@ -125,7 +125,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
           leerTodasLasPaginas((desde, hasta) =>
             supabase
               .from('notas_despacho_items')
-              .select('despacho_id, producto_id, nombre_snap, codigo_snap, cantidad, precio_unit_usd, total_linea_usd, origen, es_prestamo, producto:productos(categoria)')
+              .select('id, despacho_id, producto_id, nombre_snap, codigo_snap, cantidad, precio_unit_usd, total_linea_usd, origen, es_prestamo, producto:productos(categoria)')
               .in('despacho_id', batch)
               .order('despacho_id', { ascending: true })
               .order('id', { ascending: true })
@@ -134,7 +134,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
           leerTodasLasPaginas((desde, hasta) =>
             supabase
               .from('despacho_descuentos')
-              .select('despacho_id, cotizacion_item_id, monto_usd')
+              .select('despacho_id, despacho_item_id, cotizacion_item_id, monto_usd')
               .in('despacho_id', batch)
               .order('despacho_id', { ascending: true })
               .order('id', { ascending: true })
@@ -174,9 +174,11 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
       // ── 4.5. Unificación e Identificación de Préstamos/Donaciones en Items ──
       const itemsFinales = []
       const ndItemsPorDespacho = agruparPor(ndItems, 'despacho_id')
+      const descuentosPorDespacho = agruparPor(despachoDescuentos, 'despacho_id')
       const cotItemsPorCot = agruparPor(items, 'cotizacion_id')
       despachos.forEach(d => {
         const dispatchItems = ndItemsPorDespacho.get(d.despacho_id) || []
+        const descsDelDespacho = descuentosPorDespacho.get(d.despacho_id) || []
         const fp = Array.isArray(d.forma_pago) ? d.forma_pago : []
         const tienePrestamoFp = fp.some(f => f.metodo === 'Préstamo' || f.metodo === 'Prestamo')
         const esDonacion = fp.some(f => f.metodo === 'Donación')
@@ -189,7 +191,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
               total_linea_usd: Number(it.total_linea_usd || 0),
               es_prestamo: !!it.es_prestamo || tienePrestamoFp,
             })),
-            Number(d.descuento_usd || 0)
+            descsDelDespacho
           )
           itemsConDescuento.forEach(it => {
             itemsFinales.push({
@@ -201,7 +203,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
         } else {
           const cotItems = cotItemsPorCot.get(d.cotizacion_id) || []
           cotItems.forEach(it => {
-            const desc = despachoDescuentos.find(dd => dd.despacho_id === d.despacho_id && dd.cotizacion_item_id === it.id)
+            const desc = descsDelDespacho.find(dd => dd.cotizacion_item_id === it.id)
             const descMonto = desc ? Number(desc.monto_usd || 0) : 0
             const totalNeto = Math.max(Number(it.total_linea_usd || 0) - descMonto, 0)
             const esItemPrestamo = tienePrestamoFp

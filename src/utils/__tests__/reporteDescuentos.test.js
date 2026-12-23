@@ -52,4 +52,20 @@ describe('aplicarDescuentosItems (F-03 reporte de ventas)', () => {
     expect(items[0].total_linea_usd).toBe(100)
     expect(out[0]).not.toBe(items[0])
   })
+
+  it('no falla si descuentos llega como número, null o undefined (OP-2026-147)', () => {
+    const items = [{ id: 'item-1', total_linea_usd: 100 }]
+    expect(aplicarDescuentosItems(items, 0)).toEqual([{ id: 'item-1', total_linea_usd: 100 }])
+    expect(aplicarDescuentosItems(items, 25)).toEqual([{ id: 'item-1', total_linea_usd: 100 }])
+    expect(aplicarDescuentosItems(items, null)).toEqual([{ id: 'item-1', total_linea_usd: 100 }])
+    expect(aplicarDescuentosItems(items, undefined)).toEqual([{ id: 'item-1', total_linea_usd: 100 }])
+  })
+
+  it('no resta dos veces si un descuento tiene tanto despacho_item_id como cotizacion_item_id', () => {
+    const items = [{ id: 'item-1', cotizacion_item_id: 'ci-1', total_linea_usd: 100 }]
+    const out = aplicarDescuentosItems(items, [
+      { despacho_item_id: 'item-1', cotizacion_item_id: 'ci-1', monto_usd: 20 },
+    ])
+    expect(out[0].total_linea_usd).toBe(80)
+  })
 })
