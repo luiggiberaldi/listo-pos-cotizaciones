@@ -26,11 +26,13 @@ export default function ReasignacionModal({ cliente, isOpen, onClose }) {
   const preview = usePreviewReasignacion(isOpen ? cliente?.id : null, nuevoVendedorId || null)
 
   const opcionesVendedor = vendedores.filter(v => v.id !== cliente?.vendedor_id)
+  const destinoObj = opcionesVendedor.find(v => v.id === nuevoVendedorId)
+  const destinoSinComision = destinoObj?.rol === 'vendedor_sin_comision' && !destinoObj?.es_externo
   const p = preview.data
   const hayComisiones = !!(p?.disponible && p.movibles > 0)
   const noMovibles = p?.disponible ? (p.detalle || []).filter(d => !d.movible) : []
   const motivoOk = letras(motivo) >= MIN_MOTIVO
-  const eleccionOk = !hayComisiones || moverComisiones !== null
+  const eleccionOk = !hayComisiones || destinoSinComision || moverComisiones !== null
   const puedeConfirmar = !!nuevoVendedorId && motivoOk && eleccionOk && !cargando && !preview.isFetching
 
   function handleClose() {
@@ -50,7 +52,7 @@ export default function ReasignacionModal({ cliente, isOpen, onClose }) {
         clienteId: cliente.id,
         nuevoVendedorId,
         motivo: motivo.trim(),
-        moverComisiones: hayComisiones ? moverComisiones : false,
+        moverComisiones: (hayComisiones && !destinoSinComision) ? moverComisiones : false,
       })
       setResultado(r || { ok: true })
     } catch (err) {
@@ -148,7 +150,18 @@ export default function ReasignacionModal({ cliente, isOpen, onClose }) {
         {nuevoVendedorId && preview.isFetching && (
           <div className="h-16 bg-slate-100 rounded-xl animate-pulse" />
         )}
-        {nuevoVendedorId && !preview.isFetching && hayComisiones && (
+        {nuevoVendedorId && !preview.isFetching && hayComisiones && destinoSinComision && (
+          <div className="border border-slate-200 bg-slate-50 rounded-xl px-4 py-3 text-xs text-slate-600">
+            <p className="flex items-start gap-2">
+              <Wallet size={15} className="shrink-0 mt-0.5 text-slate-500" />
+              <span>
+                Este cliente tiene <strong>{p.movibles} comisión(es) sin pagar ({usd(p.monto_movible)})</strong> del vendedor actual, pero{' '}
+                <strong>{destinoObj?.nombre || 'EMPRESA'}</strong> no genera comisiones: se quedarán con el vendedor anterior y nunca se transfieren.
+              </span>
+            </p>
+          </div>
+        )}
+        {nuevoVendedorId && !preview.isFetching && hayComisiones && !destinoSinComision && (
           <div className="border border-sky-200 bg-sky-50 rounded-xl px-4 py-3 space-y-2.5" role="group" aria-label="Comisiones sin pagar">
             <p className="flex items-start gap-2 text-sm text-sky-900">
               <Wallet size={15} className="shrink-0 mt-0.5" />

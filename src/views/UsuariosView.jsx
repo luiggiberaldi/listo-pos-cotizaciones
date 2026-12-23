@@ -823,17 +823,25 @@ function ModalReasignarBulk({ vendedorOrigen, vendedores, onClose, onDone }) {
   const [err, setErr] = useState('')
 
   const opcionesDestino = vendedores.map(v => ({ value: v.id, label: v.nombre + (v.rol !== 'vendedor' ? ` (${ROL_CONFIG[v.rol]?.label || v.rol})` : '') }))
+  const destinoObj = vendedores.find(v => v.id === destino)
+  const destinoSinComision = destinoObj?.rol === 'vendedor_sin_comision' && !destinoObj?.es_externo
+  const eleccionOk = destinoSinComision || moverComisiones !== null
 
   async function confirmar() {
     if (!destino) { setErr('Selecciona un destinatario'); return }
     if (!motivoOk) { setErr('Escribe el motivo (al menos 10 letras)'); return }
-    if (moverComisiones === null) { setErr('Indica si las comisiones sin pagar pasan al nuevo dueño'); return }
+    if (!eleccionOk) { setErr('Indica si las comisiones sin pagar pasan al nuevo dueño'); return }
     setCargando(true); setErr('')
     try {
       const res = await fetch(apiUrl('/api/clientes/reasignar-bulk'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-user-id': user?.id, 'x-operator-id': user?.operator_id },
-        body: JSON.stringify({ vendedorOrigenId: vendedorOrigen.id, vendedorDestinoId: destino, motivo: motivo.trim(), moverComisiones }),
+        body: JSON.stringify({
+          vendedorOrigenId: vendedorOrigen.id,
+          vendedorDestinoId: destino,
+          motivo: motivo.trim(),
+          moverComisiones: destinoSinComision ? false : moverComisiones,
+        }),
       })
       const data = await res.json()
       if (!res.ok) { setErr(data.error || 'Error al reasignar'); return }
@@ -887,19 +895,25 @@ function ModalReasignarBulk({ vendedorOrigen, vendedores, onClose, onDone }) {
           />
         </div>
 
-        {/* OP-2026-113: comisiones sin pagar del vendedor de origen */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-bold text-slate-600 uppercase tracking-wide">¿Pasar sus comisiones sin pagar al nuevo dueño?</label>
-          <div className="flex gap-2">
-            {[{ v: true, t: 'Sí, pasarlas' }, { v: false, t: 'No, se quedan' }].map(o => (
-              <button key={String(o.v)} type="button" onClick={() => { setMoverComisiones(o.v); setErr('') }} aria-pressed={moverComisiones === o.v}
-                className={`flex-1 py-2 rounded-xl text-sm font-bold border transition-colors ${moverComisiones === o.v ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
-                {o.t}
-              </button>
-            ))}
+        {/* OP-2026-113 + OP-2026-150: comisiones sin pagar del vendedor de origen */}
+        {destinoSinComision ? (
+          <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-600">
+            <strong>{destinoObj?.nombre || 'EMPRESA'}</strong> no genera comisiones: las comisiones anteriores se quedan con el vendedor actual y nunca se transfieren.
           </div>
-          <p className="text-[11px] text-slate-400">Nunca se mueven comisiones con pago registrado ni las del vendedor de guardia de los sábados.</p>
-        </div>
+        ) : (
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-600 uppercase tracking-wide">¿Pasar sus comisiones sin pagar al nuevo dueño?</label>
+            <div className="flex gap-2">
+              {[{ v: true, t: 'Sí, pasarlas' }, { v: false, t: 'No, se quedan' }].map(o => (
+                <button key={String(o.v)} type="button" onClick={() => { setMoverComisiones(o.v); setErr('') }} aria-pressed={moverComisiones === o.v}
+                  className={`flex-1 py-2 rounded-xl text-sm font-bold border transition-colors ${moverComisiones === o.v ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+                  {o.t}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-400">Nunca se mueven comisiones con pago registrado ni las del vendedor de guardia de los sábados.</p>
+          </div>
+        )}
 
         {err && <p className="text-sm text-red-600 font-medium bg-red-50 border border-red-200 rounded-xl px-3 py-2">{err}</p>}
 
@@ -909,7 +923,7 @@ function ModalReasignarBulk({ vendedorOrigen, vendedores, onClose, onDone }) {
             className="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors">
             Cancelar
           </button>
-          <button onClick={confirmar} disabled={cargando || !destino || !motivoOk || moverComisiones === null}
+          <button onClick={confirmar} disabled={cargando || !destino || !motivoOk || !eleccionOk}
             className="flex-1 py-2.5 rounded-xl text-sm font-black text-white transition-all disabled:opacity-50 flex items-center justify-center gap-2"
             style={{ background: 'linear-gradient(135deg, #D97706, #B45309)' }}>
             {cargando ? <><Loader2 size={15} className="animate-spin" />Reasignando...</> : <><ArrowLeftRight size={15} />Confirmar</>}
