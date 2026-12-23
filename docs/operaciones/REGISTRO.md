@@ -162,6 +162,7 @@
 | OP-2026-145 | 2026-12-21 | Permitir ajustar o quitar Cobro a destino (COD) en despachos pendientes antes de aprobar (auditoría `DES-05487`), manteniendo candado en aprobados/entregados | Publicado en producción 2026-12-21 (0 migraciones; staging `5/5` OK) | [#152](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/152) | [OP-2026-145_editar-cod-en-despacho-pendiente.md](OP-2026-145_editar-cod-en-despacho-pendiente.md) |
 | OP-2026-146 | 2026-12-21 | Quitar botón redundante `Registrar cobro / abono COD` del pie de la tarjeta de despacho (dejarlo solo en el menú kebab `⋮`) | Publicado en producción 2026-12-21 (0 migraciones) | [#153](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/153) | [OP-2026-146_quitar-abono-cod-redundante-tarjeta.md](OP-2026-146_quitar-abono-cod-redundante-tarjeta.md) |
 | OP-2026-147 | 2026-12-23 | Corrección de "Error al cargar datos" en Reporte de Vendedores (`aplicarDescuentosItems` recibía número en vez de lista) y emparejamiento de descuentos por ítem | Publicado en producción 2026-12-23 (0 migraciones) | [#154](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/154) | [OP-2026-147_fix-error-reporte-vendedores.md](OP-2026-147_fix-error-reporte-vendedores.md) |
+| OP-2026-148 | 2026-12-23 | Retiro de `Josué Marciales` (262 clientes transferidos a `EMPRESA`, usuario desactivado y 4 comisiones del 18–23/12 por \$16,01 anuladas) | Ejecutado en producción 2026-12-23 (0 migraciones) | pendiente | [OP-2026-148_retiro-josue-marciales-a-empresa.md](OP-2026-148_retiro-josue-marciales-a-empresa.md) |
 
 ## Carpetas de referencia
 
@@ -174,7 +175,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-148**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-149**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.
