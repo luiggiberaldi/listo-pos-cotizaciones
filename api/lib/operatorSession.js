@@ -48,7 +48,9 @@ export async function issueOperatorSession(env, { accountId, operator, virtualDe
   const bytes = crypto.getRandomValues(new Uint8Array(32))
   const token = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
   const id = await sha256Hex(token)
-  const expiresAt = new Date(Date.now() + OPERATOR_SESSION_LIFETIME_MS).toISOString()
+  const issuedAtMs = Date.now()
+  const serverNow = new Date(issuedAtMs).toISOString()
+  const expiresAt = new Date(issuedAtMs + OPERATOR_SESSION_LIFETIME_MS).toISOString()
   await sessionFetch(env, 'operator_sessions', {
     method: 'POST',
     body: JSON.stringify({
@@ -60,7 +62,7 @@ export async function issueOperatorSession(env, { accountId, operator, virtualDe
       expires_at: expiresAt,
     }),
   })
-  return { token, id, expiresAt }
+  return { token, id, expiresAt, serverNow }
 }
 
 export async function revokeOperatorSession(env, token, accountId) {
