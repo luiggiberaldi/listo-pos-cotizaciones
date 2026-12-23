@@ -470,6 +470,21 @@ export async function handlePreviewReasignacion(request, env) {
   return json({ disponible: true, ...(await res.json()) }, 200, request);
 }
 
+async function esDestinoSinComision(env, headers, cuentaId, usuarioId) {
+  try {
+    const res = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/usuarios?id=eq.${usuarioId}&cuenta_id=eq.${cuentaId}&select=rol,es_externo&limit=1`,
+      { headers },
+    );
+    if (!res.ok) return false;
+    const rows = await res.json();
+    const u = Array.isArray(rows) ? rows[0] : null;
+    return u?.rol === 'vendedor_sin_comision' && !u?.es_externo;
+  } catch {
+    return false;
+  }
+}
+
 async function reasignarClienteAtomico(request, env, v, body) {
   const { user, operador, headers, ip } = v;
   if (!ROLES_REASIGNAN.includes(operador.rol)) {
@@ -479,7 +494,8 @@ async function reasignarClienteAtomico(request, env, v, body) {
   if (!clienteId || !nuevoVendedorId) return jsonError('Faltan campos', 400, request);
   if (!isValidUuid(clienteId) || !isValidUuid(nuevoVendedorId)) return jsonError('IDs inválidos', 400, request);
   if (!motivoValido(motivo)) return jsonError('El motivo es obligatorio (al menos 10 letras)', 400, request);
-  const moverComisiones = body.moverComisiones !== false; // por defecto se pasan (D1: la pantalla siempre pregunta)
+  const destinoSinComision = await esDestinoSinComision(env, headers, user.id, nuevoVendedorId);
+  const moverComisiones = destinoSinComision ? false : body.moverComisiones !== false; // OP-2026-150: nunca mover comisiones a EMPRESA
 
   const res = await rpc(env, headers, 'reasignar_cliente_atomico', {
     p_cuenta_id: user.id, p_cliente_id: clienteId, p_nuevo_vendedor: nuevoVendedorId,
@@ -515,7 +531,8 @@ async function reasignarBulkAtomico(request, env, v, body) {
   if (!isValidUuid(vendedorOrigenId) || !isValidUuid(vendedorDestinoId)) return jsonError('IDs inválidos', 400, request);
   if (vendedorOrigenId === vendedorDestinoId) return jsonError('El origen y destino no pueden ser el mismo usuario', 400, request);
   if (!motivoValido(motivo)) return jsonError('El motivo es obligatorio (al menos 10 letras)', 400, request);
-  const moverComisiones = body.moverComisiones !== false;
+  const destinoSinComision = await esDestinoSinComision(env, headers, user.id, vendedorDestinoId);
+  const moverComisiones = destinoSinComision ? false : body.moverComisiones !== false;
 
   const res = await rpc(env, headers, 'reasignar_clientes_bulk_atomico', {
     p_cuenta_id: user.id, p_vendedor_origen: vendedorOrigenId, p_vendedor_destino: vendedorDestinoId,
