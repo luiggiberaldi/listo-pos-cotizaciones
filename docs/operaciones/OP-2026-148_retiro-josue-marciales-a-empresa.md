@@ -1,6 +1,6 @@
 # OP-2026-148 — Retiro de Josué Marciales y transferencia de cartera a EMPRESA
 
-**Fecha:** 2026-12-23 · **Estado:** ✅ **Ejecutado y verificado en producción el 2026-12-23** (0 migraciones) · **Rama:** `docs/op-148-retiro-josue-marciales` · **Solicitud / commit:** pendiente
+**Fecha:** 2026-12-23 · **Estado:** ✅ **Ejecutado y verificado en producción el 2026-12-23** (0 migraciones) · **Rama:** `docs/op-148-retiro-josue-marciales` · **Solicitud / commit:** [#155](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/155)
 
 ## En resumen
 
