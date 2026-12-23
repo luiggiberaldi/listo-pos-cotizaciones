@@ -1,6 +1,6 @@
 # OP-2026-151 — Sesión de operador tolerante a reloj desfasado (con guardarraíles y arnés)
 
-**Fecha:** 2026-12-23 · **Estado:** ✅ **Publicado en producción el 2026-12-23** (0 migraciones) · **Rama:** `fix/op-151-sesion-tolerante-reloj` · **Solicitud / commit:** pendiente
+**Fecha:** 2026-12-23 · **Estado:** ✅ **Publicado en producción el 2026-12-23** (0 migraciones) · **Rama:** `fix/op-151-sesion-tolerante-reloj` · **Solicitud / commit:** [#158](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/158)
 
 ## En resumen
 
