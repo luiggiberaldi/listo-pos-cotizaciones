@@ -1,6 +1,6 @@
 # OP-2026-149 — Botón "Corte" en curso (sábado a jueves) y período activo visible
 
-**Fecha:** 2026-12-23 · **Estado:** ✅ **Publicado en producción el 2026-12-23** (0 migraciones) · **Rama:** `feat/op-149-corte-en-curso-y-rango-visible` · **Solicitud / commit:** pendiente
+**Fecha:** 2026-12-23 · **Estado:** ✅ **Publicado en producción el 2026-12-23** (0 migraciones) · **Rama:** `feat/op-149-corte-en-curso-y-rango-visible` · **Solicitud / commit:** [#156](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/156)
 
 ## En resumen
 
