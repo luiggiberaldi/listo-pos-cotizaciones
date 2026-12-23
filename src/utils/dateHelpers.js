@@ -68,18 +68,39 @@ export function getUltimoSabadoRange(offset = 0) {
 }
 
 /**
- * Corte semanal de comisiones: viernes a jueves.
- * En viernes toma el último período completo (viernes anterior → jueves).
- * @param {number} offset 0 = último corte completo, -1 = corte anterior
+ * Corte semanal de comisiones: viernes a jueves (OP-2026-149).
+ * - De sábado a jueves: muestra el corte EN CURSO (último viernes → hoy).
+ *   En jueves ya cubre los 7 días completos (viernes → jueves).
+ * - En viernes (día de pago): conserva el corte recién cerrado (viernes anterior → jueves ayer)
+ *   para liquidar con un solo clic.
+ * - Con offset < 0 (ej. -1): siempre devuelve el corte completo cerrado (viernes → jueves).
+ * @param {number} offset 0 = corte actual (en curso sáb–jue / recién cerrado en viernes), -1 = corte anterior
+ * @param {Date} [referencia] fecha de referencia opcional (útil para pruebas)
  */
-export function getCorteSemanalRange(offset = 0) {
-    const now = new Date();
-    const day = now.getDay(); // 0=dom, 1=lun... 4=jue, 5=vie
-    const daysBackToThursday = day === 4 ? 7 : (day - 4 + 7) % 7;
+export function getCorteSemanalRange(offset = 0, referencia = new Date()) {
+    const now = new Date(referencia);
+    const day = now.getDay(); // 0=dom, 1=lun, 2=mar, 3=mié, 4=jue, 5=vie, 6=sáb
+
+    const start = new Date(now);
     const end = new Date(now);
-    end.setDate(now.getDate() - daysBackToThursday + offset * 7);
-    const start = new Date(end);
-    start.setDate(end.getDate() - 6);
+
+    if (day === 5) {
+        // Viernes (día de liquidación): corte recién cerrado (viernes anterior → jueves ayer)
+        end.setDate(now.getDate() - 1 + offset * 7);
+        start.setDate(end.getDate() - 6);
+    } else {
+        // Sábado a jueves: corte en curso desde el viernes más reciente hasta hoy
+        const daysSinceFriday = (day - 5 + 7) % 7; // sáb=1, dom=2, lun=3, mar=4, mié=5, jue=6
+        start.setDate(now.getDate() - daysSinceFriday + offset * 7);
+        if (offset === 0) {
+            // Corte en curso: hasta hoy (en jueves ya equivale a start + 6)
+            end.setTime(now.getTime());
+        } else {
+            // Cortes anteriores/posteriores completos de 7 días (viernes → jueves)
+            end.setTime(start.getTime());
+            end.setDate(start.getDate() + 6);
+        }
+    }
 
     const previousEnd = new Date(start);
     previousEnd.setDate(start.getDate() - 1);

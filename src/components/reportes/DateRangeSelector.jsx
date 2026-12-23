@@ -84,6 +84,17 @@ export default function DateRangeSelector({ value, onChange, ocultarPresets, pre
     })
   }
 
+function fmtFechaCorta(iso) {
+  if (!iso || typeof iso !== 'string') return ''
+  const [y, m, d] = iso.split('-')
+  return y && m && d ? `${d}/${m}/${y}` : iso
+}
+
+  const hayCambiosSinAplicar = customActivo && (
+    localFrom !== (value?.from || '') || localTo !== (value?.to || '')
+  )
+  const mostrarResumenActivo = Boolean(value?.from && value?.to && value?.modo !== 'todas')
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pb-0.5">
@@ -117,6 +128,23 @@ export default function DateRangeSelector({ value, onChange, ocultarPresets, pre
         </button>
         <IndicadorActualizando visible={actualizando} />
       </div>
+      {mostrarResumenActivo && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 pl-0.5">
+          <span>
+            Período activo:{' '}
+            <strong className="font-bold text-slate-700">
+              {value.from === value.to
+                ? fmtFechaCorta(value.from)
+                : `${fmtFechaCorta(value.from)} → ${fmtFechaCorta(value.to)}`}
+            </strong>
+          </span>
+          {hayCambiosSinAplicar && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+              Sin aplicar · pulsa Aceptar
+            </span>
+          )}
+        </div>
+      )}
       {customActivo && (
         <div className="flex flex-col sm:flex-row sm:items-end gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100 mt-2 transition-all duration-300">
           <div className="flex flex-col flex-1 min-w-0">
@@ -139,11 +167,13 @@ export default function DateRangeSelector({ value, onChange, ocultarPresets, pre
             disabled={!localFrom || !localTo}
             className={`h-[38px] w-full sm:w-auto px-5 rounded-xl text-xs font-bold transition-all flex items-center justify-center shadow-sm ${
               localFrom && localTo
-                ? 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-[0.98]'
+                ? hayCambiosSinAplicar
+                  ? 'bg-amber-600 text-white hover:bg-amber-700 active:scale-[0.98]'
+                  : 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-[0.98]'
                 : 'bg-slate-200 text-slate-400 cursor-not-allowed'
             }`}
           >
-            Aceptar
+            {hayCambiosSinAplicar ? 'Aplicar rango' : 'Aceptar'}
           </button>
         </div>
       )}
