@@ -1,13 +1,13 @@
 # OP-2026-153 — Excluir donaciones del monto final de los reportes de ventas
 
-**Fecha:** 2026-12-29 · **Estado:** Listo para revisión y publicación (en rama `fix/op-153-excluir-donaciones-reportes`, sin tocar producción) · **Solicitud / commit:** Pendiente de solicitud de cambio
+**Fecha:** 2026-12-29 · **Estado:** Publicado en producción 2026-12-29 (0 migraciones) · **Solicitud / commit:** [#161](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/161)
 
 ## En resumen
 
 - **Qué se hizo:** se ajustaron los 4 reportes de ventas (pantallas y PDFs) para que las **donaciones ya no se sumen** al monto final vendido ni al cálculo de *Caja Real*. En su lugar, cuando existen donaciones en el período, aparece una **línea informativa aparte** con el monto donado para control.
 - **Qué significa para el negocio:** los totales de ventas en los reportes ahora reflejan ventas reales, evitando que la mercancía donada infle los ingresos ni el efectivo líquido reportado. También soporta pagos mixtos (por ejemplo, parte donada y parte pagada por Zelle): solo se descuenta la parte donada.
 - **Ojo (diferencia con Inicio):** la pantalla de Inicio sigue sacando el despacho **completo** cuando tiene cualquier parte donada y suma con flete; los reportes solo sacan la **parte donada**. Por eso, con donaciones mixtas, Inicio y Reportes no tienen por qué dar exactamente igual (ya no coincidían antes por el flete).
-- **Estado y siguiente paso:** cambio listo y probado con la batería automática en la carpeta de trabajo; falta tu aprobación para subirlo y publicarlo.
+- **Estado:** publicado en producción el 2026-12-29 mediante la solicitud [#161](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/161) (0 cambios en la base de datos).
 
 ---
 
