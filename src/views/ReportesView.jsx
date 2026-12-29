@@ -41,6 +41,7 @@ import { cargarEventosComisionesParaPdf } from '../services/comisionesPdfHelper'
 import supabase from '../services/supabase/client'
 import { apiUrl, getAuthHeaders } from '../services/apiBase'
 import { countUniqueDispatches } from '../utils/comisionUtils'
+import { desglosarDonacionDespacho, separarDonacionesFormaPago, montoDonadoPagos } from '../utils/donacionReportes'
 
 // Helper para formatear forma_pago_abono (que puede venir como JSON array o string)
 const round2 = value => Math.round((Number(value) || 0) * 100) / 100
@@ -185,15 +186,15 @@ function KpiCard({ icon: Icon, label, value, sub, gradient, border, light = fals
 // ─── Forma de Pago Section ────────────────────────────────────────────────
 function FormaPagoSection({ data = [], kpis, cxcData }) {
   if (data.length === 0) return null
-  const total = data.reduce((s, fp) => s + fp.totalUsd, 0)
+  const { formasVenta, totalRecaudadoUsd: total, totalDonacionesUsd, countDonaciones, pagosDonacion } = separarDonacionesFormaPago(data)
 
-  const fpCxc = data.find(fp => fp.formaPago === 'Cta por cobrar')
-  const fpCod = data.find(fp => fp.formaPago === 'Cobro a destino')
+  const fpCxc = formasVenta.find(fp => fp.formaPago === 'Cta por cobrar')
+  const fpCod = formasVenta.find(fp => fp.formaPago === 'Cobro a destino')
   const totalCxc = cxcData?.kpis?.totalDeuda !== undefined
     ? cxcData.kpis.totalDeuda
     : ((fpCxc ? fpCxc.totalUsd : 0) + (fpCod ? fpCod.totalUsd : 0))
 
-  const totalSaldoFavor = data.filter(fp => String(fp.formaPago || '').toLowerCase() === 'saldo a favor').reduce((s, fp) => s + fp.totalUsd, 0)
+  const totalSaldoFavor = formasVenta.filter(fp => String(fp.formaPago || '').toLowerCase() === 'saldo a favor').reduce((s, fp) => s + fp.totalUsd, 0)
   const totalDeducciones = totalCxc + totalSaldoFavor
   const recaudacionDineroFresco = Math.max(0, total - totalDeducciones)
   const COLORS = {
@@ -219,7 +220,7 @@ function FormaPagoSection({ data = [], kpis, cxcData }) {
         <h3 className="text-xs sm:text-sm font-black text-slate-800">Formas de pago</h3>
       </div>
       <div className="p-3 sm:p-4 space-y-2.5 sm:space-y-3">
-        {data.map(fp => {
+        {formasVenta.map(fp => {
           const pct = total > 0 ? (Math.max(0, fp.totalUsd) / total) * 100 : 0
           const color = COLORS[fp.formaPago] || '#64748b'
           return (
@@ -279,7 +280,7 @@ function FormaPagoSection({ data = [], kpis, cxcData }) {
           <div className="flex items-center justify-between text-xs sm:text-sm font-bold text-slate-800">
             <div className="flex items-center gap-1.5 sm:gap-2">
               <span className="font-extrabold">TOTAL RECAUDADO</span>
-              <span className="text-[10px] sm:text-xs text-slate-500 font-bold">({data.reduce((s, fp) => s + (fp.count || 0), 0)} desp.)</span>
+              <span className="text-[10px] sm:text-xs text-slate-500 font-bold">({formasVenta.reduce((s, fp) => s + (fp.count || 0), 0)} desp.)</span>
             </div>
             <div className="flex items-center gap-1.5 sm:gap-2">
               <span className="text-[10px] sm:text-xs text-slate-500">100%</span>
@@ -292,14 +293,14 @@ function FormaPagoSection({ data = [], kpis, cxcData }) {
             <div className="flex justify-between items-center text-[10px] sm:text-xs text-slate-600 font-semibold">
               <span>Total en Divisas (Efectivo $, Zelle, USDT)</span>
               <span className="font-bold text-slate-800">
-                {fmtUsd(data.filter(fp => ['Efectivo $', 'Zelle', 'USDT'].includes(fp.formaPago)).reduce((s, fp) => s + fp.totalUsd, 0))}
+                {fmtUsd(formasVenta.filter(fp => ['Efectivo $', 'Zelle', 'USDT'].includes(fp.formaPago)).reduce((s, fp) => s + fp.totalUsd, 0))}
               </span>
             </div>
             <div className="flex justify-between items-center text-[10px] sm:text-xs text-indigo-600 font-semibold">
               <span>Total en Bolívares (Efectivo Bs, Transf, P. Venta)</span>
               <span className="font-bold text-indigo-700">
                 {fmtBs(
-                  data
+                  formasVenta
                     .filter(fp => ['Efectivo Bs', 'Transf. / Pago Móvil', 'Punto de Venta'].includes(fp.formaPago))
                     .reduce((s, fp) => s + (fp.pagos?.reduce((sum, p) => sum + (Number(p.montoBs) || 0), 0) || 0), 0)
                 )}
@@ -361,6 +362,24 @@ function FormaPagoSection({ data = [], kpis, cxcData }) {
                   <span>Caja Real (Dinero Fresco Líquido Ingresado)</span>
                   <span className="font-black text-slate-900">{fmtUsd(recaudacionDineroFresco)}</span>
                 </div>
+              </div>
+            )}
+            {(totalDonacionesUsd > 0 || (kpis?.totalDonaciones || 0) > 0) && (
+              <div className="pt-1.5 border-t border-purple-200/70 mt-1.5 space-y-1 bg-purple-50/70 p-2 rounded-lg" data-testid="reporte-donaciones-informativo">
+                <div className="flex justify-between items-center text-purple-800 font-bold">
+                  <span>Donaciones (informativo, no suma a ventas ni a caja)</span>
+                  <span>{fmtUsd(totalDonacionesUsd > 0 ? totalDonacionesUsd : kpis.totalDonaciones)}{countDonaciones > 0 ? ` (${countDonaciones} desp.)` : ''}</span>
+                </div>
+                {pagosDonacion.length > 0 && (
+                  <div className="pl-2 space-y-0.5 text-[9.5px] sm:text-[10px] text-purple-700/80">
+                    {pagosDonacion.map((p, idx) => (
+                      <div key={idx} className="flex justify-between">
+                        <span className="truncate max-w-[220px] sm:max-w-[300px]">Doc #{p.numero || 'S/N'} · {p.cliente}</span>
+                        <span className="font-semibold shrink-0">{fmtUsd(Math.abs(p.monto))}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -520,11 +539,14 @@ function filtrarReporteVentas(reporte, tipoFiltro) {
     return sellerIds.has(vid)
   })
 
-  // 3. Recalcular KPIs
-  const totalVentas = filteredDespachos.reduce((s, d) => s + Number(d.venta_neta_usd || 0), 0)
-  const totalFlete = filteredDespachos.reduce((s, d) => s + Number(d.flete_usd || 0), 0)
+  // 3. Recalcular KPIs (OP-2026-153: excluir donaciones de ventas, flete y conteo)
+  const donInfo = (d) => desglosarDonacionDespacho(d.venta_neta_usd, d.forma_pago)
+  const totalVentas = filteredDespachos.reduce((s, d) => s + donInfo(d).vendidoUsd, 0)
+  const totalDonaciones = filteredDespachos.reduce((s, d) => s + montoDonadoPagos(d.forma_pago, d.venta_neta_usd), 0)
+  const numDonaciones = filteredDespachos.filter(d => donInfo(d).tieneDonacion).length
+  const totalFlete = filteredDespachos.reduce((s, d) => s + desglosarDonacionDespacho(d.flete_usd, d.forma_pago).vendidoUsd, 0)
   const totalDescuentos = filteredDespachos.reduce((s, d) => s + Number(d.descuento_usd || 0), 0)
-  const numDespachos = filteredDespachos.length
+  const numDespachos = filteredDespachos.filter(d => !donInfo(d).esDonacionTotal).length
   const ticketPromedio = numDespachos > 0 ? totalVentas / numDespachos : 0
 
   const totalComisiones = filteredPorVendedor.reduce((s, v) => s + Number(v.comision || 0), 0)
@@ -619,6 +641,8 @@ function filtrarReporteVentas(reporte, tipoFiltro) {
     ...reporte,
     kpis: {
       totalVentas,
+      totalDonaciones,
+      numDonaciones,
       totalFlete,
       totalDescuentos,
       totalDevoluciones,
@@ -993,10 +1017,21 @@ function TabVentas({ configNeg }) {
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-right font-black text-slate-800">
-                        {fmtUsd(d.venta_neta_usd)}
+                        {fmtUsd(Math.max(0, Number(d.venta_neta_usd || 0) - Number(d.donado_usd || 0)))}
+                        {Number(d.donado_usd) > 0 && (
+                          <div className="text-[10px] font-semibold text-purple-700">
+                            Donación: {fmtUsd(d.donado_usd)} (no suma)
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 text-right font-bold text-indigo-600 text-xs">
-                        {fmtBs(d.total_bs)}
+                        {fmtBs(
+                          d.es_donacion_total
+                            ? 0
+                            : (Number(d.donado_usd) > 0 && Number(d.tasa) > 0
+                              ? Math.max(0, Number(d.venta_neta_usd || 0) - Number(d.donado_usd || 0)) * Number(d.tasa)
+                              : d.total_bs)
+                        )}
                       </td>
                     </tr>
                   ))}

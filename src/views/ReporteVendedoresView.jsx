@@ -478,17 +478,30 @@ export default function ReporteVendedoresView() {
           ))}
         </div>
       ) : kpis && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <KpiCard label="Ventas del período" value={fmtUsd(kpis.totalVentas)} icon={DollarSign} color="#3B82F6" variacion={kpis.variacionGlobal} />
-          <KpiCard label="Despachos entregados" value={String(kpis.totalDespachos)} icon={ShoppingBag} color="#059669" sub={`${kpis.numVendedores} vendedor${kpis.numVendedores !== 1 ? 'es' : ''}`} />
-          <KpiCard label="Ticket promedio" value={fmtUsd(kpis.ticketPromedioGlobal)} icon={Target} color="#8B5CF6" />
-          <KpiCard
-            label="Comisiones generadas"
-            value={fmtUsd(kpis.totalComision)}
-            icon={Award}
-            color="#D97706"
-            sub={`${config.comision_categoria_cabilla || 'Cabillas'} 2%: ${fmtUsd(kpis.totalComisionCabilla2 || 0)} | 3%: ${fmtUsd(kpis.totalComisionCabilla3 || 0)}`}
-          />
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <KpiCard label="Ventas del período" value={fmtUsd(kpis.totalVentas)} icon={DollarSign} color="#3B82F6" variacion={kpis.variacionGlobal} />
+            <KpiCard label="Despachos entregados" value={String(kpis.totalDespachos)} icon={ShoppingBag} color="#059669" sub={`${kpis.numVendedores} vendedor${kpis.numVendedores !== 1 ? 'es' : ''}`} />
+            <KpiCard label="Ticket promedio" value={fmtUsd(kpis.ticketPromedioGlobal)} icon={Target} color="#8B5CF6" />
+            <KpiCard
+              label="Comisiones generadas"
+              value={fmtUsd(kpis.totalComision)}
+              icon={Award}
+              color="#D97706"
+              sub={`${config.comision_categoria_cabilla || 'Cabillas'} 2%: ${fmtUsd(kpis.totalComisionCabilla2 || 0)} | 3%: ${fmtUsd(kpis.totalComisionCabilla3 || 0)}`}
+            />
+          </div>
+          {Number(kpis.totalDonaciones) > 0 && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-200 bg-purple-50/70 px-3.5 py-2 text-xs text-purple-900"
+              data-testid="vendedores-donaciones-informativo"
+            >
+              <span className="font-semibold">
+                Donaciones del período <span className="font-normal text-purple-700">(informativo, no sumadas a ventas)</span>
+              </span>
+              <span className="font-black tabular-nums">{fmtUsd(kpis.totalDonaciones)}</span>
+            </div>
+          )}
         </div>
       )}
 

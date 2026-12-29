@@ -69,6 +69,16 @@ export function generarMisVentasPDF({ reporte, config = {}, comprimir = true }) 
   })
   y += 25
 
+  if (Number(r.donacionesUsd) > 0) {
+    doc.setFillColor(250, 245, 255); doc.setDrawColor(233, 213, 255); doc.setLineWidth(0.3)
+    doc.roundedRect(MARGIN + 1, y - 3, CONTENT_W - 2, 7.5, 1.5, 1.5, 'FD')
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(107, 33, 168)
+    doc.text('Donaciones del período (informativo, no suma al total vendido):', MARGIN + 4, y + 1.8)
+    doc.text(fmtUsd(r.donacionesUsd), MARGIN + CONTENT_W - 4, y + 1.8, { align: 'right' })
+    doc.setTextColor(...C_DARK)
+    y += 8
+  }
+
   if (!reporte.despachos.length) {
     doc.setFont('helvetica', 'italic'); doc.setFontSize(10); doc.setTextColor(...C_GRAY)
     doc.text('No hay ventas aprobadas (despachadas o entregadas) en este período.', MARGIN, y + 4)
@@ -93,7 +103,7 @@ export function generarMisVentasPDF({ reporte, config = {}, comprimir = true }) 
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...C_DARK)
     const numeros = `DES-${pad(d.numero)}${d.cotizacion ? `  ·  COT-${pad(d.cotizacion)}` : ''}`
     doc.text(`${fmtFechaLarga(d.fecha)}   ${numeros}`, MARGIN + 2, y + 0.5)
-    doc.text(fmtUsd(d.totalUsd), col.total, y + 0.5, { align: 'right' })
+    doc.text(fmtUsd(d.vendidoUsd ?? d.totalUsd), col.total, y + 0.5, { align: 'right' })
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C_GRAY)
     const estado = ESTADOS[d.estado] || d.estado
     const pago = d.formasPago.length ? d.formasPago.join(', ') : 'Sin especificar'
@@ -137,7 +147,8 @@ export function generarMisVentasPDF({ reporte, config = {}, comprimir = true }) 
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C_GRAY)
     doc.text(`Artículos: ${fmtUsd(d.subtotalArticulosUsd)}${extras.length ? `  ·  ${extras.join('  ·  ')}` : ''}`, MARGIN + 2, y + 1)
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...C_EMERALD)
-    doc.text(`Total despacho: ${fmtUsd(d.totalUsd)}`, col.total, y + 1, { align: 'right' })
+    const sufDonPdf = Number(d.donadoUsd) > 0 ? `  (Donado: ${fmtUsd(d.donadoUsd)}, no suma)` : ''
+    doc.text(`Total despacho: ${fmtUsd(d.vendidoUsd ?? d.totalUsd)}${sufDonPdf}`, col.total, y + 1, { align: 'right' })
     y += 8
   }
 

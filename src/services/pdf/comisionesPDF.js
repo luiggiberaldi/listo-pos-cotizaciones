@@ -9,6 +9,7 @@ import {
   fmtUsd, fmtBs, fmtBsShort, fmtFecha, fmtFechaCorta,
   hexToRgb, drawWatermark, checkPage, drawSimplifiedHeader, drawPremiumHeader, drawPremiumFooter
 } from './pdfShared'
+import { separarDonacionesFormaPago } from '../../utils/donacionReportes'
 
 // Helper para formatear forma_pago_abono (que puede venir como JSON array o string)
 function formatMetodoPago(val, fallback = '—') {
@@ -482,6 +483,9 @@ export async function generarReporteVentasPDF({ reporte, rango, config = {}, act
           const suffixPrestamo = d.es_prestamo_puro 
             ? ' (Préstamo)' 
             : (d.es_prestamo_mixto ? ' (Mixto/Prést.)' : '');
+          const suffixDonacion = d.es_donacion_total
+            ? ' (Donación)'
+            : (d.es_donacion ? ' (Mixto/Don.)' : '');
           const cliente = d.cliente_nombre ? String(d.cliente_nombre).toUpperCase() : 'CLIENTE SIN NOMBRE';
           const displayCliente = d.cliente_tipo_cliente === 'personal'
             ? `${cliente} (PERSONAL)`
@@ -494,11 +498,14 @@ export async function generarReporteVentasPDF({ reporte, rango, config = {}, act
           if (d.es_prestamo_puro || d.es_prestamo_mixto) {
             doc.setFont('helvetica', 'bold');
             doc.setTextColor(194, 120, 3); // Tono ámbar/dorado para préstamo
+          } else if (d.es_donacion_total || d.es_donacion) {
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(126, 34, 206); // Tono morado para donación
           } else {
             doc.setFont('helvetica', 'normal');
             doc.setTextColor(51, 65, 85);
           }
-          const docText = `Doc ${numDoc}${suffixPrestamo}`;
+          const docText = `Doc ${numDoc}${suffixPrestamo}${suffixDonacion}`;
           doc.text(docText, MARGIN + 4, y + 4.5);
           
           if (d.tasa && Number(d.tasa) > 0) {
@@ -514,10 +521,11 @@ export async function generarReporteVentasPDF({ reporte, rango, config = {}, act
           doc.setTextColor(51, 65, 85);
           doc.text(truncatedCliente, MARGIN + 52, y + 4.5);
 
-          // Totales (Monto) siempre en negrita
+          // Totales (Monto) siempre en negrita (sin donaciones, para que cuadre con el total del vendedor)
+          const montoVentaDoc = Math.max(0, Number(d.venta_neta_usd || 0) - Number(d.donado_usd || 0));
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(...C_DARK);
-          doc.text(fmtUsd(d.venta_neta_usd || 0), MARGIN + CONTENT_W - 4, y + 4.5, { align: 'right' });
+          doc.text(fmtUsd(montoVentaDoc), MARGIN + CONTENT_W - 4, y + 4.5, { align: 'right' });
 
           y += 6.5;
 
@@ -545,10 +553,11 @@ export async function generarReporteVentasPDF({ reporte, rango, config = {}, act
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // 6. FORMAS DE PAGO
+  // 6. FORMAS DE PAGO (OP-2026-153: Donación se excluye de Total Recaudado y Caja Real, y va aparte)
   // ══════════════════════════════════════════════════════════════════════════
-  const porFormaPago = reporte.porFormaPago || []
-  if (porFormaPago.length > 0) {
+  const porFormaPagoRaw = reporte.porFormaPago || []
+  const { formasVenta: porFormaPago, totalRecaudadoUsd: fpTotal, totalDonacionesUsd: fpDonacionesUsd, countDonaciones: fpDonacionesCount } = separarDonacionesFormaPago(porFormaPagoRaw)
+  if (porFormaPagoRaw.length > 0) {
     y = checkPage(doc, y, 15)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(10.5)
@@ -556,7 +565,6 @@ export async function generarReporteVentasPDF({ reporte, rango, config = {}, act
     doc.text('Formas de Pago', MARGIN, y + 4)
     y += 8
 
-    const fpTotal = porFormaPago.reduce((s, fp) => s + fp.totalUsd, 0)
     porFormaPago.forEach((fp) => {
       const pct = fpTotal > 0 ? ((Math.max(0, fp.totalUsd) / fpTotal) * 100).toFixed(1) : '0.0'
 
@@ -724,7 +732,9 @@ export async function generarReporteVentasPDF({ reporte, rango, config = {}, act
     const ventasSinCxc = Math.max(0, fpTotal - totalDeducciones);
     const tieneCxC = totalDeducciones > 0;
     const tieneDev = kpis.totalDevoluciones > 0;
-    const boxH = (tieneCxC || tieneDev) ? 28 : 20;
+    const montoDonacionPdf = fpDonacionesUsd > 0 ? fpDonacionesUsd : Number(kpis.totalDonaciones || 0);
+    const tieneDon = montoDonacionPdf > 0;
+    const boxH = (tieneCxC || tieneDev ? 28 : 20) + (tieneDon ? 7 : 0);
 
     y = checkPage(doc, y, boxH + 4)
     doc.setFillColor(245, 250, 255)
@@ -836,6 +846,16 @@ export async function generarReporteVentasPDF({ reporte, rango, config = {}, act
       const valSinCxC = fmtUsd(ventasSinCxc);
       doc.setFont('helvetica', 'bold')
       doc.text(valSinCxC, curX2, y + 21)
+    }
+
+    if (tieneDon) {
+      const donY = tieneCxC ? y + 28 : y + 21
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(8.5)
+      doc.setTextColor(126, 34, 206) // Purple 700
+      const sufDesp = fpDonacionesCount > 0 ? ` (${fpDonacionesCount} desp.)` : ''
+      doc.text(`Donaciones (informativo, no suma a ventas ni a caja): ${fmtUsd(montoDonacionPdf)}${sufDesp}`, MARGIN + 3.5, donY)
+      doc.setTextColor(...C_DARK)
     }
 
     y += boxH + 4

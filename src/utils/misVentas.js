@@ -3,6 +3,8 @@
 // (despachos con sus artículos, cliente y montos) y los resúmenes por artículo y por cliente.
 // Lo usan el servidor (api/handlers/misVentas.js) y el PDF; no consulta la base de datos.
 
+import { desglosarDonacionDespacho } from './donacionReportes.js'
+
 export const ROLES_MIS_VENTAS = ['vendedor', 'vendedor_sin_comision', 'supervisor']
 export const MAX_DIAS_MIS_VENTAS = 366
 
@@ -73,10 +75,12 @@ export function construirReporteMisVentas({
   const ordenados = [...despachos].sort((a, b) => String(a.creado_en).localeCompare(String(b.creado_en)) || n(a.numero) - n(b.numero))
   const porArticulo = new Map()
   const porCliente = new Map()
-  let totalUsd = 0, unidades = 0, comisionUsd = 0
+  let totalUsd = 0, donacionesUsd = 0, unidades = 0, comisionUsd = 0
 
   const detalle = ordenados.map(d => {
     const cliente = clientePorId.get(d.cliente_id)
+    const don = desglosarDonacionDespacho(d.total_usd, d.forma_pago)
+    const factorVendido = Math.max(0, 1 - don.fraccion)
     const lineas = (itemsPorDespacho.get(d.id) || [])
       .filter(it => n(it.cantidad) > 0)
       .sort((a, b) => n(a.orden) - n(b.orden))
@@ -92,21 +96,22 @@ export function construirReporteMisVentas({
     const subtotalArticulos = r2(lineas.reduce((s, l) => s + l.totalUsd, 0))
     const comision = comisionPorDespacho.get(d.id) ?? 0
 
-    totalUsd += n(d.total_usd)
+    totalUsd += don.vendidoUsd
+    donacionesUsd += don.donadoUsd
     comisionUsd += comision
     for (const l of lineas) {
       unidades += l.cantidad
       const clave = `${l.codigo}|${l.nombre}|${l.unidad}`
       const a = porArticulo.get(clave) || { codigo: l.codigo, nombre: l.nombre, unidad: l.unidad, cantidad: 0, totalUsd: 0, despachos: new Set() }
       a.cantidad += l.cantidad
-      a.totalUsd += l.totalUsd
+      a.totalUsd += don.esDonacionTotal ? 0 : r2(l.totalUsd * factorVendido)
       a.despachos.add(d.id)
       porArticulo.set(clave, a)
     }
     const claveCliente = cliente?.id || d.cliente_id || 'sin-cliente'
     const c = porCliente.get(claveCliente) || { nombre: cliente?.nombre || 'Cliente no disponible', rif: cliente?.rif_cedula || '', despachos: 0, totalUsd: 0 }
     c.despachos++
-    c.totalUsd += n(d.total_usd)
+    c.totalUsd += don.vendidoUsd
     porCliente.set(claveCliente, c)
 
     const cot = cotPorId.get(d.cotizacion_id)
@@ -136,6 +141,9 @@ export function construirReporteMisVentas({
       descuentoUsd: r2(n(d.descuento_total_usd)),
       fleteUsd: r2(n(d.flete_usd)),
       totalUsd: r2(n(d.total_usd)),
+      vendidoUsd: don.vendidoUsd,
+      donadoUsd: don.donadoUsd,
+      esDonacionTotal: don.esDonacionTotal,
       comisionUsd: conComision ? r2(comision) : null,
       tieneDevoluciones: Boolean(d.tiene_devoluciones),
       articulos: lineas,
@@ -145,6 +153,7 @@ export function construirReporteMisVentas({
   return {
     resumen: {
       totalUsd: r2(totalUsd),
+      donacionesUsd: r2(donacionesUsd),
       despachos: detalle.length,
       clientes: porCliente.size,
       unidades: r2(unidades),

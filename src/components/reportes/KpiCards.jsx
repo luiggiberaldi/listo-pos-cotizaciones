@@ -53,11 +53,12 @@ export default function KpiCards({ kpis }) {
   const hasDev = kpis.totalDevoluciones !== undefined
 
   return (
-    <div className={`grid grid-cols-2 md:grid-cols-3 ${hasDev ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3 [&>*:last-child:nth-child(odd)]:col-span-2 md:[&>*:last-child:nth-child(odd)]:col-span-1`}>
-      <KpiCard
-        icon={DollarSign} label="Ventas Netas (Sin Flete)"
-        value={fmtUsd(kpis.totalVentas)}
-        sub="Excluye costos de flete/envío"
+    <div className="space-y-2.5">
+      <div className={`grid grid-cols-2 md:grid-cols-3 ${hasDev ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3 [&>*:last-child:nth-child(odd)]:col-span-2 md:[&>*:last-child:nth-child(odd)]:col-span-1`}>
+        <KpiCard
+          icon={DollarSign} label="Ventas Netas (Sin Flete)"
+          value={fmtUsd(kpis.totalVentas)}
+          sub={kpis.totalDonaciones > 0 ? 'Excluye flete y donaciones' : 'Excluye costos de flete/envío'}
         badge={<Badge pct={varVentas} />}
         gradient="linear-gradient(135deg, #1B365D 0%, #0d1f3c 100%)"
         border="rgba(255,255,255,0.07)"
@@ -108,6 +109,21 @@ export default function KpiCards({ kpis }) {
           gradient="linear-gradient(135deg, #be123c 0%, #9f1239 100%)"
           border="rgba(255,255,255,0.10)"
         />
+      )}
+      </div>
+      {Number(kpis.totalDonaciones) > 0 && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-200 bg-purple-50/70 px-3.5 py-2 text-xs text-purple-900"
+          data-testid="kpi-donaciones-informativo"
+        >
+          <span className="font-semibold">
+            Donaciones del período <span className="font-normal text-purple-700">(informativo, no sumadas a ventas ni a caja)</span>
+          </span>
+          <span className="font-black tabular-nums">
+            {fmtUsd(kpis.totalDonaciones)}
+            {kpis.numDonaciones > 0 ? ` · ${kpis.numDonaciones} ${kpis.numDonaciones === 1 ? 'despacho' : 'despachos'}` : ''}
+          </span>
+        </div>
       )}
     </div>
   )

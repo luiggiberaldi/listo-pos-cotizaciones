@@ -169,6 +169,7 @@
 | OP-2026-150 | 2026-12-23 | Limpieza de 73 comisiones heredadas (\$275,39) en `EMPRESA` y candado en servidor y pantallas para nunca mover comisiones a `vendedor_sin_comision` | Publicado en producción 2026-12-23 (0 migraciones) | [#157](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/157) | [OP-2026-150_limpieza-y-candado-comisiones-empresa.md](OP-2026-150_limpieza-y-candado-comisiones-empresa.md) |
 | OP-2026-151 | 2026-12-23 | Sesión de operador tolerante a reloj desfasado en Windows/navegador (`serverNow` + 5 guardarraíles + arnés de 7 pruebas) | Publicado en producción 2026-12-23 (0 migraciones) | [#158](https://github.com/luiggiberaldi/listo-pos-cotizaciones/pull/158) | [OP-2026-151_sesion-tolerante-reloj.md](OP-2026-151_sesion-tolerante-reloj.md) · [plan](../plans/OP-2026-151_plan-sesion-tolerante-reloj.md) |
 | OP-2026-152 | 2026-12-23 | Regla de carpetas de trabajo: crear todos los casos temporales en `C:\Users\luigg\construacero-trabajos\` (fuera del Escritorio) | Publicado en `main` 2026-12-23 (solo documentación; 0 cambios en producción) | #160 | [OP-2026-152_carpeta-unica-trabajos-fuera-escritorio.md](OP-2026-152_carpeta-unica-trabajos-fuera-escritorio.md) |
+| OP-2026-153 | 2026-12-29 | Excluir donaciones del monto final (y Caja Real) en todos los reportes de ventas y PDFs, mostrándolas en una línea informativa aparte | Listo en rama (0 migraciones; sin publicar en producción) | — | [OP-2026-153_excluir-donaciones-reportes-ventas.md](OP-2026-153_excluir-donaciones-reportes-ventas.md) |
 
 ## Carpetas de referencia
 
@@ -181,7 +182,7 @@
 
 ## Cómo agregar un caso
 
-1. Tomar el siguiente número libre (hoy: **OP-2026-152**).
+1. Tomar el siguiente número libre (hoy: **OP-2026-154**).
 2. Crear el documento siguiendo [`_PLANTILLA-CASO.md`](_PLANTILLA-CASO.md) con `## En resumen` al inicio.
 3. Agregar una fila **corta (1–2 líneas)** a la tabla de arriba.
 4. Al publicar, anotar la solicitud/commit aquí **y** actualizar la línea de estado arriba del documento del caso.

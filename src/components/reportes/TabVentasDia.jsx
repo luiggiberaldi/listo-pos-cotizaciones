@@ -195,10 +195,11 @@ export default function TabVentasDia() {
                         {columnas.map(c => (
                           <td key={c.id} className="py-1.5 pr-2 text-right tabular-nums">{f.montos[c.id] ? fmt(montoFila(f, c.id, tasa)) : <span className="text-slate-300">0,00</span>}</td>
                         ))}
-                        <td className="py-1.5 pr-2 text-right font-bold tabular-nums">{fmt(f.totalUsd)}</td>
+                        <td className="py-1.5 pr-2 text-right font-bold tabular-nums">{fmt(f.vendidoUsd ?? f.totalUsd)}</td>
                         <td className="py-1.5 text-[11px]">
                           {f.referencias.length > 0 && <div className="text-slate-600">Ref. {f.referencias.join(', ')}</div>}
                           {f.otrosDetalle.length > 0 && <div className="text-slate-500">{f.otrosDetalle.join(', ')}</div>}
+                          {Number(f.donadoUsd) > 0 && <div className="font-semibold text-purple-700">Donación (${fmt(f.donadoUsd)}, no suma)</div>}
                           {(f.notasInformativas || []).map(nota => <div key={nota} className="text-sky-700">{nota}</div>)}
                           {f.avisos.map(a => <div key={a} className="flex items-center gap-1 font-semibold text-amber-700"><AlertTriangle size={11} /> {a}</div>)}
                         </td>
@@ -230,8 +231,14 @@ export default function TabVentasDia() {
               <h3 className="mb-1 text-xs font-black uppercase text-slate-500">Resumen</h3>
               <Linea label="Dinero que entró (cobrado)" valor={`$${fmt(data.resumen.cobradoUsd)}`} />
               <Linea label="Quedó por cobrar (crédito o al entregar)" valor={`$${fmt(data.resumen.porCobrarUsd)}`} />
-              {data.resumen.otrosUsd !== 0 && <Linea label="Otros (cruce, donación…)" valor={`$${fmt(data.resumen.otrosUsd)}`} />}
+              {data.resumen.otrosUsd !== 0 && <Linea label="Otros (cruce…)" valor={`$${fmt(data.resumen.otrosUsd)}`} />}
               <Linea label="TOTAL VENDIDO" valor={`$${fmt(data.resumen.totalVendidoUsd)}`} fuerte />
+              {Number(data.resumen.donacionesUsd) > 0 && (
+                <div className="mt-1.5 flex items-center justify-between border-t border-purple-200 pt-1.5 text-xs font-semibold text-purple-800" data-testid="ventas-dia-donaciones">
+                  <span>Donaciones (informativo, no suma al total)</span>
+                  <span className="tabular-nums font-black">${fmt(data.resumen.donacionesUsd)}</span>
+                </div>
+              )}
             </div>
           </div>
 

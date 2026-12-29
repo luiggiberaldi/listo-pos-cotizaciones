@@ -112,7 +112,7 @@ export function generarVentasDiaPDF({ reporte, tasa = 0, config = {}, comprimir 
         derecha(v ? fmt(montoFila(f, c.id, tasa)) : '0,00', xCol(i), wPago, yt)
       })
       doc.setTextColor(15, 23, 42); doc.setFont('helvetica', 'bold')
-      derecha(fmt(f.totalUsd), xTotal, wTotal, yt)
+      derecha(fmt(f.vendidoUsd ?? f.totalUsd), xTotal, wTotal, yt)
       doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5)
       lineasRef.forEach((l, k) => {
         doc.setTextColor(...(l.startsWith('! ') ? [146, 64, 14] : [71, 85, 105]))
@@ -159,8 +159,9 @@ export function generarVentasDiaPDF({ reporte, tasa = 0, config = {}, comprimir 
   const resumen = [
     ['Dinero que entró (cobrado)', `$${fmt(r.cobradoUsd)}`],
     ['Quedó por cobrar (crédito o al entregar)', `$${fmt(r.porCobrarUsd)}`],
-    ...(r.otrosUsd ? [['Otros (cruce, donación…)', `$${fmt(r.otrosUsd)}`]] : []),
+    ...(r.otrosUsd ? [['Otros (cruce…)', `$${fmt(r.otrosUsd)}`]] : []),
     ['TOTAL VENDIDO', `$${fmt(r.totalVendidoUsd)}`, true],
+    ...(Number(r.donacionesUsd) > 0 ? [['Donaciones (informativo, no suma al total)', `$${fmt(r.donacionesUsd)}`]] : []),
   ]
   y += caja(M, 'RESUMEN', resumen) + 3
 

@@ -59,6 +59,11 @@ function Despacho({ d, conComision }) {
                 Atendido por: {d.atendidoPor}
               </span>
             )}
+            {Number(d.donadoUsd) > 0 && (
+              <span className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-purple-700 border border-purple-200">
+                {d.esDonacionTotal ? 'Donación (no suma)' : `Donación parcial: ${fmtUsd(d.donadoUsd)}`}
+              </span>
+            )}
           </div>
           <p className="truncate text-xs text-slate-600">{d.cliente}{d.clienteRif ? ` (${d.clienteRif})` : ''}</p>
           <p className="text-[11px] text-slate-400">
@@ -67,7 +72,10 @@ function Despacho({ d, conComision }) {
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-sm font-black text-slate-800">{fmtUsd(d.totalUsd)}</p>
+          <p className="text-sm font-black text-slate-800">{fmtUsd(d.vendidoUsd ?? d.totalUsd)}</p>
+          {Number(d.donadoUsd) > 0 && (
+            <p className="text-[10px] font-semibold text-purple-700">Donado {fmtUsd(d.donadoUsd)}</p>
+          )}
           {conComision && (
             d.comisionUsd > 0
               ? <p className="text-[11px] font-semibold text-emerald-600">Comisión {fmtUsd(d.comisionUsd)}</p>
@@ -245,6 +253,17 @@ export default function MisVentasView() {
               />
             )}
           </div>
+          {Number(data.resumen.donacionesUsd) > 0 && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-200 bg-purple-50/70 px-3.5 py-2 text-xs text-purple-900"
+              data-testid="mis-ventas-donaciones"
+            >
+              <span className="font-semibold">
+                Donaciones del período <span className="font-normal text-purple-700">(informativo, no suma al total vendido)</span>
+              </span>
+              <span className="font-black tabular-nums">{fmtUsd(data.resumen.donacionesUsd)}</span>
+            </div>
+          )}
 
           {sinDatos ? (
             <EmptyState icon={BarChart3} title="Sin ventas en este período" description={`No tienes despachos aprobados o entregados del ${fmtDia(data.periodo.desde)} al ${fmtDia(data.periodo.hasta)}.`} />
