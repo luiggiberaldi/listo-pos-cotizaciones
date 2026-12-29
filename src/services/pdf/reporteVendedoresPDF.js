@@ -51,6 +51,7 @@ export async function generarReporteVendedoresPDF({ data, config = {}, periodo =
 
   // Calculate local KPIs based on listToUse
   const localTotalVentas = listToUse.reduce((s, v) => s + (v.totalUsd || 0), 0)
+  const localTotalDonaciones = listToUse.reduce((s, v) => s + (v.donadoUsd || 0), 0)
   const localTotalDespachos = listToUse.reduce((s, v) => s + (v.numDespachos || 0), 0)
   const localTotalComision = listToUse.reduce((s, v) => s + (v.comisionTotal || 0), 0)
   const localTotalComisionCabilla2 = listToUse.reduce((s, v) => s + (v.comisionCabilla2 || 0), 0)
@@ -204,6 +205,20 @@ export async function generarReporteVendedoresPDF({ data, config = {}, periodo =
       }
     })
     y += kpiBoxH + 8
+
+    if (localTotalDonaciones > 0) {
+      doc.setFillColor(250, 245, 255)
+      doc.setDrawColor(233, 213, 255)
+      doc.setLineWidth(0.3)
+      doc.roundedRect(MARGIN + 1, y - 4, CONTENT_W - 2, 7.5, 1.5, 1.5, 'FD')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(7.5)
+      doc.setTextColor(107, 33, 168)
+      doc.text('Donaciones del período (informativo, no sumadas a ventas):', MARGIN + 4, y + 0.8)
+      doc.text(fmtUsd(localTotalDonaciones), MARGIN + CONTENT_W - 4, y + 0.8, { align: 'right' })
+      doc.setTextColor(...C_DARK)
+      y += 7
+    }
 
   // ═══ TABLA COMPARATIVA DE VENDEDORES ════════════════════════════════════════
   y = drawSectionTitle(doc, 'Comparativo de Vendedores — Período', y)

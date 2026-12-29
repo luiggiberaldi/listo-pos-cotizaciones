@@ -43,7 +43,7 @@ describe('GET /api/reportes/mis-ventas', () => {
     const res = await pedir('desde=2026-10-30&hasta=2026-11-05')
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body.resumen).toEqual({ totalUsd: 50, despachos: 1, clientes: 1, unidades: 2, comisionUsd: 2 })
+    expect(body.resumen).toEqual({ totalUsd: 50, donacionesUsd: 0, despachos: 1, clientes: 1, unidades: 2, comisionUsd: 2 })
     expect(body.vendedor).toEqual({ nombre: 'Edgar', rol: 'vendedor' })
 
     const d = llamadas.find(l => l.tabla === 'notas_despacho').params

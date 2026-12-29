@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Construacero hoy
 
-**Última actualización:** 2026-12-21 · **Última migración en producción:** `333` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
+**Última actualización:** 2026-12-29 · **Última migración en producción:** `333` · **Diagramas visuales:** [OP-2026-126](operaciones/OP-2026-126_diagrama-flujos-y-auditoria.md) · **Mapa de roles:** [OP-2026-015](operaciones/OP-2026-015_mapa-de-negocio.md)
 
 ## En resumen
 
@@ -45,6 +45,7 @@
 ## 6. Documentos PDF y reportes
 
 - **19 PDFs activos corregidos (`OP-2026-106`, `OP-2026-102`):** sin datos mezclados ni recortes de 1.000 filas, hora de Venezuela, Factura en Bolívares (`Bs`) por defecto con selector manual, y PDFs de Clientes/Personal optimizados para impresión blanco y negro.
+- **Donaciones fuera del total vendido (`OP-2026-153`):** en todos los reportes de ventas (Administración, Vendedores, Ventas del día y Mis ventas) y sus PDFs, las donaciones (totales o parciales) se excluyen del monto final y de *Caja Real*, y se muestran en una línea informativa aparte para control.
 
 ## 7. Vigilantes y probadores automáticos
 

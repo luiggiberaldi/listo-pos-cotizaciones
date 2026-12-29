@@ -8,6 +8,7 @@ import { leerTodasLasPaginas } from '../utils/leerPaginas'
 import { agruparPor } from '../utils/agruparPor'
 import { construirComisionesGuardadas } from '../utils/reporteVendedoresComisiones'
 import { aplicarDescuentosItems } from '../utils/reporteDescuentos'
+import { desglosarDonacionDespacho, montoDonadoPagos } from '../utils/donacionReportes'
 
 export const REPORTE_KEY = ['reporte-ventas']
 
@@ -221,7 +222,9 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
         const dispatchItems = ndItemsPorDespacho.get(d.despacho_id) || []
         const fp = Array.isArray(d.forma_pago) ? d.forma_pago : []
         const tienePrestamoFp = fp.some(f => f.metodo === 'Préstamo' || f.metodo === 'Prestamo')
-        const esDonacion = fp.some(f => f.metodo === 'Donación')
+        const donDesp = desglosarDonacionDespacho(1, fp)
+        const esDonacion = donDesp.tieneDonacion
+        const factorVendido = Math.max(0, 1 - donDesp.fraccion)
 
         if (dispatchItems.length > 0) {
           // F-03: aplicar también los descuentos por ítem (despacho_descuentos) a
@@ -234,7 +237,7 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
             itemsFinales.push({
               ...it,
               cotizacion_id: d.cotizacion_id,
-              total_linea_usd: esItemPrestamo ? 0 : Number(it.total_linea_usd || 0),
+              total_linea_usd: (esItemPrestamo || donDesp.esDonacionTotal) ? 0 : Math.round(Number(it.total_linea_usd || 0) * factorVendido * 100) / 100,
               es_prestamo: esItemPrestamo,
               es_donacion: esDonacion
             })
@@ -248,7 +251,7 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
             const esItemPrestamo = tienePrestamoFp
             itemsFinales.push({
               ...it,
-              total_linea_usd: esItemPrestamo ? 0 : totalNeto,
+              total_linea_usd: (esItemPrestamo || donDesp.esDonacionTotal) ? 0 : Math.round(totalNeto * factorVendido * 100) / 100,
               es_prestamo: esItemPrestamo,
               es_donacion: esDonacion
             })
@@ -294,12 +297,17 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
 
       // ── 3. Agregaciones ──
 
-      // KPIs actuales
-      const ventaNeta = (d) => Number(d.venta_neta_usd || 0)
+      // KPIs actuales (OP-2026-153: las donaciones se excluyen de ventas netas y flete cobrado, y se reportan aparte)
+      const donInfo = (d) => desglosarDonacionDespacho(d.venta_neta_usd, d.forma_pago)
+      const ventaNeta = (d) => donInfo(d).vendidoUsd
+      const donadoNeto = (d) => montoDonadoPagos(d.forma_pago, d.venta_neta_usd)
+      const fleteVenta = (d) => desglosarDonacionDespacho(d.flete_usd, d.forma_pago).vendidoUsd
       const totalVentas = despachos.reduce((s, d) => s + ventaNeta(d), 0)
-      const totalFlete = despachos.reduce((s, d) => s + Number(d.flete_usd || 0), 0)
+      const totalDonaciones = despachos.reduce((s, d) => s + donadoNeto(d), 0)
+      const numDonaciones = despachos.filter(d => donInfo(d).tieneDonacion).length
+      const totalFlete = despachos.reduce((s, d) => s + fleteVenta(d), 0)
       const totalDescuentos = despachos.reduce((s, d) => s + Number(d.descuento_usd || 0), 0)
-      const numDespachos = despachos.length
+      const numDespachos = despachos.filter(d => !donInfo(d).esDonacionTotal).length
       const ticketPromedio = numDespachos > 0 ? totalVentas / numDespachos : 0
       const totalComisiones = comisiones.reduce((s, c) => s + Number(c.totalcomision || 0), 0)
       const comisionesGeneradas = comisiones.reduce((s, c) => s + Number(c.totalcomision || 0), 0)
@@ -310,8 +318,9 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
       const comisionOtros = comisiones.reduce((s, c) => s + Number(c.comisionotros || 0), 0)
 
       // KPIs anteriores (para comparativo)
-      const prevTotalVentas = prevDespachos.reduce((s, d) => s + Number(d.venta_neta_usd || 0), 0)
-      const prevNumDespachos = prevDespachos.length
+      const prevTotalVentas = prevDespachos.reduce((s, d) => s + ventaNeta(d), 0)
+      const prevTotalDonaciones = prevDespachos.reduce((s, d) => s + donadoNeto(d), 0)
+      const prevNumDespachos = prevDespachos.filter(d => !donInfo(d).esDonacionTotal).length
       const prevTicketPromedio = prevNumDespachos > 0 ? prevTotalVentas / prevNumDespachos : 0
       const prevTotalComisiones = prevComisiones.reduce((s, c) => s + Number(c.totalcomision || 0), 0)
 
@@ -361,7 +370,7 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
             comisionSplit: 0,
           }
         }
-        vendedorMap[vid].despachos++
+        if (!donInfo(d).esDonacionTotal) vendedorMap[vid].despachos++
         vendedorMap[vid].totalUsd += ventaNeta(d)
       })
       comisiones.forEach(c => {
@@ -424,7 +433,7 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
             vendedor: d.asesor_nombre || '—',
           }
         }
-        clienteMap[cnombre].despachos++
+        if (!donInfo(d).esDonacionTotal) clienteMap[cnombre].despachos++
         clienteMap[cnombre].totalUsd += ventaNeta(d)
       })
       const porCliente = Object.values(clienteMap).sort((a, b) => b.totalUsd - a.totalUsd).slice(0, 10)
@@ -473,12 +482,16 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
           const hasPrestamos = dispatchItems.some(it => it.es_prestamo)
           const esPrestamoPuro = hasPrestamos && Number(d.venta_neta_usd || 0) === 0
           const esPrestamoMixto = hasPrestamos && Number(d.venta_neta_usd || 0) > 0
+          const don = donInfo(d)
   
           return {
             ...d,
             tiene_prestamos: hasPrestamos,
             es_prestamo_puro: esPrestamoPuro,
             es_prestamo_mixto: esPrestamoMixto,
+            es_donacion: don.tieneDonacion,
+            es_donacion_total: don.esDonacionTotal,
+            donado_usd: don.donadoUsd,
             items: dispatchItems
           }
         })
@@ -583,7 +596,8 @@ export function useReporteVentas({ from, to, prevFrom, prevTo }) {
            totalVentas, totalFlete, totalDescuentos, numDespachos, ticketPromedio, totalComisiones,
            comisionesGeneradas, comisionCabilla2, comisionCabilla3, comisionOtros, totalComisionesSplit,
            prevTotalVentas, prevNumDespachos, prevTicketPromedio, prevTotalComisiones,
-           totalDevoluciones, prevTotalDevoluciones
+           totalDevoluciones, prevTotalDevoluciones,
+           totalDonaciones, prevTotalDonaciones, numDonaciones
          },
          porVendedor,
          porCliente,

@@ -56,7 +56,7 @@ describe('construirReporteMisVentas', () => {
 
   it('resume totales, por artículo y por cliente', () => {
     const r = construirReporteMisVentas(datos)
-    expect(r.resumen).toEqual({ totalUsd: 160, despachos: 2, clientes: 2, unidades: 20, comisionUsd: 4.5 })
+    expect(r.resumen).toEqual({ totalUsd: 160, donacionesUsd: 0, despachos: 2, clientes: 2, unidades: 20, comisionUsd: 4.5 })
     expect(r.porArticulo[0]).toEqual({ codigo: 'CAB-12', nombre: 'Cabilla 1/2', unidad: 'und', cantidad: 15, totalUsd: 120, despachos: 2 })
     expect(r.porCliente).toEqual([
       { nombre: 'Constructora Luna', rif: 'J-2', despachos: 1, totalUsd: 100 },
@@ -72,7 +72,7 @@ describe('construirReporteMisVentas', () => {
 
   it('sin ventas: reporte vacío, no falla', () => {
     expect(construirReporteMisVentas({})).toEqual({
-      resumen: { totalUsd: 0, despachos: 0, clientes: 0, unidades: 0, comisionUsd: 0 }, despachos: [], porArticulo: [], porCliente: [],
+      resumen: { totalUsd: 0, donacionesUsd: 0, despachos: 0, clientes: 0, unidades: 0, comisionUsd: 0 }, despachos: [], porArticulo: [], porCliente: [],
     })
   })
 

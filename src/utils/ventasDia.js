@@ -8,6 +8,8 @@
 // no consulta la base.
 // Los montos de los despachos están en dólares; los bolívares se calculan con la tasa que se elija.
 
+import { desglosarDonacionDespacho, esMetodoDonacion } from './donacionReportes.js'
+
 export const ROLES_VENTAS_DIA = ['logistica', 'desarrollador']
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -112,6 +114,8 @@ export function construirVentasDia({ fecha, despachos = [], clientes = [], movim
 
   const totales = vacios()
   let totalVendido = 0
+  let totalDonaciones = 0
+  let donacionesEnOtros = 0
 
   const filas = ordenados.map((d, i) => {
     const montos = vacios()
@@ -131,6 +135,7 @@ export function construirVentasDia({ fecha, despachos = [], clientes = [], movim
         // Un pago sin monto (dato viejo con solo el nombre del método) se toma como el total.
         const monto = pe.monto === null || pe.monto === undefined ? n(d.total_usd) : n(pe.monto)
         montos[col] += monto
+        if (col === 'otros' && esMetodoDonacion(pe.metodo)) donacionesEnOtros += monto
         if (Number(pe.monto_bs) > 0) bsReales[col] += Number(pe.monto_bs)
         else if (monto) bsIncompleto.add(col)
         if (col === 'otros' && pe.metodo) etiquetasOtros.push(pe.metodo)
@@ -143,7 +148,9 @@ export function construirVentasDia({ fecha, despachos = [], clientes = [], movim
     for (const k of Object.keys(montos)) { montos[k] = r2(montos[k]); totales[k] += montos[k] }
     const sumaPagos = r2(Object.values(montos).reduce((s, v) => s + v, 0))
     const total = r2(n(d.total_usd))
-    totalVendido += total
+    const don = desglosarDonacionDespacho(total, d.forma_pago)
+    totalVendido += don.vendidoUsd
+    totalDonaciones += don.donadoUsd
 
     const avisos = []
     const notasInformativas = []
@@ -191,6 +198,8 @@ export function construirVentasDia({ fecha, despachos = [], clientes = [], movim
       montos,
       montosBs: Object.fromEntries(COLUMNAS_PAGO.filter(c => c.bs && montos[c.id] && !bsIncompleto.has(c.id) && bsReales[c.id] > 0).map(c => [c.id, r2(bsReales[c.id])])),
       totalUsd: total,
+      vendidoUsd: don.vendidoUsd,
+      donadoUsd: don.donadoUsd,
       referencias: [...new Set(referencias.filter(Boolean))],
       otrosDetalle: [...new Set(etiquetasOtros)],
       notasInformativas,
@@ -201,6 +210,8 @@ export function construirVentasDia({ fecha, despachos = [], clientes = [], movim
   for (const k of Object.keys(totales)) totales[k] = r2(totales[k])
   const cobradoUsd = r2(COLUMNAS_PAGO.filter(c => c.cobrado).reduce((s, c) => s + totales[c.id], 0))
   const porCobrarUsd = r2(totales.porCobrar + totales.cobroDestino)
+  const donacionesUsd = r2(totalDonaciones)
+  const otrosSinDonacionUsd = r2(Math.max(totales.otros - donacionesEnOtros, 0))
 
   return {
     fecha,
@@ -211,7 +222,8 @@ export function construirVentasDia({ fecha, despachos = [], clientes = [], movim
       notas: filas.length,
       cobradoUsd,
       porCobrarUsd,
-      otrosUsd: totales.otros,
+      otrosUsd: otrosSinDonacionUsd,
+      donacionesUsd,
       totalVendidoUsd: r2(totalVendido),
       efectivoUsdEsperado: totales.efectivoUsd,
       efectivoBsEsperadoUsd: totales.efectivoBs,

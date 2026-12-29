@@ -9,6 +9,7 @@ import useAuthStore from '../store/useAuthStore'
 import { shouldIncludeReporteVendedor } from '../utils/reporteVendedoresAccess'
 import { construirComisionesGuardadas } from '../utils/reporteVendedoresComisiones'
 import { aplicarDescuentosItems } from '../utils/reporteDescuentos'
+import { desglosarDonacionDespacho, montoDonadoPagos } from '../utils/donacionReportes'
 
 export const REPORTE_VENDEDORES_KEY = ['reporte-vendedores']
 
@@ -181,7 +182,9 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
         const descsDelDespacho = descuentosPorDespacho.get(d.despacho_id) || []
         const fp = Array.isArray(d.forma_pago) ? d.forma_pago : []
         const tienePrestamoFp = fp.some(f => f.metodo === 'Préstamo' || f.metodo === 'Prestamo')
-        const esDonacion = fp.some(f => f.metodo === 'Donación')
+        const donDesp = desglosarDonacionDespacho(1, fp)
+        const esDonacion = donDesp.tieneDonacion
+        const factorVendido = Math.max(0, 1 - donDesp.fraccion)
 
         if (dispatchItems.length > 0) {
           const itemsConDescuento = aplicarDescuentosItems(
@@ -196,7 +199,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
           itemsConDescuento.forEach(it => {
             itemsFinales.push({
               ...it,
-              total_linea_usd: it.es_prestamo ? 0 : Number(it.total_linea_usd || 0),
+              total_linea_usd: (it.es_prestamo || donDesp.esDonacionTotal) ? 0 : Math.round(Number(it.total_linea_usd || 0) * factorVendido * 100) / 100,
               es_donacion: esDonacion
             })
           })
@@ -209,7 +212,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
             const esItemPrestamo = tienePrestamoFp
             itemsFinales.push({
               ...it,
-              total_linea_usd: esItemPrestamo ? 0 : totalNeto,
+              total_linea_usd: (esItemPrestamo || donDesp.esDonacionTotal) ? 0 : Math.round(totalNeto * factorVendido * 100) / 100,
               es_prestamo: esItemPrestamo,
               es_donacion: esDonacion
             })
@@ -218,7 +221,8 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
       })
 
       // ── 5. Construir mapa por vendedor ────────────────────────────────────
-      const ventaNeta = (d) => Number(d.venta_neta_usd || 0)
+      const donInfo = (d) => desglosarDonacionDespacho(d.venta_neta_usd, d.forma_pago)
+      const ventaNeta = (d) => donInfo(d).vendidoUsd
 
       const { data: vData, error: vError } = await pUsuarios
       if (vError) throw vError
@@ -242,7 +246,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
             rol: info.rol ?? 'vendedor',
             markup_pct: info.markup_pct != null ? Number(info.markup_pct) : null,
             es_externo: !!info.es_externo,
-            totalUsd: 0, prevTotalUsd: 0, numDespachos: 0, ticketPromedio: 0,
+            totalUsd: 0, donadoUsd: 0, prevTotalUsd: 0, numDespachos: 0, ticketPromedio: 0,
             cotizaciones: { borrador: 0, enviada: 0, aceptada: 0, rechazada: 0, anulada: 0, total: 0 },
             prevCotizaciones: { total: 0, enviada: 0 },
             tasaCierre: 0,
@@ -281,12 +285,14 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
          }
        })
  
-       // Despachos actuales → ventas
+       // Despachos actuales → ventas (OP-2026-153: donaciones excluidas de totalUsd y reportadas en donadoUsd)
        despachosMapeados.forEach(d => {
          const v = getOrCreate(d.asesor_id)
-         const neta = ventaNeta(d)
+         const don = donInfo(d)
+         const neta = don.vendidoUsd
          v.totalUsd += neta
-         v.numDespachos++
+         v.donadoUsd += montoDonadoPagos(d.forma_pago, d.venta_neta_usd)
+         if (!don.esDonacionTotal) v.numDespachos++
          v.historial.push({
            id: d.despacho_id,
            numero: d.despacho_numero,
@@ -295,13 +301,15 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
            estado: d.estado,
            formaPago: Array.isArray(d.forma_pago) ? d.forma_pago : [],
            totalUsd: neta,
+           donadoUsd: montoDonadoPagos(d.forma_pago, d.venta_neta_usd),
+           es_donacion: don.tieneDonacion,
            es_prestamo_puro: d.es_prestamo_puro,
            es_prestamo_mixto: d.es_prestamo_mixto
          })
          const cid = d.cliente_nombre
          if (cid) {
            if (!v.clienteMap[cid]) v.clienteMap[cid] = { id: cid, nombre: cid, compras: 0, totalUsd: 0 }
-           v.clienteMap[cid].compras++
+           if (!don.esDonacionTotal) v.clienteMap[cid].compras++
            v.clienteMap[cid].totalUsd += neta
          }
        })
@@ -390,6 +398,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
 
       // ── 7. KPIs globales del período ──────────────────────────────────────
       const totalVentasGlobal = porVendedor.reduce((s, v) => s + v.totalUsd, 0)
+      const totalDonacionesGlobal = porVendedor.reduce((s, v) => s + (v.donadoUsd || 0), 0)
       const totalDespachosGlobal = porVendedor.reduce((s, v) => s + v.numDespachos, 0)
       // Para supervisor, el KPI respeta exactamente las filas visibles y excluye
       // cualquier comisión histórica asociada a EMPRESA. Jefe conserva el total
@@ -406,6 +415,7 @@ export function useReporteVendedores({ from, to, prevFrom, prevTo }) {
         porVendedor,
         kpis: {
           totalVentas: totalVentasGlobal,
+          totalDonaciones: totalDonacionesGlobal,
           totalDespachos: totalDespachosGlobal,
           totalComision: totalComisionGlobal,
           totalComisionCabilla2: totalComisionCabilla2Global,
